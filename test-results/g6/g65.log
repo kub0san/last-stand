@@ -1,0 +1,24 @@
+# G6.5 - TNT beside map and placed wall  -> PASS
+Last Stand, mctest instance 1fe89678d3323bf9e55fdca7eca6ddeb, Paper 26.3. Date 2026-12-23. Console-only.
+Raw command log: g65-tnt.log.
+
+Setup: `laststand stop`, `laststand reset`, `laststand testmap`, `laststand wall -10 3` ("Placed 303 blocks").
+
+Before (recorded with `execute if block ... run say`):
+- map floor (0,99,-10) = smooth_stone: MAP_FLOOR_BEFORE_OK
+- placed wall (0,100,-10) = oak_planks: WALL_BEFORE_OK
+- core (0,100,0) = emerald_block: CORE_BEFORE_OK
+- `laststand status`: placed=303
+
+Ignition: `minecraft:setblock 0 100 -11 minecraft:tnt` then `minecraft:setblock 0 101 -11 minecraft:redstone_block`
+(TNT primed by the adjacent redstone block), waited 8 s for the explosion.
+
+After:
+- MAP_FLOOR_AFTER_OK (floor still smooth_stone - map block intact)
+- WALL_AFTER_GONE (the placed wall block at (0,100,-10) was destroyed)
+- CORE_AFTER_OK (core still emerald_block)
+- REDSTONE_AFTER_STILL_THERE (the non-tracked redstone block survived the blast)
+- `laststand status`: placed=283 (20 tracked wall blocks destroyed and removed from the placed set)
+
+Expected: only the placed wall is damaged, map blocks (floor/core) stay intact.
+Actual: exactly that. PASS.

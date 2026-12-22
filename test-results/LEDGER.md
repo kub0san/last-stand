@@ -40,4 +40,12 @@
 | G5.1a | G5 | PASS (longest run, no assist) | `test-results/g5/g51-unassisted/server-log-excerpt.log` (4 idle clients: night 1 = 9 zombies, all players downed at 04:38:31 -> LOST, night lasted 79 s; idle bots cannot defend) | - | - |
 | G5.1b | G5 | PASS (coverage, assisted) | `test-results/g5/g51-assisted/summary.txt`, `samples.log`, `night.log` (4 clients, admin kill/skip assist: all 15 nights, WON 04:46:07 after 433 s; per-night 10-27 s, waves 9..66; not a real playthrough - night lengths are spawn-bound) | - | - |
 | G5.2 | G5 | PASS | two matches back to back on one boot (LOST night 1 then assisted WON): after end `phase=LOBBY placed=0 zombies=0`, clients survival 20 HP, no effects/glow, `hud_read` bossbars=[] actionbar/title null (`test-results/g5/g51-assisted/summary.txt` + session transcript) | - | - |
+| G6.1a | G6 | PASS | `test-results/g6/g61a.log` (3 climbers over `wall -14 3`, y=103 seen, past z=-13 by t+51.6 s, placed unchanged) | - | - |
+| G6.1b | G6 | PASS (retest) | `test-results/g6/g61b.log` FAILed first (D-4: climbers stuck on the 5-high wall top); after fix `test-results/g6/d4-retest2.log` all 3 descended and reached the core | D-4 fixed (`bed653f`) | PASS retest |
+| G6.1c | G6 | PASS | `test-results/g6/g61c-*.log` (claw 12.6 s planks vs 26.4 s stone bricks ~=2.1 measured, 2.4 toughness ratio; 130-block walk dominates total) | - | - |
+| G6.2 | G6 | PASS | `test-results/g6/g62.log` (1-wide wall, corner, overhang, enclosed player, diagonal gap, stairs: no idle >15 s without clawing/climbing) | - | - |
+| G6.3 | G6 | PASS | `test-results/g6/g63.log` (walkers path around the 4-high pillar; climber climbed and crossed, placed unchanged) | - | - |
+| G6.4 | G6 | PASS | `test-results/g6/g64.log` (no hits through walls for shop/player; no daylight burning; no drops/XP on death; no reinforcements) | - | - |
+| G6.5 | G6 | PASS | `test-results/g6/g65.log` (TNT: map floor + core intact, placed wall block destroyed, placed 303->283) | - | - |
+| G7 | G7 | partial | `test-results/g7/g7-walkers100.log` (100 walkers + walls: avg mspt 1-7, max spike 67, TPS 20.0) and `test-results/g7/g7-night15.log` (night 15, 66 zombies, 4 clients: avg mspt 2.2-2.7, max 6.1, TPS 20.0). 6-player night 15 BLOCKED: 4-client cap, java bots incompatible with 26.3 | - | - |
 

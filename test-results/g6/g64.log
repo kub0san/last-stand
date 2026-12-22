@@ -1,0 +1,34 @@
+# G6.4 - No hits through walls, no burning, no drops, no reinforcements
+Last Stand, mctest instance 1fe89678d3323bf9e55fdca7eca6ddeb, Paper 26.3. Date 2026-12-23. Console-only.
+
+## a) No hits through walls - shop  -> PASS (g64a-no-hits-through-walls-shop.log)
+Setup: `laststand start dry` (shop health live), `time set night`, `wall -6 3`, `spawn walker 3`; sampled 5 s.
+Expected: shop health constant while zombies are behind the intact wall.
+Actual: shop=1000 from start until the wall was breached: first `placed` drop t+71.4 s (303->302), first shop drop
+t+81.6 s (995). Damage only after the wall was broken, none through it.
+
+## a2) No hits through walls - player  -> PASS (g64a2-no-hits-through-walls-player.log)
+Setup: LOBBY, `wall -6 3`, AgentView2 in survival at (0,100,-5) behind the wall, `spawn walker 3`;
+sampled `laststand status` + `data get entity AgentView2 Health` every 5 s.
+Actual: Health=20.0 at every sample while placed=303; after the breach (placed 301 at t+77.4 s) it went 12.0 then 0.0.
+No damage through the intact wall.
+
+## b) No burning in daylight  -> PASS (g64b-daylight-burning.log)
+Setup: `time set day` (frozen), `spawn walker 3`.
+Expected: no burning (plugin sets shouldBurnInDay(false)).
+Actual: all 3 walkers alive at the end (t+81.6 s), no death lines. (The G2 defect D-2 does not reproduce now.)
+
+## c) No item drops on death  -> PASS (g64cd-drops-reinforcements.log)
+Setup: `spawn walker 3`, then `minecraft:kill @e[type=zombie]` ("Killed 3 entities").
+Actual: `data get entity @e[type=item,limit=1]` -> "No entity was found"; `execute if entity @e[type=item]` and
+`@e[type=experience_orb]` checks produced no output (condition false). No drops, no XP orbs.
+
+## d) No reinforcements  -> PASS (g64cd-drops-reinforcements.log)
+Setup: `spawn walker 10`, then damage rounds that go through the hurt path: `damage ... player_attack by AgentView3`
+(x10 on random zombies), `mob_attack`, `instant_health` on all 10.
+Actual: `zombies=10` after every round and after 40+ s - no extra zombies. Note: vanilla reinforcement is
+probabilistic, so this is absence of evidence too; the plugin also cancels REINFORCEMENTS spawns (BuildListener.onSpawn).
+The wave-total part of the case ("count over a night == wave total") belongs to G3.2 and was not re-run here.
+
+## Defects
+None from G6.4.
