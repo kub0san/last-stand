@@ -276,10 +276,9 @@ final class DevCommand implements CommandExecutor {
         fill(-6, t, minZ, 6, t, -14, Material.GRAVEL);
         fill(-6, t, minZ, -5, t, -14, Material.ANDESITE);
         fill(5, t, minZ, 6, t, -14, Material.ANDESITE);
-        fill(-1, t, minZ, 1, t, -14, Material.COBBLESTONE);
-        for (int z = minZ + 4; z <= -16; z += 3) fill(-4, t, z, 4, t, z, Material.DARK_OAK_SLAB);
-        fill(-3, t, minZ + 4, -3, t, -16, Material.POLISHED_BLACKSTONE); // rails
-        fill(3, t, minZ + 4, 3, t, -16, Material.POLISHED_BLACKSTONE);
+        for (int z = minZ + 4; z <= -16; z += 3) fill(-2, t + 1, z, 2, t + 1, z, Material.DARK_OAK_SLAB); // sleepers
+        fill(-3, t + 1, minZ + 4, -3, t + 1, -16, Material.POLISHED_BLACKSTONE); // rails one above the bed
+        fill(3, t + 1, minZ + 4, 3, t + 1, -16, Material.POLISHED_BLACKSTONE);
         fill(-7, t, minZ, -7, g - 1, -14, Material.DEEPSLATE_BRICKS);
         fill(7, t, minZ, 7, g - 1, -14, Material.DEEPSLATE_BRICKS);
         fill(-7, g, minZ, -7, g, -14, Material.YELLOW_CONCRETE);
@@ -288,12 +287,25 @@ final class DevCommand implements CommandExecutor {
             fill(-6, t, -18 + i, 6, t + i, -18 + i, Material.STONE_BRICKS);
         }
         fill(-6, t + 1, -19, 6, t + 3, -19, Material.POLISHED_BLACKSTONE);
-        // debris and puddles in the trench
-        fill(-4, t + 1, -110, -2, t + 1, -108, Material.COBBLESTONE);
-        fill(2, t + 1, -66, 4, t + 1, -64, Material.MOSSY_COBBLESTONE);
-        fill(-5, t + 1, -34, -3, t + 1, -33, Material.GRAVEL);
+        // rubble and puddles resting on the bed, clear of both rails
+        fill(-4, t, -110, -2, t, -108, Material.COBBLESTONE);
+        fill(2, t, -66, 4, t, -64, Material.MOSSY_COBBLESTONE);
+        fill(-5, t, -34, -3, t, -33, Material.GRAVEL);
         fill(-2, t, -96, 2, t, -92, Material.GRAY_STAINED_GLASS);
         fill(-2, t, -52, 1, t, -50, Material.GRAY_STAINED_GLASS);
+        // solid spawn platform so zombies stand at walk level, not on the trench bed
+        fill(-4, t, spawnZ - 4, 4, g, spawnZ + 4, Material.STONE_BRICKS);
+        fill(-4, g, spawnZ - 4, 4, g, spawnZ + 4, Material.DEEPSLATE_TILES);
+        for (int x = -4; x <= 4; x++) { // hazard edge
+            Material edge = Math.floorMod(x, 2) == 0 ? Material.YELLOW_CONCRETE : Material.BLACK_CONCRETE;
+            fill(x, g, spawnZ - 4, x, g, spawnZ - 4, edge);
+            fill(x, g, spawnZ + 4, x, g, spawnZ + 4, edge);
+        }
+        for (int z = spawnZ - 4; z <= spawnZ + 4; z++) {
+            Material edge = Math.floorMod(z, 2) == 0 ? Material.YELLOW_CONCRETE : Material.BLACK_CONCRETE;
+            fill(-4, g, z, -4, g, z, edge);
+            fill(4, g, z, 4, g, z, edge);
+        }
 
         // ---- Upper side lanes ----
         fill(-48, g, minZ + 2, -8, g, -10, Material.POLISHED_ANDESITE);
@@ -320,29 +332,42 @@ final class DevCommand implements CommandExecutor {
         // ---- North wall: one main track tunnel and two flanking side tunnels ----
         fill(minX, y, minZ, maxX, ceil - 1, minZ, Material.DEEPSLATE_BRICKS);
         fill(minX, y, minZ + 1, maxX, ceil - 1, minZ + 1, Material.DEEPSLATE_TILES);
-        fill(-7, t + 1, minZ + 1, 7, ceil - 3, minZ + 1, Material.AIR); // single main mouth
-        fill(-8, t, minZ + 1, -8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(8, t, minZ + 1, 8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(-8, ceil - 2, minZ + 1, 8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(-34, y, minZ + 1, -18, y + 8, minZ + 1, Material.AIR); // west mouth
-        fill(18, y, minZ + 1, 34, y + 8, minZ + 1, Material.AIR);   // east mouth
-        fill(-35, y, minZ + 1, -35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(-17, y, minZ + 1, -17, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(-35, y + 9, minZ + 1, -17, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(17, y, minZ + 1, 17, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(35, y, minZ + 1, 35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(17, y + 9, minZ + 1, 35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
-        fill(-7, t + 1, minZ, 7, ceil - 3, minZ, Material.BLACKSTONE);
-        fill(-34, y, minZ, -18, y + 8, minZ, Material.BLACKSTONE);
-        fill(18, y, minZ, 34, y + 8, minZ, Material.BLACKSTONE);
-        fill(-2, y + 5, minZ, 2, y + 5, minZ, Material.REDSTONE_BLOCK); // dead signal
-        fill(-1, y + 6, minZ, 1, y + 6, minZ, Material.RED_STAINED_GLASS);
-        fill(-26, y + 5, minZ, -26, y + 5, minZ, Material.REDSTONE_BLOCK);
-        fill(26, y + 5, minZ, 26, y + 5, minZ, Material.REDSTONE_BLOCK);
+        // weathering, kept outside the mouth rectangles
         fill(minX, y + 4, minZ + 1, -36, y + 4, minZ + 1, Material.MOSSY_STONE_BRICKS);
         fill(36, y + 4, minZ + 1, maxX, y + 4, minZ + 1, Material.MOSSY_STONE_BRICKS);
         fill(-50, y + 2, minZ + 1, -36, y + 3, minZ + 1, Material.CRACKED_DEEPSLATE_BRICKS);
         fill(36, y + 2, minZ + 1, 50, y + 3, minZ + 1, Material.CRACKED_DEEPSLATE_BRICKS);
+        // carve the three mouths through the full wall depth
+        fill(-7, t + 1, minZ, 7, ceil - 3, minZ + 1, Material.AIR); // centre mouth x-7..7 y96..109
+        fill(-34, y, minZ, -18, y + 8, minZ + 1, Material.AIR);     // west mouth
+        fill(18, y, minZ, 34, y + 8, minZ + 1, Material.AIR);       // east mouth
+        // dark tunnel back walls one block outside the arena, with red signal accents
+        fill(-7, t + 1, minZ - 1, 7, ceil - 3, minZ - 1, Material.DEEPSLATE_TILES);
+        fill(-34, y, minZ - 1, -18, y + 8, minZ - 1, Material.DEEPSLATE_TILES);
+        fill(18, y, minZ - 1, 34, y + 8, minZ - 1, Material.DEEPSLATE_TILES);
+        fill(-2, y + 5, minZ - 1, 2, y + 5, minZ - 1, Material.REDSTONE_BLOCK); // dead signal
+        fill(-1, y + 6, minZ - 1, 1, y + 6, minZ - 1, Material.RED_STAINED_GLASS);
+        fill(-26, y + 5, minZ - 1, -25, y + 5, minZ - 1, Material.REDSTONE_BLOCK);
+        fill(-25, y + 6, minZ - 1, -25, y + 6, minZ - 1, Material.RED_STAINED_GLASS);
+        fill(25, y + 5, minZ - 1, 26, y + 5, minZ - 1, Material.REDSTONE_BLOCK);
+        fill(25, y + 6, minZ - 1, 25, y + 6, minZ - 1, Material.RED_STAINED_GLASS);
+        // recessed tunnel floors and ceilings so each mouth reads as a tunnel, not a hole
+        fill(-7, t, minZ - 1, 7, t, minZ + 1, Material.GRAVEL);
+        fill(-34, g, minZ - 1, -18, g, minZ + 1, Material.DEEPSLATE_TILES);
+        fill(18, g, minZ - 1, 34, g, minZ + 1, Material.DEEPSLATE_TILES);
+        fill(-7, ceil - 2, minZ - 1, 7, ceil - 2, minZ + 1, Material.DEEPSLATE_TILES);
+        fill(-34, ceil - 2, minZ - 1, -18, ceil - 2, minZ + 1, Material.DEEPSLATE_TILES);
+        fill(18, ceil - 2, minZ - 1, 34, ceil - 2, minZ + 1, Material.DEEPSLATE_TILES);
+        // jambs and arches framing each opening on both wall faces
+        fill(-8, t, minZ, -8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(8, t, minZ, 8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(-8, ceil - 2, minZ, 8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(-35, y, minZ, -35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(-17, y, minZ, -17, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(-35, y + 9, minZ, -17, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(17, y, minZ, 17, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(35, y, minZ, 35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(17, y + 9, minZ, 35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
 
         // ---- Spawn chamber frames (clear of the spawn no-build box) ----
         for (int z : new int[]{spawnZ - 5, spawnZ + 5}) {
@@ -366,18 +391,24 @@ final class DevCommand implements CommandExecutor {
         // ---- Repeated hall bays: pillars, ribs and braces ----
         for (int z = minZ + 20; z <= -20; z += 12) {
             if (Math.abs(z - spawnZ) <= 5) continue;
-            fill(-12, y, z, -12, y + 4, z, Material.DEEPSLATE_TILES);
-            fill(12, y, z, 12, y + 4, z, Material.DEEPSLATE_TILES);
-            fill(-20, y, z, -20, y + 4, z, Material.STONE_BRICKS);
-            fill(20, y, z, 20, y + 4, z, Material.STONE_BRICKS);
+            fill(-12, y, z, -12, ceil - 1, z, Material.DEEPSLATE_TILES);
+            fill(12, y, z, 12, ceil - 1, z, Material.DEEPSLATE_TILES);
+            fill(-20, y, z, -20, ceil - 1, z, Material.STONE_BRICKS);
+            fill(20, y, z, 20, ceil - 1, z, Material.STONE_BRICKS);
             fill(-28, y, z, -28, ceil - 1, z, Material.DEEPSLATE_BRICKS);
             fill(28, y, z, 28, ceil - 1, z, Material.DEEPSLATE_BRICKS);
+            // jagged broken crowns instead of clean rectangular cuts
+            fill(-12, ceil - 1, z, -12, ceil - 1, z, Material.CRACKED_DEEPSLATE_BRICKS);
+            fill(20, ceil - 1, z, 20, ceil - 1, z, Material.COBBLESTONE_SLAB);
             fill(-28, ceil - 5, z, 28, ceil - 5, z, Material.POLISHED_BLACKSTONE_BRICKS);
-            fill(-24, ceil - 4, z, -16, ceil - 4, z, Material.IRON_CHAIN);
-            fill(16, ceil - 4, z, 24, ceil - 4, z, Material.IRON_CHAIN);
+            // chains hang from the roof rather than floating in mid air
+            fill(-24, ceil - 4, z, -24, ceil - 1, z, Material.IRON_CHAIN);
+            fill(24, ceil - 4, z, 24, ceil - 1, z, Material.IRON_CHAIN);
             if (Math.floorMod(z, 36) == 0) {
-                fill(-18, y + 5, z, -18, y + 5, z, Material.SOUL_LANTERN);
-                fill(18, y + 5, z, 18, y + 5, z, Material.SOUL_LANTERN);
+                fill(-20, y + 5, z, -18, y + 5, z, Material.POLISHED_BLACKSTONE_BRICKS);
+                fill(18, y + 5, z, 20, y + 5, z, Material.POLISHED_BLACKSTONE_BRICKS);
+                fill(-18, y + 4, z, -18, y + 4, z, Material.SOUL_LANTERN);
+                fill(18, y + 4, z, 18, y + 4, z, Material.SOUL_LANTERN);
             }
         }
 
@@ -438,27 +469,50 @@ final class DevCommand implements CommandExecutor {
         fill(-50, g, 13, 50, g, 29, Material.STONE_BRICKS);
         fill(-32, g, 15, 32, g, 28, Material.SMOOTH_STONE);
         fill(-8, g, 13, 8, g, 29, Material.POLISHED_ANDESITE);
-        fill(-42, y, 18, -6, y + 1, 18, Material.IRON_BARS);
-        fill(6, y, 18, 42, y + 1, 18, Material.IRON_BARS);
-        for (int x : new int[]{-42, -6, 6, 42}) fill(x, y, 18, x, y + 1, 18, Material.STONE_BRICKS);
-        fill(-22, y, 18, -20, y + 1, 18, Material.AIR);
-        fill(20, y, 18, 22, y + 1, 18, Material.AIR);
+        // ticket barrier: continuous iron rail with three gate gaps
+        fill(-50, y, 18, 50, y + 1, 18, Material.IRON_BARS);
+        for (int x : new int[]{-7, -4, -2, 1, 4, 7}) fill(x, y, 18, x, y + 2, 18, Material.STONE_BRICKS);
+        fill(-6, y, 18, -5, y + 1, 18, Material.AIR); // west gate
+        fill(-1, y, 18, 0, y + 1, 18, Material.AIR);  // centre gate
+        fill(5, y, 18, 6, y + 1, 18, Material.AIR);   // east gate
+        for (int x : new int[]{-8, 8}) { // ticket machines beside the gates
+            fill(x, y, 18, x, y, 18, Material.IRON_BLOCK);
+            fill(x, y + 1, 18, x, y + 1, 18, Material.OAK_PLANKS);
+            fill(x, y + 2, 18, x, y + 2, 18, Material.GRAY_STAINED_GLASS_PANE);
+        }
+        fill(-2, y + 3, 18, 1, y + 3, 18, Material.OAK_PLANKS); // sign over the centre gate
+        fill(0, y + 4, 18, 0, y + 4, 18, Material.LANTERN);
         for (int x = -28; x <= 28; x += 14) {
             fill(x, y, 24, x + 2, y, 25, Material.STONE_BRICKS);
             fill(x, y + 1, 24, x + 2, y + 1, 25, Material.OAK_LEAVES);
         }
         fill(-30, y, 14, -28, y, 15, Material.OAK_SLAB);
         fill(28, y, 14, 30, y, 15, Material.OAK_SLAB);
+        // concourse dressing: benches, a sign wall and a lamp
+        for (int z : new int[]{14, 22, 28}) {
+            fill(-44, y, z, -43, y, z, Material.OAK_FENCE);
+            fill(-44, y + 1, z, -43, y + 1, z, Material.OAK_SLAB);
+            fill(43, y, z, 44, y, z, Material.OAK_FENCE);
+            fill(43, y + 1, z, 44, y + 1, z, Material.OAK_SLAB);
+        }
+        fill(-49, y + 2, 22, -49, y + 5, 26, Material.STONE_BRICKS);
+        fill(-48, y + 3, 22, -48, y + 4, 26, Material.OAK_PLANKS);
+        fill(-48, y + 6, 24, -48, y + 6, 24, Material.LANTERN);
         // south wall with exit arch
         fill(minX, y, maxZ, maxX, ceil - 1, maxZ, Material.DEEPSLATE_BRICKS);
+        fill(minX, y, maxZ, maxX, y + 3, maxZ, Material.BLACKSTONE);
         fill(minX, y, maxZ - 1, maxX, ceil - 1, maxZ - 1, Material.STONE_BRICKS);
         fill(-6, y, maxZ - 1, 6, y + 5, maxZ - 1, Material.AIR);
-        fill(-6, y, maxZ, 6, y + 5, maxZ, Material.BLACKSTONE);
+        fill(-6, y, maxZ, 6, y + 5, maxZ, Material.AIR); // arch through the wall
+        fill(-6, y, maxZ + 1, 6, y + 5, maxZ + 1, Material.BLACKSTONE); // dark beyond
         fill(-8, y, maxZ - 1, -8, y + 6, maxZ - 1, Material.DEEPSLATE_TILES);
         fill(8, y, maxZ - 1, 8, y + 6, maxZ - 1, Material.DEEPSLATE_TILES);
         fill(-8, y + 6, maxZ - 1, 8, y + 6, maxZ - 1, Material.DEEPSLATE_TILES);
         fill(-20, y + 2, maxZ - 1, -10, y + 2, maxZ - 1, Material.DEEPSLATE_TILES);
         fill(10, y + 2, maxZ - 1, 20, y + 2, maxZ - 1, Material.DEEPSLATE_TILES);
+        // header beam over the exit arch, lantern hanging inside it
+        fill(-8, y + 7, maxZ - 1, 8, y + 8, maxZ - 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        fill(0, y + 4, maxZ - 1, 0, y + 4, maxZ - 1, Material.LANTERN);
 
         // ---- Flank rooms ----
         for (int s : new int[]{-1, 1}) {
@@ -501,6 +555,62 @@ final class DevCommand implements CommandExecutor {
         fill(-34, y, 4, -34, y + 4, 4, Material.OAK_LOG);
         for (int i = 0; i < 5; i++) fill(-31, y + i, -1 + i, -31, y + i, -1 + i, Material.STONE_BRICKS);
 
+        // ---- Long platform dressing: benches, conduits, signs, stores and a fire point ----
+        for (int z : new int[]{-104, -74, -44}) {
+            fill(-44, y, z, -43, y, z, Material.OAK_FENCE);
+            fill(-44, y + 1, z, -43, y + 1, z, Material.OAK_SLAB);
+            fill(43, y, z, 44, y, z, Material.OAK_FENCE);
+            fill(43, y + 1, z, 44, y + 1, z, Material.OAK_SLAB);
+        }
+        for (int z = minZ + 6; z <= -12; z += 12) { // wall conduits
+            fill(-47, y + 1, z, -47, y + 3, z, Material.OXIDIZED_COPPER);
+            fill(47, y + 1, z, 47, y + 3, z, Material.WEATHERED_COPPER);
+            fill(-47, y + 3, z, -47, y + 3, z + 1, Material.WEATHERED_COPPER);
+            fill(47, y + 3, z, 47, y + 3, z + 1, Material.OXIDIZED_COPPER);
+        }
+        for (int z : new int[]{-145, -47}) { // station-name panels, clear of the wall lanterns
+            fill(-49, y + 3, z, -49, y + 5, z + 4, Material.OAK_PLANKS);
+            fill(-48, y + 4, z + 2, -48, y + 4, z + 2, Material.LANTERN);
+            fill(49, y + 3, z, 49, y + 5, z + 4, Material.OAK_PLANKS);
+            fill(48, y + 4, z + 2, 48, y + 4, z + 2, Material.LANTERN);
+        }
+        fill(-46, y, -130, -45, y + 1, -129, Material.OAK_PLANKS);
+        fill(-46, y, -70, -46, y, -70, Material.BARREL);
+        fill(45, y, -100, 46, y + 1, -99, Material.OAK_PLANKS);
+        fill(46, y, -50, 46, y, -50, Material.BARREL);
+        fill(-40, y, -84, -38, y, -82, Material.COBBLESTONE); // fire point
+        fill(-39, y + 1, -83, -39, y + 2, -83, Material.OAK_LOG);
+        fill(-39, y + 3, -83, -39, y + 3, -83, Material.GRAY_CONCRETE);
+        fill(-38, y + 1, -82, -38, y + 1, -82, Material.LANTERN);
+
+        // ---- Sparse but readable lighting ----
+        for (int z = -150; z <= -20; z += 36) { // hanging soul lanterns
+            for (int x : new int[]{-40, -20, 20, 40}) {
+                fill(x, 108, z, x, 111, z, Material.IRON_CHAIN);
+                fill(x, 107, z, x, 107, z, Material.SOUL_LANTERN);
+            }
+        }
+        for (int z = -150; z <= 20; z += 24) { // wall lanterns down the hall
+            fill(-49, y + 4, z, -49, y + 4, z, Material.LANTERN);
+            fill(49, y + 4, z, 49, y + 4, z, Material.LANTERN);
+        }
+        // warm pool in the shop ring
+        fill(-8, y + 7, -10, -6, y + 7, -10, Material.SHROOMLIGHT);
+        fill(6, y + 7, -10, 8, y + 7, -10, Material.SHROOMLIGHT);
+        fill(-8, y + 7, 12, -6, y + 7, 12, Material.SHROOMLIGHT);
+        fill(6, y + 7, 12, 8, y + 7, 12, Material.SHROOMLIGHT);
+        fill(-12, y + 2, -10, -12, y + 2, -10, Material.LANTERN);
+        fill(12, y + 2, -10, 12, y + 2, -10, Material.LANTERN);
+        fill(-12, y + 2, 12, -12, y + 2, 12, Material.LANTERN);
+        fill(12, y + 2, 12, 12, y + 2, 12, Material.LANTERN);
+        fill(8, y + 2, -2, 8, y + 2, -2, Material.LANTERN);
+        fill(8, y + 2, 2, 8, y + 2, 2, Material.LANTERN);
+        // concourse lamps
+        for (int x : new int[]{-30, 30}) for (int z : new int[]{20, 26}) {
+            fill(x, y, z, x, y, z, Material.STONE_BRICKS);
+            fill(x, y + 1, z, x, y + 1, z, Material.LANTERN);
+        }
+
         // ---- Atmosphere: sparse lights, debris, stacked rails ----
         for (int z = -152; z <= -20; z += 28) {
             fill(-15, g, z, -15, g, z, Material.SEA_LANTERN);
@@ -514,10 +624,10 @@ final class DevCommand implements CommandExecutor {
             fill(13, y, z + 2, 13, y, z + 2, Material.OAK_FENCE);
             fill(13, y + 1, z, 13, y + 1, z + 2, Material.OAK_SLAB);
         }
-        fill(-44, y, -60, -42, y + 1, -58, Material.IRON_BLOCK);
-        fill(-41, y, -59, -41, y, -59, Material.GRAY_STAINED_GLASS_PANE);
-        fill(42, y, -100, 44, y + 1, -98, Material.IRON_BLOCK);
-        fill(41, y, -99, 41, y, -99, Material.GRAY_STAINED_GLASS_PANE);
+        fill(-49, y, -60, -47, y + 1, -58, Material.IRON_BLOCK); // wall-mounted kiosks
+        fill(-46, y, -59, -46, y, -59, Material.GRAY_STAINED_GLASS_PANE);
+        fill(47, y, -100, 49, y + 1, -98, Material.IRON_BLOCK);
+        fill(46, y, -99, 46, y, -99, Material.GRAY_STAINED_GLASS_PANE);
         for (int z : new int[]{-146, -100, -70, -36, 20}) {
             fill(-30, y, z, -30, y, z, Material.BARREL);
             fill(30, y, z, 30, y, z, Material.SHULKER_BOX);
