@@ -35,7 +35,7 @@ final class DevCommand implements CommandExecutor {
             sender.sendMessage("No permission");
             return true;
         }
-        if (Set.of("testmap", "reset").contains(sub) && game.match().phase() != Match.Phase.LOBBY) {
+        if (Set.of("testmap", "firstmap", "reset").contains(sub) && game.match().phase() != Match.Phase.LOBBY) {
             sender.sendMessage("Stop the match first");
             return true;
         }
@@ -54,6 +54,10 @@ final class DevCommand implements CommandExecutor {
                 case "testmap" -> {
                     testMap();
                     sender.sendMessage("Test map built");
+                }
+                case "firstmap" -> {
+                    firstMap();
+                    sender.sendMessage("First map built");
                 }
                 case "wall" -> { // /laststand wall <z> <height> [material]
                     int z = Integer.parseInt(args[1]);
@@ -120,5 +124,51 @@ final class DevCommand implements CommandExecutor {
             }
         }
         arena.core().getBlock().setType(Material.EMERALD_BLOCK);
+    }
+
+    /** A first arena on the testmap base: shop shelter, spawn-to-core lane, cover and a back platform. */
+    private void firstMap() {
+        testMap();
+        var b = arena.rules().arena();
+        int y = b.min().y();
+
+        // Shop shelter: stone-brick walls one block outside the shop no-build, gate facing the north spawn.
+        fill(-5, y, -5, -5, y + 2, 5, Material.STONE_BRICKS);
+        fill(5, y, -5, 5, y + 2, 5, Material.STONE_BRICKS);
+        fill(-5, y, 5, 5, y + 2, 5, Material.STONE_BRICKS);
+        fill(-5, y, -5, -3, y + 2, -5, Material.STONE_BRICKS);
+        fill(3, y, -5, 5, y + 2, -5, Material.STONE_BRICKS);
+
+        // Cobbled lane from the north spawn to the shop gate.
+        for (int z = -26; z <= -6; z++) {
+            for (int x = -2; x <= 2; x++) {
+                arena.world().getBlockAt(x, y - 1, z).setType(Material.COBBLESTONE);
+            }
+        }
+
+        // Cover flanking the lane, two pillars, and rocky mounds in the north corners.
+        fill(-10, y, -16, -6, y + 1, -16, Material.OAK_PLANKS);
+        fill(6, y, -16, 10, y + 1, -16, Material.OAK_PLANKS);
+        fill(-12, y, -8, -12, y + 2, -8, Material.COBBLESTONE);
+        fill(12, y, -8, 12, y + 2, -8, Material.COBBLESTONE);
+        fill(-18, y, -24, -15, y + 1, -21, Material.COBBLESTONE);
+        fill(15, y, -24, 18, y + 1, -21, Material.COBBLESTONE);
+
+        // Raised platform behind the shop as a last line of defence.
+        fill(-4, y, 8, 4, y, 9, Material.STONE_BRICKS);
+        fill(-2, y, 7, 2, y, 7, Material.OAK_PLANKS);
+    }
+
+    /** Places map blocks, skipping any position inside a no-build zone. */
+    private void fill(int x1, int y1, int z1, int x2, int y2, int z2, Material material) {
+        for (int x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) {
+            for (int y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
+                for (int z = Math.min(z1, z2); z <= Math.max(z1, z2); z++) {
+                    BlockPos p = new BlockPos(x, y, z);
+                    if (arena.rules().noBuild().stream().anyMatch(c -> c.contains(p))) continue;
+                    arena.world().getBlockAt(x, y, z).setType(material);
+                }
+            }
+        }
     }
 }
