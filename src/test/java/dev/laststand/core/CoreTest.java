@@ -95,4 +95,23 @@ class CoreTest {
         d.reset();
         assertFalse(d.sample(2, 0, 500));
     }
+
+    @Test
+    void progressStuckWhenDistanceStopsImproving() {
+        StuckDetector d = new StuckDetector(0.75, 60);
+        assertFalse(d.progress(10, 0));
+        assertFalse(d.progress(10, 59)); // pacing sideways: no progress
+        assertTrue(d.progress(10, 60));
+        assertFalse(d.progress(9.0, 61)); // real progress resets the anchor
+        assertFalse(d.progress(9.0, 120));
+        assertTrue(d.progress(9.0, 121)); // then no progress is stuck again
+    }
+
+    @Test
+    void progressFollowsSlowSteadyApproach() {
+        StuckDetector d = new StuckDetector(0.75, 60);
+        for (int tick = 0; tick <= 100; tick++) {
+            assertFalse(d.progress(100 - 0.2 * tick, tick), "stuck at tick " + tick);
+        }
+    }
 }

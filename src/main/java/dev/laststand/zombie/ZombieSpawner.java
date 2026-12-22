@@ -10,6 +10,9 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityCombustByBlockEvent;
+import org.bukkit.event.entity.EntityCombustByEntityEvent;
+import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -78,6 +81,15 @@ public final class ZombieSpawner implements Listener {
     public void clear() {
         alive.values().forEach(Zombie::remove);
         alive.clear();
+    }
+
+    @EventHandler
+    public void onCombust(EntityCombustEvent e) {
+        // Paper 26.3 has no SUNBURN damage cause; sunlight ignition is the plain combust event.
+        if (e instanceof EntityCombustByBlockEvent || e instanceof EntityCombustByEntityEvent) return;
+        if (arena.world().isDayTime() && alive.containsKey(e.getEntity().getUniqueId())) {
+            e.setCancelled(true);
+        }
     }
 
     @EventHandler

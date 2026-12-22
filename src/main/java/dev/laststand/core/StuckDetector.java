@@ -4,7 +4,7 @@ package dev.laststand.core;
 public final class StuckDetector {
     private final double radius;
     private final long patience;
-    private double x, z;
+    private double x, z, best = Double.MAX_VALUE;
     private long since = -1;
 
     public StuckDetector(double radius, long patience) {
@@ -21,5 +21,17 @@ public final class StuckDetector {
         return tick - since >= patience;
     }
 
-    public void reset() { since = -1; }
+    /** For a zombie blocked by a wall: stuck while the distance to the goal stops improving. */
+    public boolean progress(double distanceToGoal, long tick) {
+        if (since < 0 || distanceToGoal < best - radius) {
+            since = tick;
+            best = distanceToGoal;
+        }
+        return tick - since >= patience;
+    }
+
+    public void reset() {
+        since = -1;
+        best = Double.MAX_VALUE;
+    }
 }

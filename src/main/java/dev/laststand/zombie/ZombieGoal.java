@@ -48,7 +48,9 @@ final class ZombieGoal implements Goal<Zombie> {
         boolean repath = now >= nextPath;
         if (repath) {
             nextPath = now + 20;
-            target = chooseTarget();
+            Player next = chooseTarget();
+            if (next != target) stuck.reset();
+            target = next;
         }
         if (target != null && !attackable(target)) target = null;
 
@@ -82,7 +84,7 @@ final class ZombieGoal implements Goal<Zombie> {
         if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath)) return;
 
         if (repath) zombie.getPathfinder().moveTo(goal, 1.0);
-        if (stuck.sample(here.getX(), here.getZ(), now) && now >= nextClaw) {
+        if (stuck.progress(distance, now) && now >= nextClaw) {
             nextClaw = now + 20;
             claw(here, dir);
         }
@@ -160,7 +162,7 @@ final class ZombieGoal implements Goal<Zombie> {
     /** First player-placed block ahead, then beside, then overhead. */
     private Block obstacle(Location here, Vector dir) {
         Vector[] offsets = {
-                dir.clone().multiply(0.7), dir.clone().multiply(0.7).setY(1),
+                dir.clone().multiply(1.1), dir.clone().multiply(1.1).setY(1),
                 new Vector(0.7, 0, 0), new Vector(-0.7, 0, 0), new Vector(0, 0, 0.7), new Vector(0, 0, -0.7),
                 new Vector(0.7, 1, 0), new Vector(-0.7, 1, 0), new Vector(0, 1, 0.7), new Vector(0, 1, -0.7),
                 new Vector(0, 2, 0)
