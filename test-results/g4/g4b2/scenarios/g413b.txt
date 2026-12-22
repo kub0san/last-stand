@@ -1,0 +1,34 @@
+# G4.13b no friendly fire with an arrow (server-side rotation set with tp, proven on a husk first)
+SRV laststand stop
+SRV laststand reset
+SRV laststand testmap
+SRV minecraft:gamemode survival AgentView
+SRV minecraft:gamemode survival AgentView2
+SRV minecraft:kill @e[type=item]
+CHATCMD AgentView laststand join
+CHATCMD AgentView2 laststand join
+SRV laststand start
+SLEEP 2500
+SRV minecraft:tp AgentView 0.5 100 -10 0 0
+SRV minecraft:tp AgentView2 0.5 100 -8 180 16
+# positive control: husk in the same line of fire
+SRV summon minecraft:husk 0.5 100 -10 {NoAI:1b,Tags:["probe"]}
+SLEEP 800
+CLIENT AgentView2 input {"instance":"AgentView2","keys":[],"hotbar":2}
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["use"],"mode":"hold"}
+SLEEP 1300
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["use"],"mode":"release"}
+SLEEP 1200
+GET @e[tag=probe,limit=1] Health
+SRV minecraft:kill @e[tag=probe]
+SLEEP 800
+# friendly fire arrow at AgentView, same geometry
+SNAPF AgentView BEFORE_ARROW
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["use"],"mode":"hold"}
+SLEEP 1300
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["use"],"mode":"release"}
+SLEEP 1200
+GET AgentView Health
+HUD AgentView
+SRV laststand stop
+SLEEP 1000

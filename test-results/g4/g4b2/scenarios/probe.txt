@@ -1,0 +1,12 @@
+# probe: current state, NBT field names for attributes/glowing/pose, client tool shapes
+SRV laststand status
+SRV data get entity AgentView Pos
+SRV data get entity AgentView Health
+SRV data get entity AgentView attributes
+SRV data get entity AgentView Glowing
+SRV data get entity AgentView Pose
+SRV data get entity AgentView foodLevel
+CLIENT AgentView player_state {"instance":"AgentView"}
+CLIENT AgentView hud_read {"instance":"AgentView"}
+CLIENT AgentView2 hud_read {"instance":"AgentView2"}
+CLIENT AgentView chat {"instance":"AgentView","action":"read","limit":10}

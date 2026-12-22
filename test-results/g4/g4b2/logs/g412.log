@@ -1,0 +1,240 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-void.txt  2026-12-23 00:05:38
+# G4.12 void: expect spectator, no death screen
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [00:05:40] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [00:05:43] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [00:05:43] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [00:05:43] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [00:05:43] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+>>> minecraft:tp AgentView 0 -80 0
+    [00:05:46] [Server thread/INFO]: System chat: Teleported AgentView to 0.500000, -80.000000, 0.500000
+--- sleep 3000 ms
+----- SNAPSHOT AFTER_VOID (AgentView) -----
+>>> data get entity AgentView Pos
+    [00:05:50] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.5d, 100.0d, 3.5d]
+>>> data get entity AgentView Health
+    [00:05:51] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView playerGameType
+    [00:05:51] [Server thread/INFO]: System chat: AgentView has the following entity data: 3
+>>> data get entity AgentView attributes
+    [00:05:52] [Server thread/INFO]: System chat: AgentView has the following entity data: [{base: 1.0d, id: "minecraft:attack_damage"}, {base: 20.0d, id: "minecraft:max_health"}, {base: 6.0E7d, id: "minecraft:waypoint_transmit_range"}, {base: 0.42d, id: "minecraft:jump_strength"}, {base: 4.5d, id: "minecraft:block_interaction_range"}, {base: 0.10000000149011612d, id: "minecraft:movement_speed"}, {base: 0.0d, id: "minecraft:armor"}, {base: 3.0d, id: "minecraft:entity_interaction_range"}, {base: 4.0d, id: "minecraft:attack_speed"}, {base: 0.0d, id: "minecraft:armor_toughness"}]
+>>> CLIENT AgentView hud_read {"instance":"AgentView"}
+    {"bossbars":[{"name":"Day: night 1/15 in 51s | Shop 1000","progress":1,"color":"green"}],"actionbar":null,"title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"},{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"spectator"}]},"tabList":["AgentView2","AgentView"],"hidden":false}
+>>> CLIENT AgentView gui_read {"instance":"AgentView"}
+    {"open":false}
+>>> SCREENSHOT C:\Projects\last-stand\test-results\g4\g4b2\screenshots\g412-void.png hud=True chat=True
+    saved: C:\\Projects\\last-stand\\test-results\\g4\\g4b2\\screenshots\\g412-void.png 
+>>> laststand stop
+    (no log output)
+--- sleep 1000 ms
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-void.txt in 17s
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-kill.txt  2026-12-23 00:05:55
+# G4.12 /kill: expect spectator, no death screen
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [00:05:57] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [00:06:00] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [00:06:00] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [00:06:00] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [00:06:00] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+>>> minecraft:kill AgentView
+    [00:06:03] [Server thread/INFO]: System chat: Killed AgentView
+--- sleep 2000 ms
+----- SNAPSHOT AFTER_KILL (AgentView) -----
+>>> data get entity AgentView Pos
+    [00:06:06] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.5d, 100.0d, 3.5d]
+>>> data get entity AgentView Health
+    [00:06:07] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView playerGameType
+    [00:06:07] [Server thread/INFO]: System chat: AgentView has the following entity data: 3
+>>> data get entity AgentView attributes
+    [00:06:08] [Server thread/INFO]: System chat: AgentView has the following entity data: [{base: 1.0d, id: "minecraft:attack_damage"}, {base: 20.0d, id: "minecraft:max_health"}, {base: 6.0E7d, id: "minecraft:waypoint_transmit_range"}, {base: 0.42d, id: "minecraft:jump_strength"}, {base: 4.5d, id: "minecraft:block_interaction_range"}, {base: 0.10000000149011612d, id: "minecraft:movement_speed"}, {base: 0.0d, id: "minecraft:armor"}, {base: 3.0d, id: "minecraft:entity_interaction_range"}, {base: 4.0d, id: "minecraft:attack_speed"}, {base: 0.0d, id: "minecraft:armor_toughness"}]
+>>> CLIENT AgentView hud_read {"instance":"AgentView"}
+    {"bossbars":[{"name":"Day: night 1/15 in 52s | Shop 1000","progress":1,"color":"green"}],"actionbar":null,"title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView2","display":"AgentView2","ping":1,"gameMode":"survival"},{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"spectator"}]},"tabList":["AgentView2","AgentView"],"hidden":false}
+>>> CLIENT AgentView gui_read {"instance":"AgentView"}
+    {"open":false}
+>>> SCREENSHOT C:\Projects\last-stand\test-results\g4\g4b2\screenshots\g412-kill.png hud=True chat=True
+    saved: C:\\Projects\\last-stand\\test-results\\g4\\g4b2\\screenshots\\g412-kill.png 
+>>> laststand stop
+    (no log output)
+--- sleep 1000 ms
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-kill.txt in 16s
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-lava.txt  2026-12-23 00:06:11
+# G4.12 lava: expect downed (not spectator/dead)
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [00:06:13] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [00:06:16] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [00:06:16] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [00:06:16] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [00:06:16] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+>>> setblock 6 100 -20 minecraft:lava
+    [00:06:20] [Server thread/INFO]: System chat: Changed the block at 6, 100, -20
+>>> minecraft:tp AgentView 6.5 100 -19.5
+    [00:06:20] [Server thread/INFO]: System chat: Teleported AgentView to 6.500000, 100.000000, -19.500000
+--- sleep 6000 ms
+----- SNAPSHOT AFTER_LAVA (AgentView) -----
+>>> data get entity AgentView Pos
+    [00:06:27] [Server thread/INFO]: System chat: AgentView has the following entity data: [6.5d, 100.0d, -19.5d]
+>>> data get entity AgentView Health
+    [00:06:28] [Server thread/INFO]: System chat: AgentView has the following entity data: 3.0f
+>>> data get entity AgentView playerGameType
+    [00:06:29] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView attributes
+    [00:06:29] [Server thread/INFO]: System chat: AgentView has the following entity data: [{base: 1.0d, id: "minecraft:attack_damage"}, {base: 20.0d, id: "minecraft:max_health"}, {base: 6.0E7d, id: "minecraft:waypoint_transmit_range"}, {base: 0.0d, id: "minecraft:jump_strength"}, {base: 4.5d, id: "minecraft:block_interaction_range"}, {base: 0.0d, id: "minecraft:movement_speed"}, {base: 0.0d, id: "minecraft:armor"}, {base: 3.0d, id: "minecraft:entity_interaction_range"}, {base: 4.0d, id: "minecraft:attack_speed"}, {base: 0.0d, id: "minecraft:armor_toughness"}]
+>>> CLIENT AgentView hud_read {"instance":"AgentView"}
+    {"bossbars":[{"name":"Day: night 1/15 in 47s | Shop 1000","progress":1,"color":"green"}],"actionbar":"Down! 24s","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":1,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+>>> CLIENT AgentView gui_read {"instance":"AgentView"}
+    {"open":false}
+>>> setblock 6 100 -20 minecraft:air
+    [00:06:30] [Server thread/INFO]: System chat: Changed the block at 6, 100, -20
+>>> SCREENSHOT C:\Projects\last-stand\test-results\g4\g4b2\screenshots\g412-lava.png hud=True chat=True
+    saved: C:\\Projects\\last-stand\\test-results\\g4\\g4b2\\screenshots\\g412-lava.png 
+>>> laststand stop
+    (no log output)
+--- sleep 1000 ms
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-lava.txt in 22s
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-fall.txt  2026-12-23 00:06:33
+# G4.12 fall: expect downed (not spectator/dead)
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [00:06:35] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [00:06:38] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [00:06:38] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [00:06:38] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [00:06:38] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+>>> minecraft:tp AgentView 0 140 -20
+    [00:06:42] [Server thread/INFO]: System chat: Teleported AgentView to 0.500000, 140.000000, -19.500000
+--- sleep 4000 ms
+----- SNAPSHOT AFTER_FALL (AgentView) -----
+>>> data get entity AgentView Pos
+    [00:06:47] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.5d, 100.0d, -19.5d]
+>>> data get entity AgentView Health
+    [00:06:47] [Server thread/INFO]: System chat: AgentView has the following entity data: 2.0f
+>>> data get entity AgentView playerGameType
+    [00:06:48] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView attributes
+    [00:06:48] [Server thread/INFO]: System chat: AgentView has the following entity data: [{base: 1.0d, id: "minecraft:attack_damage"}, {base: 20.0d, id: "minecraft:max_health"}, {base: 6.0E7d, id: "minecraft:waypoint_transmit_range"}, {base: 0.0d, id: "minecraft:jump_strength"}, {base: 4.5d, id: "minecraft:block_interaction_range"}, {base: 0.0d, id: "minecraft:movement_speed"}, {base: 0.0d, id: "minecraft:armor"}, {base: 3.0d, id: "minecraft:entity_interaction_range"}, {base: 4.0d, id: "minecraft:attack_speed"}, {base: 0.0d, id: "minecraft:armor_toughness"}]
+>>> CLIENT AgentView hud_read {"instance":"AgentView"}
+    {"bossbars":[{"name":"Day: night 1/15 in 50s | Shop 1000","progress":1,"color":"green"}],"actionbar":"Down! 26s","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+>>> CLIENT AgentView gui_read {"instance":"AgentView"}
+    {"open":false}
+>>> SCREENSHOT C:\Projects\last-stand\test-results\g4\g4b2\screenshots\g412-fall.png hud=True chat=True
+    saved: C:\\Projects\\last-stand\\test-results\\g4\\g4b2\\screenshots\\g412-fall.png 
+>>> laststand stop
+    (no log output)
+--- sleep 1000 ms
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-fall.txt in 18s
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-drown.txt  2026-12-23 00:06:51
+# G4.12 drowning: expect downed (not spectator/dead)
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [00:06:53] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [00:06:56] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [00:06:56] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [00:06:56] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [00:06:56] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+>>> fill 7 100 -21 9 102 -19 minecraft:stone
+    [00:07:00] [Server thread/INFO]: System chat: Successfully filled 27 block(s)
+>>> fill 8 100 -20 8 101 -20 minecraft:water
+    [00:07:01] [Server thread/INFO]: System chat: Successfully filled 2 block(s)
+>>> minecraft:tp AgentView 8.5 100.2 -19.5
+    [00:07:02] [Server thread/INFO]: System chat: Teleported AgentView to 8.500000, 100.200000, -19.500000
+--- sleep 5000 ms
+>>> data get entity AgentView Air
+    [00:07:08] [Server thread/INFO]: System chat: AgentView has the following entity data: 181s
+--- sleep 10000 ms
+>>> data get entity AgentView Air
+    [00:07:18] [Server thread/INFO]: System chat: AgentView has the following entity data: -11s
+>>> CLIENT AgentView hud_read {"instance":"AgentView"}
+    {"bossbars":[{"name":"Day: night 1/15 in 38s | Shop 1000","progress":1,"color":"green"}],"actionbar":null,"title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+--- sleep 12000 ms
+>>> data get entity AgentView Air
+    [00:07:31] [Server thread/INFO]: System chat: AgentView has the following entity data: -4s
+----- SNAPSHOT AFTER_DROWN (AgentView) -----
+>>> data get entity AgentView Pos
+    [00:07:31] [Server thread/INFO]: System chat: AgentView has the following entity data: [8.5d, 100.0d, -19.5d]
+>>> data get entity AgentView Health
+    [00:07:32] [Server thread/INFO]: System chat: AgentView has the following entity data: 2.0f
+>>> data get entity AgentView playerGameType
+    [00:07:33] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView attributes
+    [00:07:33] [Server thread/INFO]: System chat: AgentView has the following entity data: [{base: 1.0d, id: "minecraft:attack_damage"}, {base: 20.0d, id: "minecraft:max_health"}, {base: 6.0E7d, id: "minecraft:waypoint_transmit_range"}, {base: 0.0d, id: "minecraft:jump_strength"}, {base: 0.0d, id: "minecraft:oxygen_bonus"}, {base: 4.5d, id: "minecraft:block_interaction_range"}, {base: 0.0d, id: "minecraft:movement_speed"}, {base: 0.0d, id: "minecraft:armor"}, {base: 3.0d, id: "minecraft:entity_interaction_range"}, {base: 4.0d, id: "minecraft:attack_speed"}, {base: 0.0d, id: "minecraft:armor_toughness"}]
+>>> CLIENT AgentView hud_read {"instance":"AgentView"}
+    {"bossbars":[{"name":"Day: night 1/15 in 23s | Shop 1000","progress":1,"color":"green"}],"actionbar":"Down! 25s","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+>>> CLIENT AgentView gui_read {"instance":"AgentView"}
+    {"open":false}
+>>> fill 7 100 -21 9 102 -19 minecraft:air
+    [00:07:34] [Server thread/INFO]: System chat: Successfully filled 27 block(s)
+>>> SCREENSHOT C:\Projects\last-stand\test-results\g4\g4b2\screenshots\g412-drown.png hud=True chat=True
+    saved: C:\\Projects\\last-stand\\test-results\\g4\\g4b2\\screenshots\\g412-drown.png 
+>>> laststand stop
+    (no log output)
+--- sleep 1000 ms
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\scenarios\g412-drown.txt in 46s

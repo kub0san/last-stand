@@ -1,0 +1,24 @@
+# G4.13d drop control: dropping works in LOBBY, is blocked for a joined player in a match
+SRV laststand stop
+SRV laststand reset
+SRV laststand testmap
+SRV minecraft:gamemode survival AgentView
+SRV minecraft:kill @e[type=item]
+SRV minecraft:item replace entity AgentView hotbar.0 with minecraft:torch 4
+CLIENT AgentView input {"instance":"AgentView","keys":[],"hotbar":1}
+CLIENT AgentView input {"instance":"AgentView","keys":["drop"],"mode":"press"}
+SLEEP 700
+GET @e[type=item,limit=1] Item
+SRV minecraft:kill @e[type=item]
+CHATCMD AgentView laststand join
+CHATCMD AgentView2 laststand join
+SRV laststand start
+SLEEP 2500
+CLIENT AgentView input {"instance":"AgentView","keys":[],"hotbar":1}
+SNAP AgentView INV_BEFORE_MATCH_DROP
+CLIENT AgentView input {"instance":"AgentView","keys":["drop"],"mode":"press"}
+SLEEP 700
+GET @e[type=item,limit=1] Item
+SNAP AgentView INV_AFTER_MATCH_DROP
+SRV laststand stop
+SLEEP 1000

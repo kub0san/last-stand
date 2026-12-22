@@ -1,0 +1,33 @@
+# G4.13c kit item can be moved into a chest and an item frame, and survives the match
+SRV laststand stop
+SRV laststand reset
+SRV laststand testmap
+SRV minecraft:gamemode survival AgentView
+SRV minecraft:gamemode survival AgentView2
+CHATCMD AgentView laststand join
+CHATCMD AgentView2 laststand join
+SRV laststand start
+SLEEP 2500
+SRV setblock 4 100 -6 minecraft:chest
+SRV minecraft:tp AgentView 4.5 100 -4.5 0 0
+JS AgentView C:\Projects\last-stand\test-results\g4\g4b2\js\open-chest.js
+SLEEP 500
+GUI AgentView
+GUIACT AgentView {"action":"move_item","from":54,"to":0}
+GUIACT AgentView {"action":"close"}
+SRV data get block 4 100 -6 Items
+SRV setblock 2 100 -6 minecraft:oak_planks
+SRV summon minecraft:item_frame 2 101 -6 {Facing:1b}
+SRV minecraft:tp AgentView 2.5 100 -5 0 0
+CLIENT AgentView input {"instance":"AgentView","keys":[],"hotbar":2}
+JS AgentView C:\Projects\last-stand\test-results\g4\g4b2\js\interact-frame.js
+SLEEP 500
+SRV data get entity @e[type=item_frame,limit=1] Item
+SRV laststand stop
+SLEEP 1000
+SRV data get block 4 100 -6 Items
+SRV data get entity @e[type=item_frame,limit=1] Item
+SNAP AgentView AFTER_MATCH
+SRV setblock 4 100 -6 minecraft:air
+SRV kill @e[type=item_frame]
+SRV kill @e[type=item]

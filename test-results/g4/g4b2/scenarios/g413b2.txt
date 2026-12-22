@@ -1,0 +1,32 @@
+# G4.13b2 arrow friendly fire with a full-charge bow (useItem/releaseUsingItem), husk control first
+SRV laststand stop
+SRV laststand reset
+SRV laststand testmap
+SRV minecraft:gamemode survival AgentView
+SRV minecraft:gamemode survival AgentView2
+SRV minecraft:kill @e[type=item]
+CHATCMD AgentView laststand join
+CHATCMD AgentView2 laststand join
+SRV laststand start
+SLEEP 2500
+SRV minecraft:tp AgentView 0.5 100 -10 0 0
+SRV minecraft:tp AgentView2 0.5 100 -8 180 16
+SRV summon minecraft:husk 0.5 100 -10 {NoAI:1b,Tags:["probe"]}
+SLEEP 800
+CLIENT AgentView2 input {"instance":"AgentView2","keys":[],"hotbar":2}
+JS AgentView2 C:\Projects\last-stand\test-results\g4\g4b2\js\bow-start.js
+SLEEP 1300
+JS AgentView2 C:\Projects\last-stand\test-results\g4\g4b2\js\bow-release.js
+SLEEP 1200
+GET @e[tag=probe,limit=1] Health
+SRV minecraft:kill @e[tag=probe]
+SLEEP 800
+SNAPF AgentView BEFORE_ARROW
+JS AgentView2 C:\Projects\last-stand\test-results\g4\g4b2\js\bow-start.js
+SLEEP 1300
+JS AgentView2 C:\Projects\last-stand\test-results\g4\g4b2\js\bow-release.js
+SLEEP 1200
+GET AgentView Health
+HUD AgentView
+SRV laststand stop
+SLEEP 1000

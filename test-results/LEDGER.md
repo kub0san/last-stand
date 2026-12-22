@@ -30,3 +30,9 @@
 | G4.5 | G4 | PASS | `test-results/g4/g4b1/G4b1-report.md`, `logs/G4.5a..d-*.txt` (restore via leave, WON, LOST, quit+reconnect STANDING/DOWNED/OUT) | - | - |
 | G4.6 | G4 | PASS | `test-results/g4/g4b1/G4b1-report.md`, `logs/G4.6.txt` (server stop mid-match+restart+reconnect: original inventory restored, no loss/dup) | note: memory-only save (no disk crash test) | - |
 | G4.7 | G4 | PASS | `test-results/g4/g4b1/G4b1-report.md`, `logs/G4.7a..d-*.txt` (lobby/day/night spectator-till-dawn/ending-window recorded) | - | - |
+| G4.8 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g48*.log` (lethal -> DOWNED, health 2, no move/jump/attack, ignored by zombies, immune to further damage) | - | - |
+| G4.9 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g49*.log` (5s sneak revive to 8 HP, interrupt resets, 30s bleed-out -> spectator) | - | - |
+| G4.10 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g410*.log` (dawn revives DOWNED & OUT at shop, 20 HP, survival, normal speed/jump) | - | - |
+| G4.11 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g411*.log` (all down, solo down, last standing quit -> LOST) | - | - |
+| G4.12 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g412*.log` (void & /kill -> spectator no death screen; lava/fall/drown -> DOWNED) | - | - |
+| G4.13 | G4 | FAIL | `test-results/g4/g4b2/G4b2-report.md`, `logs/g413.log` (friendly fire & drop OK, but kit sword into chest & bow into item frame survive stop) | D-3 (S2) | fix pending owner approval |

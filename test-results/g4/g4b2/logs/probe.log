@@ -1,0 +1,26 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\scenarios\probe.txt  2026-12-22 23:31:00
+# probe: current state, NBT field names for attributes/glowing/pose, client tool shapes
+>>> laststand status
+    [23:31:00] [Server thread/INFO]: phase=LOBBY night=0 shop=0
+    [23:31:00] [Server thread/INFO]: placed=0 zombies=0
+>>> data get entity AgentView Pos
+    [23:31:01] [Server thread/INFO]: System chat: AgentView has the following entity data: [10.5d, 100.0d, -9.5d]
+>>> data get entity AgentView Health
+    [23:31:02] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView attributes
+    [23:31:03] [Server thread/INFO]: System chat: AgentView has the following entity data: [{base: 1.0d, id: "minecraft:attack_damage"}, {base: 20.0d, id: "minecraft:max_health"}, {base: 6.0E7d, id: "minecraft:waypoint_transmit_range"}, {base: 0.42d, id: "minecraft:jump_strength"}, {base: 4.5d, id: "minecraft:block_interaction_range"}, {base: 0.10000000149011612d, id: "minecraft:movement_speed"}, {base: 0.0d, id: "minecraft:armor"}, {base: 3.0d, id: "minecraft:entity_interaction_range"}, {base: 4.0d, id: "minecraft:attack_speed"}, {base: 0.0d, id: "minecraft:armor_toughness"}]
+>>> data get entity AgentView Glowing
+    [23:31:04] [Server thread/INFO]: System chat: Found no elements matching Glowing
+>>> data get entity AgentView Pose
+    [23:31:05] [Server thread/INFO]: System chat: Found no elements matching Pose
+>>> data get entity AgentView foodLevel
+    [23:31:06] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> CLIENT AgentView player_state {"instance":"AgentView"}
+    {"position":{"x":10.5,"y":100,"z":-9.5},"yaw":35,"pitch":15,"health":20,"gameMode":"survival","dimension":"minecraft:overworld","selectedSlot":6,"held":{"id":"minecraft:air","count":0,"name":"Air","enchanted":false},"inventory":[{"id":"minecraft:diamond_sword","count":1,"name":"KeepSword","enchanted":false,"slot":0},{"id":"minecraft:iron_pickaxe","count":1,"name":"Iron Pickaxe","enchanted":true,"slot":1},{"id":"minecraft:apple","count":5,"name":"Apple","enchanted":false,"slot":2},{"id":"minecraft:cobblestone","count":16,"name":"Cobblestone","enchanted":false,"slot":3},{"id":"minecraft:iron_chestplate","count":1,"name":"Iron Chestplate","enchanted":false,"slot":38},{"id":"minecraft:shield","count":1,"name":"Shield","enchanted":false,"slot":40}],"target":null}
+>>> CLIENT AgentView hud_read {"instance":"AgentView"}
+    {"bossbars":[],"actionbar":null,"title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+>>> CLIENT AgentView2 hud_read {"instance":"AgentView2"}
+    {"bossbars":[],"actionbar":null,"title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"read","limit":10}
+    {"messages":[{"time":1797952429858,"type":"chat","id":2,"text":"AgentView2 joined the game","kind":"game","actions":[{"text":"AgentView2","action":"suggest_command","value":"/tell AgentView2 "}]},{"time":1797952535752,"type":"chat","id":3,"text":"Done: join","kind":"game"},{"time":1797952586792,"type":"chat","id":4,"text":"Done: join","kind":"game"},{"time":1797952638336,"type":"chat","id":5,"text":"Done: join","kind":"game"},{"time":1797952662152,"type":"chat","id":6,"text":"AgentView is down. Sneak next to them to revive.","kind":"game"},{"time":1797952754876,"type":"chat","id":7,"text":"Done: join","kind":"game"},{"time":1797952875935,"type":"chat","id":8,"text":"Done: join","kind":"game"},{"time":1797952891245,"type":"chat","id":9,"text":"AgentView is down. Sneak next to them to revive.","kind":"game"},{"time":1797953009943,"type":"chat","id":10,"text":"Done: join","kind":"game"},{"time":1797953012496,"type":"chat","id":11,"text":"AgentView is down. Sneak next to them to revive.","kind":"game"}]}
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\scenarios\probe.txt in 7s

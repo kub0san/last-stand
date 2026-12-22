@@ -1,0 +1,52 @@
+# G4.9a revive by sneaking within 2 blocks for 5 s; interrupted revive resets the counter
+SRV laststand stop
+SRV laststand reset
+SRV laststand testmap
+SRV minecraft:gamemode survival AgentView
+SRV minecraft:gamemode survival AgentView2
+CHATCMD AgentView laststand join
+CHATCMD AgentView2 laststand join
+SRV laststand start
+SLEEP 2500
+SRV minecraft:tp AgentView 0.5 100 -10 0 0
+SRV minecraft:tp AgentView2 1.2 100 -9.5 0 0
+SRV minecraft:damage AgentView 40 minecraft:mob_attack
+SLEEP 1200
+SNAPF AgentView DOWNED
+HUD AgentView
+# --- helper sneaks for 6 s ---
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["sneak"],"mode":"hold","durationMs":6000}
+SLEEP 2000
+HUD AgentView
+HUD AgentView2
+SLEEP 1200
+HUD AgentView
+HUD AgentView2
+SLEEP 3000
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["sneak"],"mode":"release"}
+SLEEP 500
+SNAPF AgentView REVIVED
+HUD AgentView
+# --- can move after revive ---
+CLIENT AgentView input {"instance":"AgentView","keys":["forward"],"mode":"hold","durationMs":1000}
+CLIENT AgentView input {"instance":"AgentView","keys":["forward"],"mode":"release"}
+GET AgentView Pos
+# --- interrupted revive: 2 s sneak then release, progress must reset ---
+SRV minecraft:damage AgentView 40 minecraft:mob_attack
+SLEEP 1200
+HUD AgentView
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["sneak"],"mode":"hold","durationMs":2000}
+SLEEP 2200
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["sneak"],"mode":"release"}
+SLEEP 1200
+HUD AgentView
+HUD AgentView2
+# --- restart: count must start again at 1/5, not continue from 2/5 ---
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["sneak"],"mode":"hold","durationMs":1400}
+SLEEP 700
+HUD AgentView
+SLEEP 900
+CLIENT AgentView2 input {"instance":"AgentView2","keys":["sneak"],"mode":"release"}
+SLEEP 500
+SRV laststand stop
+SLEEP 1000
