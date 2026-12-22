@@ -103,9 +103,10 @@ final class DevCommand implements CommandExecutor {
     /** A wall across the whole arena, tracked as if players had built it. */
     private int wall(int z, int height, Material material) {
         var bounds = arena.rules().arena();
+        int base = arena.core().getBlockY(); // walk level, not arena min.y (the trench bed)
         int count = 0;
         for (int x = bounds.min().x(); x <= bounds.max().x(); x++) {
-            for (int y = bounds.min().y(); y < bounds.min().y() + height; y++) {
+            for (int y = base; y < base + height; y++) {
                 BlockPos p = new BlockPos(x, y, z);
                 if (arena.rules().check(p, material.name()) != Verdict.OK) continue;
                 arena.block(p).setType(material);

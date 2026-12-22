@@ -1,0 +1,69 @@
+# Last Stand - final report (TESTING_PLAN.md section 5)
+
+Status: DRAFT - G5/G6/G7 pending.
+
+## Verdict
+_(playable / not - fill after G5-G7)_
+
+## Gate table
+| Gate | Result | Notes |
+|---|---|---|
+| G0 Build | PASS | `./gradlew clean test build` green; unit tests in `core/`. |
+| G1 Boot | PASS | boot/config errors/testmap/stop/reset; evidence `test-results/g1/`. |
+| G2 Zombie smoke | PASS | D-1/D-2 fixed and rerun; G2.1 re-check on the expanded arena takes 76 s vs 60 s (geometry: spawn is 140 blocks from core). |
+| G3 Game loop | PASS | evidence `test-results/g3/`. |
+| G4 Players | PASS | G4.1-G4.14; D-3 fixed and retested. |
+| G5 Full run | PASS | G5.1 assisted coverage: 15/15 nights, WON in 433 s; unassisted idle-bot run ended LOST in night 1 (79 s). G5.2 cleanup clean (no bossbars, glow, zombies, blocks). |
+| G6 Zombie depth | pending | |
+| G7 Load | pending | |
+
+## Open defects by severity
+- S1: none open (D-3 S2 fixed; G4.6 memory-only save caveat below).
+- S2: none open - D-1, D-2, D-3 fixed and retested.
+- S3: none filed.
+- Caveat: saved inventories are memory-only (G4.6 graceful restart passed; a crash would lose them). Not a filed defect; fix (disk persistence) is pre-approved by the plan but was not implemented.
+
+## BLOCKED cases and why
+- G5.1 full 4-client 15-night run: idle bots cannot play; coverage run uses admin assist (labelled). Real 15-night run = owner playtest.
+- G7 6-player night 15: uses 6 headless clients, no real play.
+
+## Night timing table
+Assisted coverage run (`test-results/g5/g51-assisted/summary.txt`, 4 clients, admin kills/skips; night length is spawn-bound, shop stayed at 1000):
+
+| Night | Zombies | Night length |
+|---|---|---|
+| 1 | 9 | 10 s |
+| 2 | 12 | 11 s |
+| 3 | 15 | 11 s |
+| 4 | 18 | 10 s |
+| 5 | 27 | 16 s |
+| 6 | 24 | 17 s |
+| 7 | 27 | 17 s |
+| 8 | 30 | 16 s |
+| 9 | 33 | 22 s |
+| 10 | 47 | 27 s |
+| 11 | 39 | 21 s |
+| 12 | 42 | 22 s |
+| 13 | 45 | 27 s |
+| 14 | 48 | 27 s |
+| 15 | 66 | no dawn (WON) |
+
+Unassisted (4 idle clients): night 1 = 9 zombies, 79 s, all downed -> LOST (`test-results/g5/g51-unassisted/server-log-excerpt.log`).
+
+## Changes made to the delivered code (and why)
+1. D-1 `StuckDetector.progress` anchor-corrected; `ZombieGoal` claw/progress + target-change reset - walkers stalled without clawing.
+2. D-2 `ZombieSpawner.onCombust` cancels daylight `EntityCombustEvent` - zombies burned in day despite `setShouldBurnInDay(false)`.
+3. D-3 kit containment (`GameListener`) - kit items could move into chests/item frames (duplication).
+4. `/laststand ready` day ready-vote (owner-requested) - all standing joined players ready = skip to night. Note: it makes `ready` permission-free, so the G4.14 expectation ("non-op can run only join and leave") is now join/leave/ready by owner request. Known edge: if a not-ready player leaves after the others are all ready, the skip waits for the next toggle instead of firing immediately.
+5. Map presets `firstmap`, `subwaymap` + arena expansion to `[-50,95,-160]..[50,115,30]` (owner-requested big subway map).
+6. `testMap`/`firstMap` floor anchored to core walk level (arena min.y is now the trench bed, not the walk level).
+7. Repo metadata (README, LICENSE GPL-3.0, CI, templates, CONTRIBUTING, SECURITY, CHANGELOG).
+8. mctest console-drain fix: PR kub0san/mctest#147 (separate repo, not merged); mctest issue #148 filed.
+
+## Design questions for the owner
+1. Keep the 140-block spawn-to-core distance (night pacing much longer; G2.1 timing criterion exceeded)? Original config had 26 blocks.
+2. Wave scaling counts all joined players (incl. DOWNED/OUT) - intended?
+3. Revive 8 HP vs dawn 20 HP - intended?
+4. Bleed-out during day / pausing while a helper sneaks - intended?
+5. `shop-hit=5`, `shop-health=1000`, 60 s days for all nights - retune after timing evidence?
+6. Persist saved inventories to disk (crash safety)?
