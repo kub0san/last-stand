@@ -5,7 +5,7 @@ api-version: '26.3'
 commands:
   laststand:
     aliases: [lstand]
-    usage: /laststand <join|leave|start|stop|skip|testmap|firstmap|wall|spawn|status|clear|reset>
+    usage: /laststand <join|leave|ready|start|stop|skip|testmap|firstmap|wall|spawn|status|clear|reset>
 permissions:
   laststand.admin:
     default: op

@@ -23,6 +23,7 @@ public final class Game implements ZombieHooks {
     private final Match match;
     private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
+    private final Set<UUID> ready = new HashSet<>();
     private final Deque<ZombieType> queue = new ArrayDeque<>();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
@@ -68,10 +69,28 @@ public final class Game implements ZombieHooks {
 
     public boolean leave(Player player) {
         Participant p = players.remove(player.getUniqueId());
+        ready.remove(player.getUniqueId());
         if (p == null) return false;
         player.hideBossBar(bar);
         if (match.phase() != Match.Phase.LOBBY) p.restore();
         return true;
+    }
+
+    /** Toggles ready-to-skip for the current day. */
+    public String ready(Player player) {
+        if (match.phase() != Match.Phase.DAY) return "Not during the day";
+        Participant p = players.get(player.getUniqueId());
+        if (p == null) return "Join first";
+        if (p.state != Participant.State.STANDING) return "Only standing players can ready";
+        if (!ready.add(player.getUniqueId())) ready.remove(player.getUniqueId());
+        int total = standingCount(), count = readyCount();
+        player.sendActionBar(Component.text("Ready " + count + "/" + total));
+        if (total > 0 && count >= total) {
+            announce("Everyone is ready", "Skipping to night");
+            match.skipDay();
+        }
+        updateBar();
+        return "Ready " + count + "/" + total;
     }
 
     /** @param dry run without players, for console testing */
@@ -83,6 +102,7 @@ public final class Game implements ZombieHooks {
         zombies.clear();
         arena.removePlaced();
         match.start();
+        ready.clear();
         players.values().forEach(this::enter);
         players.values().forEach(p -> p.give(kit(true)));
         arena.world().setTime(1000);
@@ -102,6 +122,7 @@ public final class Game implements ZombieHooks {
         task = null;
         zombies.clear();
         queue.clear();
+        ready.clear();
         if (match.phase() != Match.Phase.LOBBY) {
             players.values().forEach(p -> {
                 p.player.hideBossBar(bar);
@@ -158,12 +179,14 @@ public final class Game implements ZombieHooks {
         queue.addAll(list);
         healthMultiplier = wave.healthMultiplier();
         sinceAllSpawned = 0;
+        ready.clear();
         arena.world().setTime(18000);
         announce("Night " + match.night(), wave.total() + " zombies");
     }
 
     private void startDay() {
         arena.world().setTime(1000);
+        ready.clear();
         for (Participant p : players.values()) {
             if (p.state != Participant.State.STANDING) p.stand(playerSpawn, 20);
             p.heal();
@@ -222,12 +245,23 @@ public final class Game implements ZombieHooks {
 
     private void updateBar() {
         String text = switch (match.phase()) {
-            case DAY -> "Day: night " + match.night() + "/" + match.nights() + " in " + match.dayLeft() + "s";
+            case DAY -> "Day: night " + match.night() + "/" + match.nights() + " in " + match.dayLeft() + "s"
+                    + " | Ready " + readyCount() + "/" + standingCount();
             case NIGHT -> "Night " + match.night() + ": " + (queue.size() + zombies.alive().size()) + " zombies";
             default -> "Match over";
         };
         bar.name(Component.text(text + " | Shop " + match.shop()));
         bar.progress(Math.clamp((float) match.shop() / match.shopMax(), 0f, 1f));
+    }
+
+    private int standingCount() {
+        return dryRun ? 1
+                : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
+    }
+
+    private int readyCount() {
+        return (int) players.values().stream()
+                .filter(p -> p.state == Participant.State.STANDING && ready.contains(p.player.getUniqueId())).count();
     }
 
     private void announce(String title, String subtitle) {

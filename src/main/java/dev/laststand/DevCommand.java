@@ -31,7 +31,7 @@ final class DevCommand implements CommandExecutor {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) return false;
         String sub = args[0].toLowerCase(Locale.ROOT);
-        if (!Set.of("join", "leave").contains(sub) && !sender.hasPermission("laststand.admin")) {
+        if (!Set.of("join", "leave", "ready").contains(sub) && !sender.hasPermission("laststand.admin")) {
             sender.sendMessage("No permission");
             return true;
         }
@@ -47,6 +47,10 @@ final class DevCommand implements CommandExecutor {
                         boolean ok = sub.equals("join") ? game.join(player) : game.leave(player);
                         sender.sendMessage(ok ? "Done: " + sub : "Nothing to do");
                     }
+                }
+                case "ready" -> {
+                    if (!(sender instanceof Player player)) sender.sendMessage("Players only");
+                    else sender.sendMessage(game.ready(player));
                 }
                 case "start" -> sender.sendMessage(game.start(args.length > 1 && args[1].equalsIgnoreCase("dry")));
                 case "stop" -> game.stop();
