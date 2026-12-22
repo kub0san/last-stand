@@ -1,0 +1,11 @@
+== G4.3a DAY: joined can build/break, non-joined refused ==
+{"sent":true}
+{"result":null,"output":"planks slot 3\npos=6.5,100,-1.5\n"}
+{"result":null,"output":"joined place=Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=31 minecraft:oak_planks]] block=Block{minecraft:oak_planks}\n"}
+{"result":null,"output":"break=Block{minecraft:oak_planks} planks=31\n"}
+{"result":null,"output":"pos=8.5,100,-1.5 planks=10\nnonjoined place=Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=9 minecraft:oak_planks]]\n"}
+{"bossbars":[],"actionbar":"You can only build during the day","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+post-check after server sync:
+== G4.3a DAY clean rerun ==
+{"sent":true}
+{"result":null,"output":"planks slot 3 place=Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=31 minecraft:oak_planks]] block=Block{minecraft:oak_planks}\naxe slot 5 break=Block{minecraft:air}\n"}

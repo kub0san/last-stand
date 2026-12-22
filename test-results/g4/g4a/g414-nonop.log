@@ -1,0 +1,35 @@
+== G4.14 non-op can run only join and leave (AgentView, not op) ==
+expected: join/leave accepted (Done/Nothing to do); all other subcommands rejected 'No permission'
+CMD /laststand status
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950168248,"type":"chat","id":24,"text":"No permission","kind":"game"}]}
+CMD /laststand testmap
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950168999,"type":"chat","id":25,"text":"No permission","kind":"game"}]}
+CMD /laststand spawn walker 1
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950169699,"type":"chat","id":26,"text":"No permission","kind":"game"}]}
+CMD /laststand stop
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950170399,"type":"chat","id":27,"text":"No permission","kind":"game"}]}
+CMD /laststand start
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950171099,"type":"chat","id":28,"text":"No permission","kind":"game"}]}
+CMD /laststand wall -10 3
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950171800,"type":"chat","id":29,"text":"No permission","kind":"game"}]}
+CMD /laststand skip
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950172500,"type":"chat","id":30,"text":"No permission","kind":"game"}]}
+CMD /laststand clear
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950173199,"type":"chat","id":31,"text":"No permission","kind":"game"}]}
+CMD /laststand reset
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950173900,"type":"chat","id":32,"text":"No permission","kind":"game"}]}
+CMD /laststand join
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950174650,"type":"chat","id":33,"text":"Done: join","kind":"game"}]}
+CMD /laststand leave
+  send: {"sent":true}
+  newest chat: {"messages":[{"time":1797950175350,"type":"chat","id":34,"text":"Done: leave","kind":"game"}]}

@@ -1,0 +1,8 @@
+== G4.2a map block unbreakable (SMOOTH_STONE floor at 5,99,0), clean run ==
+env: laststand stop/reset/testmap; AgentView survival at 5.5,100,-1.5 holding diamond pickaxe
+method: 60 packet-driven destroy ticks via gameMode.start/continueDestroyBlock
+expected: break refused (BuildListener.onBreak cancels silently), block stays, no drop
+{"result":null,"output":"held=1 minecraft:diamond_pickaxe aim=0.0,46.7\n"}
+{"result":null,"output":"hitPos=MutableBlockPos{x=5, y=99, z=0} before=Block{minecraft:smooth_stone}\n"}
+{"result":null,"output":"breakBlock returned=Block{minecraft:air}\n"}
+{"result":null,"output":"after (client) block=Block{minecraft:smooth_stone}\n"}

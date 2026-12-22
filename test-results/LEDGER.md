@@ -22,3 +22,7 @@
 | G3.5 | G3 | PASS | `test-results/g3/07-g3.5a-stop-day.log`, `07-g3.5b-stop-night.log`, `07-g3.5c-stop-ending.log` (stop in day/night/ending -> LOBBY, 0 zombies, 0 placed) | - | - |
 | G3.6 | G3 | PASS | `test-results/g3/08-g3.6-three-starts.log` (3 starts, 60s day each, one night announce per start) | - | - |
 | G3.7 | G3 | PASS | `test-results/g3/09a-g3.7-wall-in-day.log`, `09b-g3.7-night-with-wall.log`, `10-g3.7-straggler.log`, `11-g3.7-glow-nbt.log` (wall in-match, shop damaged, night not stalled; straggler glowing ~73s, removed ~183s) | - | - |
+| G4.1 | G4 | PASS | `test-results/g4/g4a/G4a-report.md`, `g41a..g41g-*.log` (all 6 refusals + allowed contrast, server-verified) | - | - |
+| G4.2 | G4 | PASS | `test-results/g4/g4a/g42-map-block.log`, `g42-own-block.log` (map intact after 60 hits; own block refunds exactly 1) | - | - |
+| G4.3 | G4 | PASS | `test-results/g4/g4a/g43a-match-day.log`, `g43b-match-night.log`, `g43c-match-downed.log` (day OK, non-joined/night/downed refused) | - | - |
+| G4.14 | G4 | PASS | `test-results/g4/g4a/g414-nonop.log` (9 admin cmds "No permission"; join/leave accepted) | - | - |

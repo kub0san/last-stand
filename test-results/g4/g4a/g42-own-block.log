@@ -1,0 +1,7 @@
+== G4.2b own block breaks and refunds exactly one (clean run) ==
+env: LOBBY, AgentView survival non-op at 5.5,100,-1.5; /clear; /give oak_planks 10; /give diamond_axe 1
+expected: place 1 (10->9), break own block -> block air, refund exactly +1 (9->10), no dropped item entity
+{"result":null,"output":"place=Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=9 minecraft:oak_planks]] block=Block{minecraft:oak_planks} planks=9\n"}
+{"result":null,"output":"held=1 minecraft:diamond_axe aim=0.0,29.2\n"}
+{"result":null,"output":"hitPos=MutableBlockPos{x=5, y=100, z=0}\nbreakBlock returned=Block{minecraft:air}\n"}
+{"result":null,"output":"after (client) block=Block{minecraft:air} planks=10\n"}

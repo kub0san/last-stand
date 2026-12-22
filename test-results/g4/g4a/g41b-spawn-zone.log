@@ -1,0 +1,6 @@
+== G4.1b spawn zone ==
+setup: /clear, /give AgentView oak_planks 10, /tp AgentView 0.5 100 -27.5
+target block (0,100,-26) is inside spawn no-build radius 3 around [0,100,-26]; expected: refused 'This area must stay clear', block air, item not consumed
+{"result":null,"output":"pos=0.5,100,-27.5 slot0=10 minecraft:oak_planks before=Block{minecraft:air}\n"}
+{"result":null,"output":"place result=Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=9 minecraft:oak_planks]]\n"}
+{"bossbars":[],"actionbar":"This area must stay clear","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}

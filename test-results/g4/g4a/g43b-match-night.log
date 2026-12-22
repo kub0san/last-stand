@@ -1,0 +1,13 @@
+== G4.3b NIGHT: joined STANDING player refused to place/break ==
+expected: place refused 'You can only build during the day'; break of tracked block refused (stays, no refund)
+{"result":null,"output":"aim=0.0,29.2\n"}
+{"result":null,"output":"hitPos=MutableBlockPos{x=6, y=100, z=0} planksBefore=32\n"}
+{"result":null,"output":"night break -> Block{minecraft:air}\n"}
+{"result":null,"output":"night place -> Fail[]\n"}
+{"bossbars":[{"name":"Day: night 1/15 in 35s | Shop 1000","progress":1,"color":"green"}],"actionbar":null,"title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
+== G4.3b NIGHT retry (skip to night) ==
+{"result":null,"output":"aim=-26.6,26.6\n"}
+{"result":null,"output":"hitPos=MutableBlockPos{x=7, y=100, z=0} planksBefore=33\n"}
+{"result":null,"output":"night break -> Block{minecraft:air}\n"}
+{"result":null,"output":"night place -> Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=32 minecraft:oak_planks]]\n"}
+{"bossbars":[{"name":"Night 1: 5 zombies | Shop 1000","progress":1,"color":"green"}],"actionbar":"You can only build during the day","title":"Night 1","subtitle":"5 zombies","sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
