@@ -1,0 +1,98 @@
+package dev.laststand.core;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.laststand.core.BuildRules.Verdict;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class CoreTest {
+    private final BuildRules rules = new BuildRules(
+            new Cuboid(new BlockPos(-10, 100, -10), new BlockPos(10, 105, 10)),
+            List.of(new Cuboid(new BlockPos(2, 105, 2), new BlockPos(-2, 100, -2))),
+            Set.of("OAK_PLANKS"));
+
+    @Test
+    void buildRules() {
+        assertEquals(Verdict.OK, rules.check(new BlockPos(5, 100, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.NO_BUILD_ZONE, rules.check(new BlockPos(2, 100, -2), "OAK_PLANKS"));
+        assertEquals(Verdict.TOO_HIGH, rules.check(new BlockPos(5, 106, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.OUTSIDE_ARENA, rules.check(new BlockPos(11, 100, 0), "OAK_PLANKS"));
+        assertEquals(Verdict.MATERIAL_NOT_ALLOWED, rules.check(new BlockPos(5, 100, 5), "TNT"));
+    }
+
+    @Test
+    void cuboidNormalizesSwappedCorners() {
+        Cuboid c = new Cuboid(new BlockPos(10, 105, 10), new BlockPos(-10, 100, -10));
+        assertEquals(new BlockPos(-10, 100, -10), c.min());
+        assertEquals(new BlockPos(10, 105, 10), c.max());
+        assertTrue(c.contains(new BlockPos(-10, 100, -10)));
+        assertTrue(c.contains(new BlockPos(10, 105, 10)));
+        assertTrue(c.contains(new BlockPos(0, 102, 0)));
+        assertFalse(c.contains(new BlockPos(-11, 100, 0)));
+        assertFalse(c.contains(new BlockPos(0, 106, 0)));
+        assertFalse(c.contains(new BlockPos(0, 100, 11)));
+    }
+
+    @Test
+    void buildRulesEdgesAreInclusive() {
+        assertEquals(Verdict.OK, rules.check(new BlockPos(-10, 100, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.OK, rules.check(new BlockPos(10, 100, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.OUTSIDE_ARENA, rules.check(new BlockPos(-11, 100, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.OUTSIDE_ARENA, rules.check(new BlockPos(11, 100, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.OK, rules.check(new BlockPos(5, 100, -10), "OAK_PLANKS"));
+        assertEquals(Verdict.OK, rules.check(new BlockPos(5, 100, 10), "OAK_PLANKS"));
+        assertEquals(Verdict.OUTSIDE_ARENA, rules.check(new BlockPos(5, 100, -11), "OAK_PLANKS"));
+        assertEquals(Verdict.OUTSIDE_ARENA, rules.check(new BlockPos(5, 100, 11), "OAK_PLANKS"));
+        assertEquals(Verdict.OK, rules.check(new BlockPos(5, 100, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.OUTSIDE_ARENA, rules.check(new BlockPos(5, 99, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.OK, rules.check(new BlockPos(5, 105, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.TOO_HIGH, rules.check(new BlockPos(5, 106, 5), "OAK_PLANKS"));
+        assertEquals(Verdict.NO_BUILD_ZONE, rules.check(new BlockPos(-2, 100, -2), "OAK_PLANKS"));
+        assertEquals(Verdict.NO_BUILD_ZONE, rules.check(new BlockPos(2, 105, 2), "OAK_PLANKS"));
+        assertEquals(Verdict.OK, rules.check(new BlockPos(3, 100, 0), "OAK_PLANKS"));
+        assertEquals(Verdict.OK, rules.check(new BlockPos(0, 100, -3), "OAK_PLANKS"));
+    }
+
+    @Test
+    void placedBlocksRemoveAndClear() {
+        PlacedBlocks blocks = new PlacedBlocks();
+        BlockPos a = new BlockPos(1, 0, 0), b = new BlockPos(2, 0, 0);
+        blocks.add(a);
+        blocks.add(b);
+        blocks.remove(a);
+        assertFalse(blocks.contains(a));
+        assertTrue(blocks.contains(b));
+        assertEquals(1, blocks.size());
+        assertEquals(0, blocks.hit(a));
+        blocks.clear();
+        assertEquals(0, blocks.size());
+        assertTrue(blocks.all().isEmpty());
+        assertFalse(blocks.contains(b));
+    }
+
+    @Test
+    void placedBlocksForgetDamageWhenReplaced() {
+        PlacedBlocks blocks = new PlacedBlocks();
+        BlockPos p = new BlockPos(0, 0, 0);
+        assertEquals(0, blocks.hit(p));
+        blocks.add(p);
+        assertEquals(1, blocks.hit(p));
+        assertEquals(2, blocks.hit(p));
+        blocks.remove(p);
+        blocks.add(p);
+        assertEquals(1, blocks.hit(p));
+    }
+
+    @Test
+    void stuckAfterPatienceUnlessMoving() {
+        StuckDetector d = new StuckDetector(0.75, 60);
+        assertFalse(d.sample(0, 0, 0));
+        assertFalse(d.sample(0.2, 0, 59));
+        assertTrue(d.sample(0.2, 0, 60));
+        assertFalse(d.sample(2, 0, 61));
+        d.reset();
+        assertFalse(d.sample(2, 0, 500));
+    }
+}

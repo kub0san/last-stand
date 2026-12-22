@@ -1,0 +1,174 @@
+package dev.laststand.zombie;
+
+import com.destroystokyo.paper.entity.Pathfinder;
+import com.destroystokyo.paper.entity.ai.Goal;
+import com.destroystokyo.paper.entity.ai.GoalKey;
+import com.destroystokyo.paper.entity.ai.GoalType;
+import dev.laststand.arena.Arena;
+import dev.laststand.core.StuckDetector;
+import java.util.Comparator;
+import java.util.EnumSet;
+import org.bukkit.*;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+
+/** The only AI a Last Stand zombie has. Timing uses server ticks, not goal calls. */
+final class ZombieGoal implements Goal<Zombie> {
+    private static final double AGGRO = 10, CORE_REACH = 1.8;
+
+    private final GoalKey<Zombie> key;
+    private final Zombie zombie;
+    private final ZombieType type;
+    private final Arena arena;
+    private final StuckDetector stuck = new StuckDetector(0.75, 60);
+    private Player target;
+    private long nextPath, nextAttack, nextClaw, nextShopHit;
+    private final ZombieHooks hooks;
+    private boolean climbing;
+
+    ZombieGoal(GoalKey<Zombie> key, Zombie zombie, ZombieType type, Arena arena,
+               ZombieHooks hooks) {
+        this.hooks = hooks;
+        this.key = key;
+        this.zombie = zombie;
+        this.type = type;
+        this.arena = arena;
+    }
+
+    @Override public boolean shouldActivate() { return true; }
+    @Override public GoalKey<Zombie> getKey() { return key; }
+    @Override public EnumSet<GoalType> getTypes() { return EnumSet.of(GoalType.MOVE, GoalType.LOOK); }
+
+    @Override
+    public void tick() {
+        long now = Bukkit.getCurrentTick();
+        boolean repath = now >= nextPath;
+        if (repath) {
+            nextPath = now + 20;
+            target = chooseTarget();
+        }
+        if (target != null && !attackable(target)) target = null;
+
+        Location goal = target != null ? target.getLocation() : arena.core();
+        Location here = zombie.getLocation();
+        Vector toGoal = goal.toVector().subtract(here.toVector()).setY(0);
+        double distance = toGoal.length();
+
+        if (target != null && here.distanceSquared(goal) <= 4 && zombie.hasLineOfSight(target)) {
+            zombie.lookAt(target);
+            if (now >= nextAttack) {
+                nextAttack = now + 20;
+                zombie.swingMainHand();
+                zombie.attack(target);
+            }
+            stuck.reset();
+            return;
+        }
+        if (target == null && distance <= CORE_REACH) {
+            zombie.getPathfinder().stopPathfinding();
+            if (now >= nextShopHit) {
+                nextShopHit = now + 20;
+                zombie.swingMainHand();
+                hooks.hitShop();
+            }
+            stuck.reset();
+            return;
+        }
+
+        Vector dir = distance > 0.01 ? toGoal.normalize() : new Vector(0, 0, 0);
+        if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath)) return;
+
+        if (repath) zombie.getPathfinder().moveTo(goal, 1.0);
+        if (stuck.sample(here.getX(), here.getZ(), now) && now >= nextClaw) {
+            nextClaw = now + 20;
+            claw(here, dir);
+        }
+    }
+
+    /** Non-climbers skip players they cannot path to, so pillaring up does not stall them. */
+    private Player chooseTarget() {
+        Player nearest = arena.world().getPlayers().stream()
+                .filter(this::attackable)
+                .filter(p -> p.getLocation().distanceSquared(zombie.getLocation()) <= AGGRO * AGGRO)
+                .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(zombie.getLocation())))
+                .orElse(null);
+        if (nearest == null || type.climbs) return nearest;
+        Pathfinder.PathResult path = zombie.getPathfinder().findPath(nearest.getLocation());
+        return path != null && path.canReachFinalPoint() ? nearest : null;
+    }
+
+    private boolean attackable(Player p) {
+        return p.isOnline() && !p.isDead() && hooks.canTarget(p) && p.getWorld().equals(zombie.getWorld())
+                && (p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE);
+    }
+
+    /** Heads straight for a player-built wall in the way and goes over it. */
+    private boolean climb(Location here, Vector dir, double distance, boolean repath) {
+        // While climbing, probe at the feet; to start, probe at head height (2+ high walls).
+        RayTraceResult hit = arena.world().rayTraceBlocks(here.clone().add(0, climbing ? 0.1 : 1.5, 0),
+                dir, Math.min(16, distance), FluidCollisionMode.NEVER, true);
+        Block wall = hit == null ? null : hit.getHitBlock();
+        if (wall == null || !arena.isPlaced(wall)) {
+            if (climbing) zombie.setVelocity(dir.clone().multiply(0.25).setY(0.2)); // over the lip
+            climbing = false;
+            return false;
+        }
+        Vector face = hit.getHitPosition();
+        double gap = Math.hypot(face.getX() - here.getX(), face.getZ() - here.getZ());
+        if (gap > 1.0) {
+            climbing = false;
+            if (!repath) return false;
+            Location foot = new Location(arena.world(), face.getX() - dir.getX() * 0.5, here.getY(),
+                    face.getZ() - dir.getZ() * 0.5);
+            zombie.getPathfinder().moveTo(foot, 1.0);
+            return true;
+        }
+        Block ceiling = here.clone().add(0, 2.1, 0).getBlock();
+        if (!ceiling.isPassable()) { // overhang: fall back to clawing
+            climbing = false;
+            return false;
+        }
+        climbing = true;
+        zombie.getPathfinder().stopPathfinding();
+        zombie.setVelocity(dir.clone().multiply(0.1).setY(0.25));
+        stuck.reset();
+        return true;
+    }
+
+    private void claw(Location here, Vector dir) {
+        Block block = obstacle(here, dir);
+        if (block == null) return;
+        zombie.swingMainHand();
+        int needed = arena.toughness(block.getType());
+        int hits = arena.placed().hit(Arena.pos(block));
+        Location at = block.getLocation();
+        boolean broken = hits >= needed;
+        float progress = broken ? 0f : (float) hits / needed;
+        int crackId = -(Math.abs(at.hashCode() % 1_000_000) + 1);
+        arena.world().getPlayers().forEach(p -> p.sendBlockDamage(at, progress, crackId));
+        var sounds = block.getBlockData().getSoundGroup();
+        arena.world().playSound(at, broken ? sounds.getBreakSound() : sounds.getHitSound(), 1f, 1f);
+        if (broken) {
+            arena.placed().remove(Arena.pos(block));
+            block.setType(Material.AIR);
+        }
+    }
+
+    /** First player-placed block ahead, then beside, then overhead. */
+    private Block obstacle(Location here, Vector dir) {
+        Vector[] offsets = {
+                dir.clone().multiply(0.7), dir.clone().multiply(0.7).setY(1),
+                new Vector(0.7, 0, 0), new Vector(-0.7, 0, 0), new Vector(0, 0, 0.7), new Vector(0, 0, -0.7),
+                new Vector(0.7, 1, 0), new Vector(-0.7, 1, 0), new Vector(0, 1, 0.7), new Vector(0, 1, -0.7),
+                new Vector(0, 2, 0)
+        };
+        for (Vector offset : offsets) {
+            Block b = here.clone().add(offset).getBlock();
+            if (arena.isPlaced(b)) return b;
+        }
+        return null;
+    }
+}

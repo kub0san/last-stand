@@ -1,0 +1,65 @@
+package dev.laststand.core;
+
+/** The match state machine. Driven once per second; no Bukkit types. */
+public final class Match {
+    public enum Phase { LOBBY, DAY, NIGHT, WON, LOST }
+    public enum Event { NONE, NIGHT_STARTED, DAY_STARTED, WON, LOST }
+
+    private final int nights, daySeconds, shopMax;
+    private Phase phase = Phase.LOBBY;
+    private int night, dayLeft, shop;
+
+    public Match(int nights, int daySeconds, int shopMax) {
+        this.nights = nights;
+        this.daySeconds = daySeconds;
+        this.shopMax = shopMax;
+    }
+
+    public void start() {
+        if (phase != Phase.LOBBY) throw new IllegalStateException("match already running");
+        phase = Phase.DAY;
+        night = 1;
+        dayLeft = daySeconds;
+        shop = shopMax;
+    }
+
+    /**
+     * @param standing players on their feet
+     * @param nightCleared every zombie of this night has spawned and is gone
+     */
+    public Event second(int standing, boolean nightCleared) {
+        if (!running()) return Event.NONE;
+        if (standing <= 0 || shop <= 0) {
+            phase = Phase.LOST;
+            return Event.LOST;
+        }
+        if (phase == Phase.DAY) {
+            if (--dayLeft > 0) return Event.NONE;
+            phase = Phase.NIGHT;
+            return Event.NIGHT_STARTED;
+        }
+        if (!nightCleared) return Event.NONE;
+        if (night >= nights) {
+            phase = Phase.WON;
+            return Event.WON;
+        }
+        night++;
+        dayLeft = daySeconds;
+        phase = Phase.DAY;
+        return Event.DAY_STARTED;
+    }
+
+    public void damageShop(int amount) {
+        if (phase == Phase.NIGHT) shop = Math.max(0, shop - amount);
+    }
+
+    public void skipDay() { if (phase == Phase.DAY) dayLeft = 1; }
+    public void reset() { phase = Phase.LOBBY; }
+    public boolean running() { return phase == Phase.DAY || phase == Phase.NIGHT; }
+    public Phase phase() { return phase; }
+    public int night() { return night; }
+    public int nights() { return nights; }
+    public int dayLeft() { return dayLeft; }
+    public int shop() { return shop; }
+    public int shopMax() { return shopMax; }
+}

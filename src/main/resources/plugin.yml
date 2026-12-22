@@ -1,0 +1,14 @@
+name: LastStand
+version: '${version}'
+main: dev.laststand.LastStandPlugin
+api-version: '26.3'
+commands:
+  laststand:
+    aliases: [lstand]
+    usage: /laststand <join|leave|start|stop|skip|testmap|wall|spawn|status|clear|reset>
+permissions:
+  laststand.admin:
+    default: op
+  laststand.bypass:
+    description: Ignore building rules while in creative mode
+    default: op
