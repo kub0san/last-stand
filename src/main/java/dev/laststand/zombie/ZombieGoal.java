@@ -114,6 +114,11 @@ final class ZombieGoal implements Goal<Zombie> {
                 dir, Math.min(16, distance), FluidCollisionMode.NEVER, true);
         Block wall = hit == null ? null : hit.getHitBlock();
         if (wall == null || !arena.isPlaced(wall)) {
+            if (climbing && arena.isPlaced(here.clone().subtract(0, 1, 0).getBlock())) {
+                zombie.setVelocity(dir.clone().multiply(0.3).setY(0)); // keep driving off the wall top
+                stuck.reset();
+                return true;
+            }
             if (climbing) zombie.setVelocity(dir.clone().multiply(0.25).setY(0.2)); // over the lip
             climbing = false;
             return false;

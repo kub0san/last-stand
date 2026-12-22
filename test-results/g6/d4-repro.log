@@ -1,0 +1,17 @@
+# D-4 repro (orchestrator, 2026-12-23)
+
+Setup: `laststand stop; laststand reset; laststand testmap; laststand wall -8 5; laststand spawn climber 3`
+Observer: `laststand status` every 5 s.
+
+Samples (server log):
+```
+[06:43:39] Climber 0.8 105.0 -7.6
+[06:43:39] Climber 0.1 105.0 -7.2
+[06:43:39] Climber 0.5 100.0 -1.0     <- one climber made it to the core
+...
+[06:44:53] Climber 0.8 105.0 -7.6     <- unchanged for 74+ s
+[06:44:53] Climber 0.1 105.0 -7.2
+[06:44:53] Climber 0.5 100.0 -1.0
+```
+
+Diagnosis: after topping the 5-high wall they stand on a placed block at y=105. `ZombieGoal.climb()` probes at feet height, finds no placed wall ahead, applies one small forward impulse and clears `climbing`; the pathfinder then has no usable path down and `obstacle()` finds nothing to claw, so the zombie idles forever.
