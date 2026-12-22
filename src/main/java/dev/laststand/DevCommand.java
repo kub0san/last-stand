@@ -35,7 +35,7 @@ final class DevCommand implements CommandExecutor {
             sender.sendMessage("No permission");
             return true;
         }
-        if (Set.of("testmap", "firstmap", "reset").contains(sub) && game.match().phase() != Match.Phase.LOBBY) {
+        if (Set.of("testmap", "firstmap", "subwaymap", "reset").contains(sub) && game.match().phase() != Match.Phase.LOBBY) {
             sender.sendMessage("Stop the match first");
             return true;
         }
@@ -62,6 +62,10 @@ final class DevCommand implements CommandExecutor {
                 case "firstmap" -> {
                     firstMap();
                     sender.sendMessage("First map built");
+                }
+                case "subwaymap" -> {
+                    subwayMap();
+                    sender.sendMessage("Subway map built");
                 }
                 case "wall" -> { // /laststand wall <z> <height> [material]
                     int z = Integer.parseInt(args[1]);
@@ -208,6 +212,154 @@ final class DevCommand implements CommandExecutor {
         // Raised back platform as a last line of defence, with a slab step.
         fill(-5, y, 7, 5, y, 8, Material.STONE_BRICKS);
         fill(-3, y, 6, 3, y, 6, Material.OAK_SLAB);
+    }
+
+    /** Subway station: sunken track trench, side platforms, a station house around the core, tunnel mouths and a catwalk. */
+    private void subwayMap() {
+        testMap();
+        var b = arena.rules().arena();
+        int y = b.min().y();  // walk level above the floor
+        int f = y - 1;       // floor layer (y=99)
+
+        // Track trench down the centre, north of the shop.
+        fill(-3, f, -28, 3, f, -6, Material.STONE_BRICKS);
+        fill(-2, f, -28, 2, f, -6, Material.GRAVEL);
+        fill(-1, f, -22, -1, f, -6, Material.POLISHED_BLACKSTONE);
+        fill(1, f, -22, 1, f, -6, Material.POLISHED_BLACKSTONE);
+        for (int z = -21; z <= -7; z += 3) fill(-2, f, z, 2, f, z, Material.OAK_PLANKS); // sleepers
+        fill(-3, f, -22, -3, f, -6, Material.STONE_BRICK_SLAB);
+        fill(3, f, -22, 3, f, -6, Material.STONE_BRICK_SLAB);
+        // Portal frame where the spawn clearing ends.
+        fill(-4, y, -22, -4, y + 5, -22, Material.DEEPSLATE_TILES);
+        fill(4, y, -22, 4, y + 5, -22, Material.DEEPSLATE_TILES);
+        fill(-4, y + 5, -22, 4, y + 5, -22, Material.STONE_BRICKS);
+
+        // Elevated platforms either side of the trench.
+        fill(-14, y, -26, -4, y, -6, Material.POLISHED_ANDESITE);
+        fill(4, y, -26, 14, y, -6, Material.POLISHED_ANDESITE);
+        fill(-12, y, -24, -6, y, -8, Material.SMOOTH_STONE);
+        fill(6, y, -24, 12, y, -8, Material.SMOOTH_STONE);
+        fill(-4, y, -26, -4, y, -6, Material.YELLOW_CONCRETE);
+        fill(4, y, -26, 4, y, -6, Material.YELLOW_CONCRETE);
+        for (int z : new int[] {-20, -10}) { // stair gaps down to the trench
+            fill(-5, y, z, -4, y, z + 1, Material.AIR);
+            fill(4, y, z, 5, y, z + 1, Material.AIR);
+        }
+        for (int z = -22; z <= -8; z += 7) { // platform lamps
+            fill(-6, y + 1, z, -6, y + 1, z, Material.OAK_FENCE);
+            fill(6, y + 1, z, 6, y + 1, z, Material.OAK_FENCE);
+            fill(-6, y + 2, z, -6, y + 2, z, Material.LANTERN);
+            fill(6, y + 2, z, 6, y + 2, z, Material.LANTERN);
+        }
+
+        // North wall with three tunnel mouths (the centre is the spawn clearing).
+        fill(-19, y, -29, 19, y + 2, -29, Material.DEEPSLATE_TILES);
+        fill(-19, y + 3, -29, 19, y + 6, -29, Material.STONE_BRICKS);
+        fill(-10, y, -29, -6, y + 3, -29, Material.AIR);
+        fill(6, y, -29, 10, y + 3, -29, Material.AIR);
+        fill(-10, y, -30, -6, y + 3, -30, Material.DEEPSLATE_TILES);
+        fill(6, y, -30, 10, y + 3, -30, Material.DEEPSLATE_TILES);
+        fill(-11, y, -29, -11, y + 4, -29, Material.DEEPSLATE_TILES);
+        fill(-5, y, -29, -5, y + 4, -29, Material.DEEPSLATE_TILES);
+        fill(5, y, -29, 5, y + 4, -29, Material.DEEPSLATE_TILES);
+        fill(11, y, -29, 11, y + 4, -29, Material.DEEPSLATE_TILES);
+        fill(-11, y + 4, -29, -5, y + 4, -29, Material.DEEPSLATE_TILES);
+        fill(5, y + 4, -29, 11, y + 4, -29, Material.DEEPSLATE_TILES);
+        fill(-16, y, -29, -14, y + 1, -29, Material.MOSSY_COBBLESTONE);
+        fill(14, y, -29, 16, y + 1, -29, Material.MOSSY_COBBLESTONE);
+        fill(-9, y + 2, -29, -9, y + 2, -29, Material.COBWEB);
+        fill(9, y + 2, -29, 9, y + 2, -29, Material.COBWEB);
+        // Mouth barricades: single columns so movement stays open.
+        fill(-8, y, -28, -8, y + 1, -28, Material.COBBLESTONE_WALL);
+        fill(8, y, -28, 8, y + 1, -28, Material.COBBLESTONE_WALL);
+        fill(-9, y, -28, -9, y, -28, Material.OAK_FENCE);
+        fill(9, y, -28, 9, y, -28, Material.OAK_FENCE);
+
+        // Station house wrapping the core no-build, gated face to the platforms.
+        fill(-5, y, -5, -5, y + 2, 5, Material.STONE_BRICKS);
+        fill(5, y, -5, 5, y + 2, 5, Material.STONE_BRICKS);
+        fill(-5, y, 5, 5, y + 2, 5, Material.STONE_BRICKS);
+        fill(-5, y, -5, -3, y + 2, -5, Material.STONE_BRICKS);
+        fill(3, y, -5, 5, y + 2, -5, Material.STONE_BRICKS);
+        fill(-2, y + 2, -5, 2, y + 2, -5, Material.OAK_PLANKS); // gate lintel
+        fill(-5, y + 1, -2, -5, y + 1, 2, Material.AIR);        // window slits
+        fill(5, y + 1, -2, 5, y + 1, 2, Material.AIR);
+        fill(-5, y, -5, -5, y, 5, Material.MOSSY_COBBLESTONE);  // weathering
+        fill(5, y, -3, 5, y, 1, Material.COBBLESTONE);
+        fill(-5, y + 3, -5, -5, y + 3, -5, Material.LANTERN);
+        fill(5, y + 3, -5, 5, y + 3, -5, Material.LANTERN);
+        fill(-5, y + 3, 5, -5, y + 3, 5, Material.LANTERN);
+        fill(5, y + 3, 5, 5, y + 3, 5, Material.LANTERN);
+        // Canopy ring and corner posts, all outside the no-build box.
+        fill(-7, y + 4, -6, 7, y + 4, -6, Material.SMOOTH_STONE_SLAB);
+        fill(-7, y + 4, 6, 7, y + 4, 6, Material.SMOOTH_STONE_SLAB);
+        fill(-7, y + 4, -6, -7, y + 4, 6, Material.SMOOTH_STONE_SLAB);
+        fill(7, y + 4, -6, 7, y + 4, 6, Material.SMOOTH_STONE_SLAB);
+        fill(-7, y, -6, -7, y + 3, -6, Material.OAK_LOG);
+        fill(7, y, -6, 7, y + 3, -6, Material.OAK_LOG);
+        fill(-7, y, 6, -7, y + 3, 6, Material.OAK_LOG);
+        fill(7, y, 6, 7, y + 3, 6, Material.OAK_LOG);
+        // Props: counter, crates, sandbag line.
+        fill(-4, y, 6, 4, y, 6, Material.OAK_SLAB);
+        fill(-6, y, 2, -6, y + 1, 3, Material.BARREL);
+        fill(6, y, 1, 6, y + 1, 2, Material.BARREL);
+        fill(-7, y, -6, -5, y, -6, Material.COBBLESTONE_WALL);
+        fill(5, y, -6, 7, y, -6, Material.COBBLESTONE_WALL);
+
+        // Abandoned train car on the centre track.
+        fill(-2, y, -16, 2, y + 2, -16, Material.GRAY_CONCRETE);
+        fill(-2, y, -10, 2, y + 2, -10, Material.GRAY_CONCRETE);
+        fill(-2, y, -15, -2, y + 2, -11, Material.GRAY_CONCRETE);
+        fill(2, y, -15, 2, y + 2, -11, Material.GRAY_CONCRETE);
+        fill(-2, y, -15, -2, y, -11, Material.RED_CONCRETE);
+        fill(2, y, -15, 2, y, -11, Material.RED_CONCRETE);
+        fill(-2, y + 1, -14, -2, y + 1, -12, Material.AIR); // windows
+        fill(2, y + 1, -14, 2, y + 1, -12, Material.AIR);
+        fill(-1, y, -10, 1, y + 1, -10, Material.AIR);      // door
+        fill(-2, y + 3, -16, 2, y + 3, -10, Material.OAK_SLAB);
+        fill(-2, y, -16, -2, y + 2, -16, Material.IRON_BLOCK);
+        fill(2, y, -16, 2, y + 2, -16, Material.IRON_BLOCK);
+
+        // Stairs up to a catwalk over the right platform.
+        fill(12, y, -8, 13, y + 1, -8, Material.OAK_PLANKS);
+        fill(12, y + 2, -8, 13, y + 2, -8, Material.OAK_STAIRS);
+        fill(12, y, -7, 13, y + 2, -7, Material.OAK_PLANKS);
+        fill(12, y + 3, -7, 13, y + 3, -7, Material.OAK_STAIRS);
+        fill(10, y + 3, -6, 14, y + 3, 3, Material.OAK_PLANKS);
+        fill(14, y + 4, -6, 14, y + 4, 3, Material.OAK_FENCE);
+        fill(10, y + 4, -6, 10, y + 4, -6, Material.OAK_FENCE);
+        fill(10, y + 4, 3, 10, y + 4, 3, Material.OAK_FENCE);
+        fill(14, y + 4, 1, 14, y + 4, 1, Material.LANTERN);
+        fill(12, y + 4, -3, 12, y + 4, -3, Material.LANTERN);
+        fill(10, y, 3, 10, y + 2, 3, Material.OAK_FENCE);
+        fill(14, y, 3, 14, y + 2, 3, Material.OAK_FENCE);
+        fill(14, y, -5, 14, y + 2, -5, Material.OAK_FENCE);
+
+        // Flank maintenance rooms with broken walls.
+        fill(-19, y, -14, -19, y + 2, -8, Material.COBBLESTONE);
+        fill(-19, y, -14, -15, y + 2, -14, Material.COBBLESTONE);
+        fill(-19, y, -8, -15, y + 2, -8, Material.COBBLESTONE);
+        fill(-15, y, -14, -15, y + 2, -13, Material.MOSSY_COBBLESTONE);
+        fill(-15, y, -9, -15, y + 2, -8, Material.MOSSY_COBBLESTONE);
+        fill(-18, y + 3, -13, -16, y + 3, -9, Material.STONE_BRICK_SLAB);
+        fill(-18, y, -13, -18, y + 1, -13, Material.BARREL);
+        fill(-17, y + 2, -9, -17, y + 2, -9, Material.LANTERN);
+        fill(-18, y + 2, -14, -18, y + 2, -14, Material.COBWEB);
+        fill(19, y, -14, 19, y + 2, -8, Material.COBBLESTONE);
+        fill(19, y, -14, 15, y + 2, -14, Material.COBBLESTONE);
+        fill(19, y, -8, 15, y + 2, -8, Material.COBBLESTONE);
+        fill(15, y, -14, 15, y + 2, -13, Material.MOSSY_COBBLESTONE);
+        fill(15, y, -9, 15, y + 2, -8, Material.MOSSY_COBBLESTONE);
+        fill(16, y + 3, -13, 18, y + 3, -9, Material.STONE_BRICK_SLAB);
+        fill(18, y, -13, 18, y + 1, -13, Material.BARREL);
+        fill(17, y + 2, -9, 17, y + 2, -9, Material.LANTERN);
+        fill(18, y + 2, -14, 18, y + 2, -14, Material.COBWEB);
+
+        // Plaza pillars for cover and verticality.
+        fill(-10, y, -5, -10, y + 2, -5, Material.STONE_BRICKS);
+        fill(10, y, -5, 10, y + 2, -5, Material.STONE_BRICKS);
+        fill(-10, y + 3, -5, -10, y + 3, -5, Material.LANTERN);
+        fill(10, y + 3, -5, 10, y + 3, -5, Material.LANTERN);
     }
 
     /** Places map blocks, skipping any position inside a no-build zone. */
