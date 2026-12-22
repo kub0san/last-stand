@@ -7,11 +7,18 @@
 | G1.1 | G1 | PASS | `test-results/g1/04-g1.1-boot-latest.log`, `02-readiness-ready.json` | - | - |
 | G1.2 | G1 | PASS | `test-results/g1/05-g1.2-testmap-status.log` (phase=LOBBY night=0 shop=0, placed=0 zombies=0) | - | - |
 | G1.3a | G1 | PASS | `test-results/g1/08-g1.3a-unknown-block.txt` (`config: unusable block NOT_A_BLOCK`, server up) | - | - |
-| G1.3b | G1 | PASS | `test-results/g1/09b-g1.3b-no-spawns.txt` (`spawns: []` → `config: at least one spawn is required`, server up) | - | - |
+| G1.3b | G1 | PASS | `test-results/g1/09b-g1.3b-no-spawns.txt` (`spawns: []` -> `config: at least one spawn is required`, server up) | - | - |
 | G1.3c | G1 | PASS | `test-results/g1/10-g1.3c-two-number-position.txt` (`config: a position needs [x, y, z]`, server up) | - | - |
 | G1.4 | G1 | PASS | `test-results/g1/06-g1.4-stop-reset.log` (stop/reset/reset/clear with no match, no errors) | - | - |
-| G2.1 | G2 | PASS | `test-results/g2/01-g2.1-walkers.log` (3 walkers within 2 blocks by t+18.6s, max d=1.5) | - | - |
-| G2.2 | G2 | FAIL | `test-results/g2/02a-g2.2-wall3-daytime-burn.log`, `02b-g2.2-wall3-night.log` (night: claw/break/reach core PASS, placed drops only on break; daytime: walkers burn to death ~19s) | D-2 (S2) | after D-2 fix |
-| G2.3 | G2 | PASS | `test-results/g2/03-g2.3-climbers.log` (placed 164 unchanged; 2/3 crossed, 1/3 stuck on wall top → G6 tuning) | - | - |
-| G2.4 | G2 | FAIL | `test-results/g2/04a-g2.4-planks-1walker-baseline.log`, `04a2`, `04b-g2.4-stonebricks-1walker.log` (solo walker stalls at z=-10.8, never claws; planks ratio unmeasurable) | D-1 (S2) | after D-1 fix |
-| G2.5 | G2 | FAIL | `test-results/g2/05-g2.5-wall8-1walker.log` (solo walker stalls, placed 328 for 187s) | D-1 (S2) | after D-1 fix |
+| G2.1 | G2 | PASS | `test-results/g2-rerun/02-g2.1-walkers.log` (within 2 blocks by t+16.6s, max d=1.44) | D-1 fixed | PASS rerun |
+| G2.2 | G2 | PASS | `test-results/g2-rerun/03-g2.2-wall3-daytime.log` (daytime: first break t+16.6s, core t+45.6s, 0 deaths; placed dropped only on break) | D-1,D-2 fixed | PASS rerun |
+| G2.3 | G2 | PASS | `test-results/g2-rerun/04-g2.3-climbers.log` (placed 164 unchanged; all 3 crossed by t+14.5s) | - | PASS rerun |
+| G2.4 | G2 | PASS | `test-results/g2-rerun/05-g2.4-planks-1walker.log`, `06-g2.4-stonebricks-1walker.log` (solo walker breached; stone/planks ~2.6x) | D-1 fixed | PASS rerun |
+| G2.5 | G2 | PASS | `test-results/g2-rerun/07-g2.5-wall8-1walker.log` (8-high wall breached t+23.0s, core t+60.7s) | D-1 fixed | PASS rerun |
+| G3.1 | G3 | PASS | `test-results/g3/01-g3.1-start-dry.log`, `02-g3.1-skip.log` (DAY night 1, NIGHT at ~60.8s; skip ends day in ~6s) | - | - |
+| G3.2 | G3 | PASS | `test-results/g3/01-g3.1-start-dry.log`, `06c-g3.4-night2-won.log` (0 daytime spawns; night1=5, night2=6 matches Wave.of) | - | - |
+| G3.3 | G3 | PASS | `test-results/g3/04a-g3.3-day-shop.log`, `04b-g3.3-lost-to-lobby.log` (shop constant in day, drops only at night; LOST then LOBBY ~10s) | - | - |
+| G3.4 | G3 | PASS | `test-results/g3/06b-g3.4-night1-kill.log`, `06c-g3.4-night2-won.log` (DAY,NIGHT(5),DAY,NIGHT(6),WON, LOBBY 10s) | - | - |
+| G3.5 | G3 | PASS | `test-results/g3/07-g3.5a-stop-day.log`, `07-g3.5b-stop-night.log`, `07-g3.5c-stop-ending.log` (stop in day/night/ending -> LOBBY, 0 zombies, 0 placed) | - | - |
+| G3.6 | G3 | PASS | `test-results/g3/08-g3.6-three-starts.log` (3 starts, 60s day each, one night announce per start) | - | - |
+| G3.7 | G3 | PASS | `test-results/g3/09a-g3.7-wall-in-day.log`, `09b-g3.7-night-with-wall.log`, `10-g3.7-straggler.log`, `11-g3.7-glow-nbt.log` (wall in-match, shop damaged, night not stalled; straggler glowing ~73s, removed ~183s) | - | - |
