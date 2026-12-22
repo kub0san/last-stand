@@ -1,7 +1,32 @@
-﻿/build/
+﻿# Gradle
+/build/
 /.gradle/
+
+# Runtime / test server
 /run/
 /out/
+
+# IDE
 /.idea/
 /*.iml
+*.ipr
+*.iws
+# Eclipse metadata (local-only)
+.classpath
+.project
+/.settings/
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Agent / tooling scratch (local-only)
+.snapshots/
+.planning/
+.superpowers/
+.scratch/
+.tmp_*
+
+# JVM crash dumps
+hs_err_pid*.log
+replay_pid*.log
