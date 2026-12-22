@@ -45,6 +45,29 @@ class MatchTest {
     }
 
     @Test
+    void resetClearsMatchStateAndAllowsNewMatch() {
+        Match m = new Match(15, 60, 100);
+        m.start();
+        assertEquals(1, m.night());
+        assertEquals(60, m.dayLeft());
+        m.damageShop(5); // ignored by day, shop stays at max
+        m.reset();
+        assertEquals(Match.Phase.LOBBY, m.phase());
+        assertEquals(0, m.night());
+        assertEquals(0, m.dayLeft());
+        assertEquals(0, m.shop());
+        assertFalse(m.running());
+
+        m.start(); // a new match after reset behaves like a fresh one
+        assertEquals(Match.Phase.DAY, m.phase());
+        assertEquals(1, m.night());
+        assertEquals(60, m.dayLeft());
+        assertEquals(100, m.shop());
+        m.skipDay();
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(1, false));
+    }
+
+    @Test
     void startTwiceThrows() {
         Match m = new Match(15, 60, 100);
         m.start();

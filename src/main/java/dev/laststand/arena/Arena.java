@@ -29,11 +29,13 @@ public final class Arena {
         for (Map<?, ?> m : cfg.getMapList("spawns")) {
             BlockPos at = pos((List<?>) m.get("at"));
             spawns.add(at);
-            noBuild.add(Cuboid.around(at, ((Number) m.get("radius")).intValue(), bounds.max().y()));
+            if (!(m.get("radius") instanceof Number radius)) throw new IllegalStateException("config: a spawn needs a radius");
+            noBuild.add(Cuboid.around(at, radius.intValue(), bounds.max().y()));
         }
         if (spawns.isEmpty()) throw new IllegalStateException("config: at least one spawn is required");
 
-        var section = Objects.requireNonNull(cfg.getConfigurationSection("blocks"), "config: blocks");
+        var section = cfg.getConfigurationSection("blocks");
+        if (section == null) throw new IllegalStateException("config: blocks section is required");
         for (String name : section.getKeys(false)) {
             Material material = Material.matchMaterial(name);
             if (material == null || !material.isSolid() || material.hasGravity()) {

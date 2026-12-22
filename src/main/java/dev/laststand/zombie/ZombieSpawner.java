@@ -56,6 +56,10 @@ public final class ZombieSpawner implements Listener {
             set(z, Attribute.SPAWN_REINFORCEMENTS, 0);
             z.setHealth(health);
         });
+        if (zombie == null) {
+            Bukkit.getLogger().warning("Could not spawn zombie at " + at + " (world unloaded or peaceful?)");
+            return;
+        }
         Bukkit.getMobGoals().removeAllGoals(zombie);
         Bukkit.getMobGoals().addGoal(zombie, 1, new ZombieGoal(goalKey, zombie, type, arena, hooks));
         alive.put(zombie.getUniqueId(), zombie);

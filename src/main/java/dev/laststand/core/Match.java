@@ -54,7 +54,12 @@ public final class Match {
     }
 
     public void skipDay() { if (phase == Phase.DAY) dayLeft = 1; }
-    public void reset() { phase = Phase.LOBBY; }
+    public void reset() {
+        phase = Phase.LOBBY;
+        night = 0;
+        dayLeft = 0;
+        shop = 0;
+    }
     public boolean running() { return phase == Phase.DAY || phase == Phase.NIGHT; }
     public Phase phase() { return phase; }
     public int night() { return night; }
