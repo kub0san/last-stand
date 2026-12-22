@@ -1,0 +1,3 @@
+# G4.6 part 2: after server restart + reconnect, compare with the original inventory
+SNAP AgentView AFTER_RESTART_RECONNECT
+SRV laststand status

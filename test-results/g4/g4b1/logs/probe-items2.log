@@ -1,0 +1,20 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b1\scenarios\probe-items2.txt  2026-12-22 22:42:36
+# probe 2: enchantment syntax and where armour/offhand live in player NBT
+>>> minecraft:give AgentView minecraft:iron_pickaxe[enchantments={sharpness:3}] 
+    [22:42:36] [Server thread/INFO]: System chat: AgentView has made the advancement [Isn't It Iron Pick?]
+    [22:42:36] [Server thread/INFO]: System chat: Gave 1 [Iron Pickaxe] to AgentView
+>>> data get entity AgentView equipment 
+    [22:42:37] [Server thread/INFO]: System chat: AgentView has the following entity data: {offhand: {id: "minecraft:shield", count: 1}, chest: {id: "minecraft:iron_chestplate", count: 1}}
+>>> data get entity AgentView Inventory 
+    [22:42:38] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:diamond_sword", count: 1, components: {"minecraft:custom_name": "KeepSword"}}, {Slot: 1b, id: "minecraft:apple", count: 5}, {Slot: 2b, id: "minecraft:cobblestone", count: 16}, {Slot: 3b, id: "minecraft:iron_pickaxe", count: 1, components: {"minecraft:enchantments": {"minecraft:sharpness": 3}}}]
+>>> data get entity AgentView ArmorItems 
+    [22:42:39] [Server thread/INFO]: System chat: Found no elements matching ArmorItems
+>>> data get entity AgentView HandItems 
+    [22:42:40] [Server thread/INFO]: System chat: Found no elements matching HandItems
+>>> data get entity AgentView equipment.mainhand 
+    [22:42:41] [Server thread/INFO]: System chat: Found no elements matching equipment.mainhand
+>>> data get entity AgentView equipment.chest 
+    [22:42:42] [Server thread/INFO]: System chat: AgentView has the following entity data: {id: "minecraft:iron_chestplate", count: 1}
+>>> data get entity AgentView equipment.offhand 
+    [22:42:43] [Server thread/INFO]: System chat: AgentView has the following entity data: {id: "minecraft:shield", count: 1}
+########## DONE C:\Projects\last-stand\test-results\g4\g4b1\scenarios\probe-items2.txt in 8s

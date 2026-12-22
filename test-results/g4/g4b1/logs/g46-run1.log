@@ -1,0 +1,156 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b1\scenarios\g46-part1.txt  2026-12-22 23:10:19
+# G4.6 part 1: distinctive inventory, join, start, run a few seconds, then the driver stops the server
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [23:10:21] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:clear AgentView
+    [23:10:23] [Server thread/INFO]: System chat: Removed 25 item(s) from player AgentView
+>>> minecraft:item replace entity AgentView armor.head with air
+    [23:10:24] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Air]
+>>> minecraft:item replace entity AgentView armor.chest with air
+    [23:10:25] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Air]
+>>> minecraft:item replace entity AgentView armor.legs with air
+    [23:10:26] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Air]
+>>> minecraft:item replace entity AgentView armor.feet with air
+    [23:10:27] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Air]
+>>> minecraft:item replace entity AgentView weapon.offhand with air
+    [23:10:28] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Air]
+>>> minecraft:give AgentView minecraft:diamond_sword[custom_name='"KeepSword"']
+    [23:10:28] [Server thread/INFO]: System chat: Gave 1 [KeepSword] to AgentView
+>>> minecraft:give AgentView minecraft:iron_pickaxe[enchantments={sharpness:3}]
+    [23:10:29] [Server thread/INFO]: System chat: Gave 1 [Iron Pickaxe] to AgentView
+>>> minecraft:item replace entity AgentView armor.chest with minecraft:iron_chestplate
+    [23:10:30] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Iron Chestplate]
+>>> minecraft:item replace entity AgentView weapon.offhand with minecraft:shield
+    [23:10:31] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Shield]
+>>> minecraft:give AgentView minecraft:apple 5
+    [23:10:32] [Server thread/INFO]: System chat: Gave 5 [Apple] to AgentView
+>>> minecraft:give AgentView minecraft:cobblestone 16
+    [23:10:33] [Server thread/INFO]: System chat: Gave 16 [Cobblestone] to AgentView
+>>> minecraft:tp AgentView 10 100 -10 35 15
+    [23:10:34] [Server thread/INFO]: System chat: Teleported AgentView to 10.500000, 100.000000, -9.500000
+--- sleep 1200 ms
+----- SNAPSHOT BEFORE_JOIN (AgentView) -----
+>>> data get entity AgentView Pos
+    [23:10:36] [Server thread/INFO]: System chat: AgentView has the following entity data: [10.5d, 100.0d, -9.5d]
+>>> data get entity AgentView Rotation
+    [23:10:37] [Server thread/INFO]: System chat: AgentView has the following entity data: [35.0f, 15.0f]
+>>> data get entity AgentView playerGameType
+    [23:10:38] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [23:10:39] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [23:10:39] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [23:10:40] [Server thread/INFO]: System chat: AgentView has the following entity data: 5
+>>> data get entity AgentView Inventory
+    [23:10:41] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:diamond_sword", count: 1, components: {"minecraft:custom_name": "KeepSword"}}, {Slot: 1b, id: "minecraft:iron_pickaxe", count: 1, components: {"minecraft:enchantments": {"minecraft:sharpness": 3}}}, {Slot: 2b, id: "minecraft:apple", count: 5}, {Slot: 3b, id: "minecraft:cobblestone", count: 16}]
+>>> data get entity AgentView equipment
+    [23:10:42] [Server thread/INFO]: System chat: AgentView has the following entity data: {offhand: {id: "minecraft:shield", count: 1}, chest: {id: "minecraft:iron_chestplate", count: 1}}
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [23:10:43] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [23:10:43] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [23:10:43] [Server thread/INFO]: Match started
+--- sleep 5000 ms
+>>> laststand status
+    [23:10:49] [Server thread/INFO]: phase=DAY night=1 shop=5
+    [23:10:49] [Server thread/INFO]: placed=0 zombies=0
+----- SNAPSHOT DURING_MATCH_BEFORE_SERVER_STOP (AgentView) -----
+>>> data get entity AgentView Pos
+    [23:10:50] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.5d, 100.0d, 3.5d]
+>>> data get entity AgentView Rotation
+    [23:10:50] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.0f, 0.0f]
+>>> data get entity AgentView playerGameType
+    [23:10:51] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [23:10:52] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [23:10:53] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [23:10:54] [Server thread/INFO]: System chat: AgentView has the following entity data: 5
+>>> data get entity AgentView Inventory
+    [23:10:54] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:stone_sword", count: 1}, {Slot: 1b, id: "minecraft:bow", count: 1}, {Slot: 2b, id: "minecraft:arrow", count: 32}, {Slot: 3b, id: "minecraft:oak_planks", count: 32}, {Slot: 4b, id: "minecraft:bread", count: 8}]
+>>> data get entity AgentView equipment
+    [23:10:55] [Server thread/INFO]: System chat: Found no elements matching equipment
+########## DONE C:\Projects\last-stand\test-results\g4\g4b1\scenarios\g46-part1.txt in 37s
+>>> mctest server stop 1fe89678d3323bf9e55fdca7eca6ddeb
+operation db080a40e04903a1ea9b44cee1c69edd (succeeded)
+--- last server log lines before restart ---
+[23:10:51] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+[23:10:52] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+[23:10:53] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+[23:10:54] [Server thread/INFO]: System chat: AgentView has the following entity data: 5
+[23:10:54] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:stone_sword", count: 1}, {Slot: 1b, id: "minecraft:bow", count: 1}, {Slot: 2b, id: "minecraft:arrow", count: 32}, {Slot: 3b, id: "minecraft:oak_planks", count: 32}, {Slot: 4b, id: "minecraft:bread", count: 8}]
+[23:10:55] [Server thread/INFO]: System chat: Found no elements matching equipment
+[23:10:56] [Server thread/INFO]: System chat: Stopping the server
+[23:10:56] [Server thread/INFO]: Stopping server
+[23:10:56] [Server thread/INFO]: [LastStand] Disabling LastStand v0.1.0
+[23:10:56] [Server thread/INFO]: Saving players
+[23:10:56] [Server thread/INFO]: AgentView lost connection: Server closed
+[23:10:56] [Server thread/INFO]: System chat: AgentView left the game
+[23:10:56] [Server thread/INFO]: AgentView2 lost connection: Server closed
+[23:10:56] [Server thread/INFO]: System chat: AgentView2 left the game
+[23:10:56] [Server thread/INFO]: Saving worlds
+[23:10:56] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[23:10:56] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[23:10:56] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[23:10:56] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Saved 842 block chunks, 839 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.37s
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[23:10:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[23:10:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[23:10:57] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[23:10:57] [Server thread/INFO]: Waiting for all RegionFile I/O tasks to complete...
+[23:10:57] [Server thread/INFO]: All RegionFile I/O tasks to complete
+[23:10:57] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[23:10:57] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...
+>>> mctest server start 1fe89678d3323bf9e55fdca7eca6ddeb
+operation ba8173383a4900980be4dee5bb3ecd94 (succeeded)
+--- server list: 1fe89678d3323bf9e55fdca7eca6ddeb	READY	temporary	user
+--- reconnect clients ---
+{"username":"AgentView","stopped":true,"forced":false,"exitCode":0}
+{"username":"AgentView2","stopped":true,"forced":false,"exitCode":0}
+running
+running
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b1\scenarios\g46-part2.txt  2026-12-22 23:12:06
+# G4.6 part 2: after server restart + reconnect, compare with the original inventory
+----- SNAPSHOT AFTER_RESTART_RECONNECT (AgentView) -----
+>>> data get entity AgentView Pos
+    [23:12:06] [Server thread/INFO]: System chat: AgentView has the following entity data: [10.5d, 100.0d, -9.5d]
+>>> data get entity AgentView Rotation
+    [23:12:06] [Server thread/INFO]: System chat: AgentView has the following entity data: [35.0f, 15.0f]
+>>> data get entity AgentView playerGameType
+    [23:12:07] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [23:12:08] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [23:12:09] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [23:12:10] [Server thread/INFO]: System chat: AgentView has the following entity data: 5
+>>> data get entity AgentView Inventory
+    [23:12:10] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:diamond_sword", count: 1, components: {"minecraft:custom_name": "KeepSword"}}, {Slot: 1b, id: "minecraft:iron_pickaxe", count: 1, components: {"minecraft:enchantments": {"minecraft:sharpness": 3}}}, {Slot: 2b, id: "minecraft:apple", count: 5}, {Slot: 3b, id: "minecraft:cobblestone", count: 16}]
+>>> data get entity AgentView equipment
+    [23:12:11] [Server thread/INFO]: System chat: AgentView has the following entity data: {offhand: {id: "minecraft:shield", count: 1}, chest: {id: "minecraft:iron_chestplate", count: 1}}
+>>> laststand status
+    [23:12:12] [Server thread/INFO]: phase=LOBBY night=0 shop=0
+    [23:12:12] [Server thread/INFO]: placed=0 zombies=0
+########## DONE C:\Projects\last-stand\test-results\g4\g4b1\scenarios\g46-part2.txt in 7s

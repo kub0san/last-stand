@@ -26,3 +26,7 @@
 | G4.2 | G4 | PASS | `test-results/g4/g4a/g42-map-block.log`, `g42-own-block.log` (map intact after 60 hits; own block refunds exactly 1) | - | - |
 | G4.3 | G4 | PASS | `test-results/g4/g4a/g43a-match-day.log`, `g43b-match-night.log`, `g43c-match-downed.log` (day OK, non-joined/night/downed refused) | - | - |
 | G4.14 | G4 | PASS | `test-results/g4/g4a/g414-nonop.log` (9 admin cmds "No permission"; join/leave accepted) | - | - |
+| G4.4 | G4 | PASS | `test-results/g4/g4b1/G4b1-report.md`, `logs/G4.4.txt` (named/enchant/armor/offhand + loc/gm saved; kit given; stop restores exactly) | - | - |
+| G4.5 | G4 | PASS | `test-results/g4/g4b1/G4b1-report.md`, `logs/G4.5a..d-*.txt` (restore via leave, WON, LOST, quit+reconnect STANDING/DOWNED/OUT) | - | - |
+| G4.6 | G4 | PASS | `test-results/g4/g4b1/G4b1-report.md`, `logs/G4.6.txt` (server stop mid-match+restart+reconnect: original inventory restored, no loss/dup) | note: memory-only save (no disk crash test) | - |
+| G4.7 | G4 | PASS | `test-results/g4/g4b1/G4b1-report.md`, `logs/G4.7a..d-*.txt` (lobby/day/night spectator-till-dawn/ending-window recorded) | - | - |

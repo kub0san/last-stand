@@ -1,0 +1,29 @@
+# G4.5c exit path: match LOST (shop-health=5 temp config) -> after LOST/LOBBY restore exactly
+SRV laststand stop
+SRV laststand reset
+SRV laststand testmap
+SRV minecraft:gamemode survival AgentView
+SRV minecraft:clear AgentView
+SRV minecraft:item replace entity AgentView armor.head with air
+SRV minecraft:item replace entity AgentView armor.chest with air
+SRV minecraft:item replace entity AgentView armor.legs with air
+SRV minecraft:item replace entity AgentView armor.feet with air
+SRV minecraft:item replace entity AgentView weapon.offhand with air
+SRV minecraft:give AgentView minecraft:diamond_sword[custom_name='"KeepSword"']
+SRV minecraft:give AgentView minecraft:iron_pickaxe[enchantments={sharpness:3}]
+SRV minecraft:item replace entity AgentView armor.chest with minecraft:iron_chestplate
+SRV minecraft:item replace entity AgentView weapon.offhand with minecraft:shield
+SRV minecraft:give AgentView minecraft:apple 5
+SRV minecraft:give AgentView minecraft:cobblestone 16
+SRV minecraft:tp AgentView 10 100 -10 35 15
+SLEEP 1200
+SNAP AgentView BEFORE_JOIN
+CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+SRV laststand start
+SLEEP 1500
+SNAP AgentView DURING_MATCH
+SRV laststand skip
+WAITLOG 120000 Game over
+SLEEP 12000
+SRV laststand status
+SNAP AgentView AFTER_LOST_LOBBY

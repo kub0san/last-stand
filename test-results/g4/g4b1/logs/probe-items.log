@@ -1,0 +1,37 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b1\scenarios\probe-items.txt  2026-12-22 22:42:08
+# probe: item/NBT syntax accepted by Paper 26.3 + armour/offhand slots
+>>> minecraft:gamemode survival AgentView 
+    (no log output)
+>>> minecraft:clear AgentView 
+    [22:42:09] [Server thread/INFO]: System chat: No items were found on player AgentView
+>>> minecraft:give AgentView minecraft:diamond_sword[custom_name='"KeepSword"'] 
+    [22:42:10] [Server thread/INFO]: System chat: Gave 1 [KeepSword] to AgentView
+>>> minecraft:give AgentView minecraft:iron_pickaxe[enchantments={levels:{sharpness:3}}] 
+    [22:42:11] [Server thread/INFO]: System chat: Malformed 'minecraft:enchantments' component: 'Not a number; Failed to get element minecraft:levels from registry minecraft:enchantment missed input: {levels:{sharpness:3}}'
+    ...hantments={levels:{sharpness:3}}]<--[HERE]
+>>> minecraft:item replace entity AgentView armor.chest with minecraft:iron_chestplate 
+    [22:42:12] [Server thread/INFO]: System chat: AgentView has made the advancement [Suit Up]
+    [22:42:12] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Iron Chestplate]
+>>> minecraft:item replace entity AgentView weapon.offhand with minecraft:shield 
+    [22:42:13] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Shield]
+>>> minecraft:give AgentView minecraft:apple 5 
+    [22:42:14] [Server thread/INFO]: System chat: Gave 5 [Apple] to AgentView
+>>> minecraft:give AgentView minecraft:cobblestone 16 
+    [22:42:15] [Server thread/INFO]: System chat: AgentView has made the advancement [Stone Age]
+    [22:42:15] [Server thread/INFO]: System chat: Gave 16 [Cobblestone] to AgentView
+----- SNAPSHOT probe (AgentView) -----
+>>> data get entity AgentView Pos
+    [22:42:16] [Server thread/INFO]: System chat: AgentView has the following entity data: [5.5d, 100.0d, -1.5d]
+>>> data get entity AgentView Rotation
+    [22:42:16] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.0f, 29.248827f]
+>>> data get entity AgentView playerGameType
+    [22:42:17] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [22:42:18] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [22:42:19] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [22:42:20] [Server thread/INFO]: System chat: AgentView has the following entity data: 5
+>>> data get entity AgentView Inventory
+    [22:42:20] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:diamond_sword", count: 1, components: {"minecraft:custom_name": "KeepSword"}}, {Slot: 1b, id: "minecraft:apple", count: 5}, {Slot: 2b, id: "minecraft:cobblestone", count: 16}]
+########## DONE C:\Projects\last-stand\test-results\g4\g4b1\scenarios\probe-items.txt in 13s

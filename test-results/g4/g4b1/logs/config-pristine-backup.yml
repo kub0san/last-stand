@@ -1,0 +1,23 @@
+# Defaults match the map built by /laststand testmap
+world: world
+arena:            # building is only possible inside this box; max Y is the height limit
+  min: [-20, 100, -30]
+  max: [20, 108, 10]
+core: [0, 100, 0]  # what zombies walk to
+no-build:          # shop interior plus doorway margin, and anything else to keep clear
+  - { min: [-4, 100, -4], max: [4, 108, 4] }
+spawns:            # each spawn also becomes a no-build box of this radius
+  - { at: [0, 100, -26], radius: 3 }
+blocks:            # placeable material -> claw hits needed to break it
+  OAK_PLANKS: 10
+  COBBLESTONE: 18
+  STONE_BRICKS: 24
+player-spawn: [0, 100, 3]
+match:
+  nights: 15
+  day-seconds: 60
+  shop-health: 1000
+  shop-hit: 5        # damage per zombie per second at the core
+  max-alive: 30
+  revive-seconds: 5
+  bleed-seconds: 30
