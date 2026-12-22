@@ -235,12 +235,12 @@ final class DevCommand implements CommandExecutor {
         fill(-4, y + 5, -22, 4, y + 5, -22, Material.STONE_BRICKS);
 
         // Elevated platforms either side of the trench.
-        fill(-14, y, -26, -4, y, -6, Material.POLISHED_ANDESITE);
-        fill(4, y, -26, 14, y, -6, Material.POLISHED_ANDESITE);
+        fill(-14, y, -28, -4, y, -6, Material.POLISHED_ANDESITE);
+        fill(4, y, -28, 14, y, -6, Material.POLISHED_ANDESITE);
         fill(-12, y, -24, -6, y, -8, Material.SMOOTH_STONE);
         fill(6, y, -24, 12, y, -8, Material.SMOOTH_STONE);
-        fill(-4, y, -26, -4, y, -6, Material.YELLOW_CONCRETE);
-        fill(4, y, -26, 4, y, -6, Material.YELLOW_CONCRETE);
+        fill(-4, y, -28, -4, y, -6, Material.YELLOW_CONCRETE);
+        fill(4, y, -28, 4, y, -6, Material.YELLOW_CONCRETE);
         for (int z : new int[] {-20, -10}) { // stair gaps down to the trench
             fill(-5, y, z, -4, y, z + 1, Material.AIR);
             fill(4, y, z, 5, y, z + 1, Material.AIR);
@@ -251,6 +251,27 @@ final class DevCommand implements CommandExecutor {
             fill(-6, y + 2, z, -6, y + 2, z, Material.LANTERN);
             fill(6, y + 2, z, 6, y + 2, z, Material.LANTERN);
         }
+        // Embedded platform lights so the concourse is not pitch dark.
+        for (int x : new int[] {-8, 8}) {
+            for (int z : new int[] {-24, -16, -8}) fill(x, y, z, x, y, z, Material.SEA_LANTERN);
+        }
+        // Platform columns with lanterns, benches and sparse props.
+        for (int z : new int[] {-24, -16, -8}) {
+            fill(-13, y, z, -13, y + 2, z, Material.STONE_BRICKS);
+            fill(13, y, z, 13, y + 2, z, Material.STONE_BRICKS);
+            fill(-13, y + 3, z, -13, y + 3, z, Material.LANTERN);
+            fill(13, y + 3, z, 13, y + 3, z, Material.LANTERN);
+        }
+        fill(-11, y, -19, -11, y, -19, Material.OAK_FENCE);
+        fill(-9, y, -19, -9, y, -19, Material.OAK_FENCE);
+        fill(-11, y + 1, -19, -9, y + 1, -19, Material.OAK_SLAB);
+        fill(9, y, -19, 9, y, -19, Material.OAK_FENCE);
+        fill(11, y, -19, 11, y, -19, Material.OAK_FENCE);
+        fill(9, y + 1, -19, 11, y + 1, -19, Material.OAK_SLAB);
+        fill(-13, y, -12, -13, y, -12, Material.BARREL);
+        fill(13, y, -12, 13, y, -12, Material.BARREL);
+        fill(-14, y, -22, -14, y, -22, Material.CAULDRON);
+        fill(14, y, -22, 14, y, -22, Material.CAULDRON);
 
         // North wall with three tunnel mouths (the centre is the spawn clearing).
         fill(-19, y, -29, 19, y + 2, -29, Material.DEEPSLATE_TILES);
@@ -269,11 +290,23 @@ final class DevCommand implements CommandExecutor {
         fill(14, y, -29, 16, y + 1, -29, Material.MOSSY_COBBLESTONE);
         fill(-9, y + 2, -29, -9, y + 2, -29, Material.COBWEB);
         fill(9, y + 2, -29, 9, y + 2, -29, Material.COBWEB);
-        // Mouth barricades: single columns so movement stays open.
-        fill(-8, y, -28, -8, y + 1, -28, Material.COBBLESTONE_WALL);
-        fill(8, y, -28, 8, y + 1, -28, Material.COBBLESTONE_WALL);
-        fill(-9, y, -28, -9, y, -28, Material.OAK_FENCE);
-        fill(9, y, -28, 9, y, -28, Material.OAK_FENCE);
+        // Centre mouth: the spawn no-build keeps z=-29 open, so back it at z=-30 and frame the sides.
+        fill(-3, y, -30, 3, y + 3, -30, Material.DEEPSLATE_TILES);
+        fill(-3, y + 4, -30, 3, y + 6, -30, Material.STONE_BRICKS);
+        fill(-2, y, -30, 2, y + 2, -30, Material.BLACKSTONE);
+        fill(0, y + 2, -30, 0, y + 2, -30, Material.LANTERN);
+        fill(-4, y, -29, -4, y + 4, -29, Material.DEEPSLATE_BRICKS);
+        fill(4, y, -29, 4, y + 4, -29, Material.DEEPSLATE_BRICKS);
+        // Low rail along the outer platform ends, leaving the tunnel mouths open.
+        fill(-14, y, -28, -11, y, -28, Material.OAK_FENCE);
+        fill(11, y, -28, 14, y, -28, Material.OAK_FENCE);
+        // Mouth barricades: intentional rubble piles instead of lone columns.
+        fill(-9, y, -28, -7, y, -28, Material.COBBLESTONE);
+        fill(-9, y + 1, -28, -8, y + 1, -28, Material.COBBLESTONE_WALL);
+        fill(7, y, -28, 9, y, -28, Material.COBBLESTONE);
+        fill(8, y + 1, -28, 9, y + 1, -28, Material.COBBLESTONE_WALL);
+        fill(-8, y + 2, -28, -8, y + 2, -28, Material.LANTERN);
+        fill(8, y + 2, -28, 8, y + 2, -28, Material.LANTERN);
 
         // Station house wrapping the core no-build, gated face to the platforms.
         fill(-5, y, -5, -5, y + 2, 5, Material.STONE_BRICKS);
@@ -311,14 +344,18 @@ final class DevCommand implements CommandExecutor {
         fill(-2, y, -10, 2, y + 2, -10, Material.GRAY_CONCRETE);
         fill(-2, y, -15, -2, y + 2, -11, Material.GRAY_CONCRETE);
         fill(2, y, -15, 2, y + 2, -11, Material.GRAY_CONCRETE);
-        fill(-2, y, -15, -2, y, -11, Material.RED_CONCRETE);
-        fill(2, y, -15, 2, y, -11, Material.RED_CONCRETE);
-        fill(-2, y + 1, -14, -2, y + 1, -12, Material.AIR); // windows
-        fill(2, y + 1, -14, 2, y + 1, -12, Material.AIR);
+        fill(-2, y, -15, -2, y, -11, Material.BLACK_CONCRETE);   // underframe skirt
+        fill(2, y, -15, 2, y, -11, Material.BLACK_CONCRETE);
+        fill(-2, y + 2, -15, -2, y + 2, -11, Material.RED_CONCRETE); // belt line high on the body
+        fill(2, y + 2, -15, 2, y + 2, -11, Material.RED_CONCRETE);
+        fill(-2, y + 1, -14, -2, y + 1, -12, Material.GRAY_STAINED_GLASS_PANE); // windows
+        fill(2, y + 1, -14, 2, y + 1, -12, Material.GRAY_STAINED_GLASS_PANE);
         fill(-1, y, -10, 1, y + 1, -10, Material.AIR);      // door
         fill(-2, y + 3, -16, 2, y + 3, -10, Material.OAK_SLAB);
+        fill(-1, y + 4, -16, 1, y + 4, -10, Material.OAK_SLAB); // stepped roof
         fill(-2, y, -16, -2, y + 2, -16, Material.IRON_BLOCK);
         fill(2, y, -16, 2, y + 2, -16, Material.IRON_BLOCK);
+        fill(0, y, -17, 0, y, -17, Material.OAK_FENCE);     // coupler
 
         // Stairs up to a catwalk over the right platform.
         fill(12, y, -8, 13, y + 1, -8, Material.OAK_PLANKS);
@@ -334,6 +371,16 @@ final class DevCommand implements CommandExecutor {
         fill(10, y, 3, 10, y + 2, 3, Material.OAK_FENCE);
         fill(14, y, 3, 14, y + 2, 3, Material.OAK_FENCE);
         fill(14, y, -5, 14, y + 2, -5, Material.OAK_FENCE);
+        // Sturdy log supports under the catwalk.
+        fill(10, y, -5, 10, y + 2, -5, Material.OAK_LOG);
+        fill(10, y, 3, 10, y + 2, 3, Material.OAK_LOG);
+        fill(14, y, -5, 14, y + 2, -5, Material.OAK_LOG);
+        fill(14, y, 3, 14, y + 2, 3, Material.OAK_LOG);
+        fill(12, y, -1, 12, y + 2, -1, Material.OAK_LOG);
+        // Railings on the open edges, leaving the stair entry clear.
+        fill(10, y + 4, -5, 10, y + 4, 2, Material.OAK_FENCE);
+        fill(10, y + 4, -6, 11, y + 4, -6, Material.OAK_FENCE);
+        fill(10, y + 4, 3, 14, y + 4, 3, Material.OAK_FENCE);
 
         // Flank maintenance rooms with broken walls.
         fill(-19, y, -14, -19, y + 2, -8, Material.COBBLESTONE);
@@ -360,6 +407,17 @@ final class DevCommand implements CommandExecutor {
         fill(10, y, -5, 10, y + 2, -5, Material.STONE_BRICKS);
         fill(-10, y + 3, -5, -10, y + 3, -5, Material.LANTERN);
         fill(10, y + 3, -5, 10, y + 3, -5, Material.LANTERN);
+
+        // Re-seat the portal pillar bases that the yellow warning line overwrote.
+        fill(-4, f, -22, -4, y, -22, Material.POLISHED_DEEPSLATE);
+        fill(4, f, -22, 4, y, -22, Material.POLISHED_DEEPSLATE);
+        fill(-4, y + 6, -22, -4, y + 6, -22, Material.LANTERN);
+        fill(4, y + 6, -22, 4, y + 6, -22, Material.LANTERN);
+        // Lanterns set into the trench-edge line at safe z.
+        fill(-4, y, -24, -4, y, -24, Material.LANTERN);
+        fill(4, y, -24, 4, y, -24, Material.LANTERN);
+        fill(-4, y, -16, -4, y, -16, Material.LANTERN);
+        fill(4, y, -16, 4, y, -16, Material.LANTERN);
     }
 
     /** Places map blocks, skipping any position inside a no-build zone. */
