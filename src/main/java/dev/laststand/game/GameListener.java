@@ -1,5 +1,6 @@
 package dev.laststand.game;
 
+import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -7,8 +8,12 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.Inventory;
 
 public final class GameListener implements Listener {
     private final Game game;
@@ -51,6 +56,35 @@ public final class GameListener implements Listener {
         // Keeps kit items from leaking out of the match.
         if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY
                 && game.participant(e.getPlayer()) != null) e.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent e) {
+        if (!(e.getWhoClicked() instanceof Player player)) return;
+        if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY || game.participant(player) == null) return;
+        Inventory top = e.getView().getTopInventory();
+        if (top == e.getView().getBottomInventory()) return;
+        String action = e.getAction().name();
+        if (e.getClickedInventory() == top || action.contains("MOVE_TO_OTHER_INVENTORY")
+                || action.contains("HOTBAR_SWAP") || action.contains("COLLECT_TO_CURSOR")) {
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onInventoryDrag(InventoryDragEvent e) {
+        if (!(e.getWhoClicked() instanceof Player player)) return;
+        if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY || game.participant(player) == null) return;
+        int topSize = e.getView().getTopInventory().getSize();
+        for (int slot : e.getRawSlots()) {
+            if (slot < topSize) { e.setCancelled(true); return; }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onItemFrame(PlayerInteractEntityEvent e) {
+        if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY || game.participant(e.getPlayer()) == null) return;
+        if (e.getRightClicked() instanceof ItemFrame) e.setCancelled(true);
     }
 
     @EventHandler
