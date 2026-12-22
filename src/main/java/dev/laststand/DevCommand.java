@@ -126,37 +126,84 @@ final class DevCommand implements CommandExecutor {
         arena.core().getBlock().setType(Material.EMERALD_BLOCK);
     }
 
-    /** A first arena on the testmap base: shop shelter, spawn-to-core lane, cover and a back platform. */
+    /** A first arena on the testmap base: dressed floors, shop hall, spawn-to-core lane, cover and a back platform. */
     private void firstMap() {
         testMap();
         var b = arena.rules().arena();
         int y = b.min().y();
 
-        // Shop shelter: stone-brick walls one block outside the shop no-build, gate facing the north spawn.
+        // Floor dressing: north approach, central plaza, side trails and back court.
+        fill(-2, y - 1, -22, 2, y - 1, -6, Material.STONE_BRICKS);
+        fill(-3, y - 1, -22, -3, y - 1, -6, Material.MOSSY_COBBLESTONE);
+        fill(3, y - 1, -22, 3, y - 1, -6, Material.MOSSY_COBBLESTONE);
+        fill(-8, y - 1, -8, 8, y - 1, 8, Material.STONE_BRICKS);
+        fill(-6, y - 1, -6, 6, y - 1, 6, Material.SMOOTH_STONE);
+        fill(-8, y - 1, 6, -5, y - 1, 8, Material.MOSSY_COBBLESTONE);
+        fill(5, y - 1, -8, 8, y - 1, -5, Material.MOSSY_COBBLESTONE);
+        fill(-14, y - 1, -10, -8, y - 1, -8, Material.COBBLESTONE);
+        fill(8, y - 1, -10, 14, y - 1, -8, Material.COBBLESTONE);
+        fill(-6, y - 1, 6, 6, y - 1, 9, Material.OAK_PLANKS);
+
+        // Shop hall: stone-brick walls one block outside the shop no-build, gate facing the north spawn.
         fill(-5, y, -5, -5, y + 2, 5, Material.STONE_BRICKS);
         fill(5, y, -5, 5, y + 2, 5, Material.STONE_BRICKS);
         fill(-5, y, 5, 5, y + 2, 5, Material.STONE_BRICKS);
         fill(-5, y, -5, -3, y + 2, -5, Material.STONE_BRICKS);
         fill(3, y, -5, 5, y + 2, -5, Material.STONE_BRICKS);
+        fill(-2, y + 2, -5, 2, y + 2, -5, Material.OAK_PLANKS); // gate lintel
+        // Window slits on both side walls.
+        fill(-5, y + 1, -2, -5, y + 1, 2, Material.AIR);
+        fill(5, y + 1, -2, 5, y + 1, 2, Material.AIR);
+        // Weathering and corner posts.
+        fill(-5, y, -5, -5, y, 5, Material.MOSSY_COBBLESTONE);
+        fill(5, y, -2, 5, y, 3, Material.MOSSY_COBBLESTONE);
+        fill(-5, y, -5, -5, y + 2, -5, Material.OAK_LOG);
+        fill(5, y, -5, 5, y + 2, -5, Material.OAK_LOG);
+        fill(-5, y, 5, -5, y + 2, 5, Material.OAK_LOG);
+        fill(5, y, 5, 5, y + 2, 5, Material.OAK_LOG);
+        // Roof trim ring (the shop interior stays open to the sky by no-build).
+        fill(-5, y + 3, -5, 5, y + 3, -5, Material.SMOOTH_STONE_SLAB);
+        fill(-5, y + 3, 5, 5, y + 3, 5, Material.SMOOTH_STONE_SLAB);
+        fill(-5, y + 3, -5, -5, y + 3, 5, Material.SMOOTH_STONE_SLAB);
+        fill(5, y + 3, -5, 5, y + 3, 5, Material.SMOOTH_STONE_SLAB);
 
-        // Cobbled lane from the north spawn to the shop gate.
-        for (int z = -26; z <= -6; z++) {
-            for (int x = -2; x <= 2; x++) {
-                arena.world().getBlockAt(x, y - 1, z).setType(Material.COBBLESTONE);
-            }
+        // Lantern posts lining the main lane.
+        for (int z = -20; z <= -8; z += 6) {
+            fill(-4, y, z, -4, y + 1, z, Material.OAK_FENCE);
+            fill(4, y, z, 4, y + 1, z, Material.OAK_FENCE);
+            fill(-4, y + 2, z, -4, y + 2, z, Material.LANTERN);
+            fill(4, y + 2, z, 4, y + 2, z, Material.LANTERN);
         }
 
-        // Cover flanking the lane, two pillars, and rocky mounds in the north corners.
-        fill(-10, y, -16, -6, y + 1, -16, Material.OAK_PLANKS);
-        fill(6, y, -16, 10, y + 1, -16, Material.OAK_PLANKS);
-        fill(-12, y, -8, -12, y + 2, -8, Material.COBBLESTONE);
-        fill(12, y, -8, 12, y + 2, -8, Material.COBBLESTONE);
+        // Low barricades either side of the lane, leaving the central sight line clear.
+        fill(-11, y, -16, -6, y + 1, -16, Material.OAK_PLANKS);
+        fill(6, y, -16, 11, y + 1, -16, Material.OAK_PLANKS);
+        fill(-7, y, -18, -7, y + 2, -18, Material.OAK_FENCE);
+        fill(7, y, -18, 7, y + 2, -18, Material.OAK_FENCE);
+
+        // Ruined pillars and rocky mounds for flank cover.
+        fill(-12, y, -8, -12, y + 2, -8, Material.MOSSY_COBBLESTONE);
+        fill(12, y, -8, 12, y + 2, -8, Material.MOSSY_COBBLESTONE);
+        fill(-12, y + 3, -8, -12, y + 3, -8, Material.LANTERN);
+        fill(12, y + 3, -8, 12, y + 3, -8, Material.LANTERN);
         fill(-18, y, -24, -15, y + 1, -21, Material.COBBLESTONE);
         fill(15, y, -24, 18, y + 1, -21, Material.COBBLESTONE);
+        fill(-18, y + 2, -23, -17, y + 2, -22, Material.MOSSY_COBBLESTONE);
+        fill(17, y + 2, -23, 18, y + 2, -22, Material.MOSSY_COBBLESTONE);
 
-        // Raised platform behind the shop as a last line of defence.
-        fill(-4, y, 8, 4, y, 9, Material.STONE_BRICKS);
-        fill(-2, y, 7, 2, y, 7, Material.OAK_PLANKS);
+        // Side ruins opening flank routes around the shop.
+        fill(-16, y, -6, -14, y, -2, Material.COBBLESTONE);
+        fill(-16, y, -6, -16, y + 1, -4, Material.MOSSY_COBBLESTONE);
+        fill(14, y, -6, 16, y, -2, Material.COBBLESTONE);
+        fill(16, y, -6, 16, y + 1, -4, Material.MOSSY_COBBLESTONE);
+
+        // Supply crates beside the shop.
+        fill(-8, y, -2, -7, y + 1, -1, Material.OAK_PLANKS);
+        fill(7, y, 1, 8, y + 1, 2, Material.OAK_PLANKS);
+
+        // Raised back platform as a last line of defence, with a slab step.
+        fill(-5, y, 7, 5, y, 8, Material.STONE_BRICKS);
+        fill(-3, y, 6, 3, y, 6, Material.OAK_SLAB);
     }
 
     /** Places map blocks, skipping any position inside a no-build zone. */
