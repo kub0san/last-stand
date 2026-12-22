@@ -35,4 +35,5 @@
 | G4.10 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g410*.log` (dawn revives DOWNED & OUT at shop, 20 HP, survival, normal speed/jump) | - | - |
 | G4.11 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g411*.log` (all down, solo down, last standing quit -> LOST) | - | - |
 | G4.12 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g412*.log` (void & /kill -> spectator no death screen; lava/fall/drown -> DOWNED) | - | - |
-| G4.13 | G4 | FAIL | `test-results/g4/g4b2/G4b2-report.md`, `logs/g413.log` (friendly fire & drop OK, but kit sword into chest & bow into item frame survive stop) | D-3 (S2) | fix pending owner approval |
+| G4.13 | G4 | PASS | `test-results/g4/g4b2/G4b2-report.md`, `logs/g413.log`; retest `test-results/g4/g4b2/d3-retest/D3-retest-report.md` (chest x2 + item-frame + drop blocked in match; LOBBY container allowed) | D-3 fixed (`13ee572`) | PASS retest |
+

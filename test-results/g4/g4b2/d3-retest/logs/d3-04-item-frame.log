@@ -1,0 +1,75 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\d3-retest\scenarios\d3-04-item-frame.txt  2026-12-23 01:27:42
+# D-3 retest - item frame: kit bow must not be placeable into an item frame during a match
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [01:27:44] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> minecraft:clear AgentView
+    [01:27:46] [Server thread/INFO]: System chat: No items were found on player AgentView
+>>> minecraft:clear AgentView2
+    [01:27:47] [Server thread/INFO]: System chat: No items were found on player AgentView2
+>>> minecraft:kill @e[type=item]
+    [01:27:48] [Server thread/INFO]: System chat: No entity was found
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [01:27:49] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [01:27:49] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [01:27:50] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [01:27:50] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+>>> minecraft:setblock 2 100 -6 minecraft:oak_planks
+    [01:27:53] [Server thread/INFO]: System chat: Changed the block at 2, 100, -6
+>>> minecraft:summon minecraft:item_frame 2 101 -6 {Facing:1b}
+    [01:27:54] [Server thread/ERROR]: Block-attached entity at invalid position: null
+    [01:27:54] [Server thread/INFO]: System chat: Summoned new Item Frame
+>>> minecraft:tp AgentView 2.5 100 -5 0 0
+    [01:27:55] [Server thread/INFO]: System chat: Teleported AgentView to 2.500000, 100.000000, -4.500000
+>>> CLIENT AgentView input {"instance":"AgentView","keys":[],"hotbar":2}
+    {"keys":[],"mode":"press","yaw":0,"pitch":0,"selectedSlot":2}
+>>> data get entity AgentView SelectedItemSlot
+    [01:27:56] [Server thread/INFO]: System chat: AgentView has the following entity data: 1
+>>> minecraft:data get entity @e[type=item_frame,limit=1] Item
+    [01:27:56] [Server thread/INFO]: System chat: Found no elements matching Item
+>>> CLIENT AgentView client_eval {"instance":"AgentView","code":"var frame = null;\nvar it = level.entitiesForRendering().iterator();\nwhile (it.hasNext()) {\n  var e = it.next();\n  if (String(e.getType()).indexOf(\"item_frame\") \u003e= 0) frame = e;\n}\nif (frame == null) {\n  print(\"no frame\");\n} else {\n  var v = new Packages.net.minecraft.world.phys.Vec3(frame.getX(), frame.getY(), frame.getZ());\n  var hit = new Packages.net.minecraft.world.phys.EntityHitResult(frame, v);\n  mc.gameMode.interact(player, frame, hit, Packages.net.minecraft.world.InteractionHand.MAIN_HAND);\n  print(\"interact frame#\" + frame.getId() + \" dist=\" + player.distanceTo(frame).toFixed(2));\n}\n"}
+    {"result":null,"output":"interact frame#7910 dist=1.44\n"}
+--- sleep 500 ms
+>>> minecraft:data get entity @e[type=item_frame,limit=1] Item
+    [01:27:58] [Server thread/INFO]: System chat: Found no elements matching Item
+>>> data get entity AgentView Inventory
+    [01:27:59] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:stone_sword", count: 1}, {Slot: 1b, id: "minecraft:bow", count: 1}, {Slot: 2b, id: "minecraft:arrow", count: 32}, {Slot: 3b, id: "minecraft:oak_planks", count: 32}, {Slot: 4b, id: "minecraft:bread", count: 8}]
+>>> laststand stop
+    (no log output)
+--- sleep 1000 ms
+>>> minecraft:data get entity @e[type=item_frame,limit=1] Item
+    [01:28:01] [Server thread/INFO]: System chat: Found no elements matching Item
+----- SNAPSHOT INV_AFTER_STOP (AgentView) -----
+>>> data get entity AgentView Pos
+    [01:28:02] [Server thread/INFO]: System chat: AgentView has the following entity data: [3.5189614061033865d, 100.0d, -5.629570821585709d]
+>>> data get entity AgentView Rotation
+    [01:28:03] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.0f, 0.0f]
+>>> data get entity AgentView playerGameType
+    [01:28:04] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [01:28:04] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [01:28:05] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [01:28:05] [Server thread/INFO]: System chat: AgentView has the following entity data: 1
+>>> data get entity AgentView Inventory
+    [01:28:06] [Server thread/INFO]: System chat: AgentView has the following entity data: []
+>>> data get entity AgentView equipment
+    [01:28:07] [Server thread/INFO]: System chat: Found no elements matching equipment
+>>> minecraft:kill @e[type=item_frame]
+    [01:28:07] [Server thread/INFO]: System chat: Killed Item Frame
+>>> minecraft:setblock 2 100 -6 minecraft:air
+    [01:28:08] [Server thread/INFO]: System chat: Changed the block at 2, 100, -6
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\d3-retest\scenarios\d3-04-item-frame.txt in 27s

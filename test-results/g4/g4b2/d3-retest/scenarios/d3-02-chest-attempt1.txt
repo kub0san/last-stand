@@ -1,0 +1,27 @@
+# D-3 retest - chest attempt 1: move_item hotbar 0 (GUI slot 54) -> chest slot 0, then stop + post-match verify
+SRV laststand stop
+SRV laststand reset
+SRV laststand testmap
+SRV minecraft:gamemode survival AgentView
+SRV minecraft:gamemode survival AgentView2
+SRV minecraft:clear AgentView
+SRV minecraft:clear AgentView2
+SRV minecraft:kill @e[type=item]
+CHATCMD AgentView laststand join
+CHATCMD AgentView2 laststand join
+SRV laststand start
+SLEEP 2500
+SRV minecraft:setblock 4 100 -6 minecraft:chest
+SRV minecraft:tp AgentView 4.5 100 -4.5 0 0
+SRV minecraft:data get block 4 100 -6 Items
+JS AgentView C:\Projects\last-stand\test-results\g4\g4b2\js\open-chest.js
+SLEEP 500
+GUI AgentView
+GUIACT AgentView {"action":"move_item","from":54,"to":0}
+SRV minecraft:data get block 4 100 -6 Items
+GET AgentView Inventory
+SRV laststand stop
+SLEEP 1000
+SRV minecraft:data get block 4 100 -6 Items
+SNAP AgentView INV_AFTER_STOP
+SRV minecraft:setblock 4 100 -6 minecraft:air

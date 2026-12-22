@@ -1,0 +1,130 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\d3-retest\scenarios\d3-05-sanity.txt  2026-12-23 01:28:41
+# D-3 retest - sanity: container + item frame still work in LOBBY, kit drop still blocked in a match
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [01:28:43] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> minecraft:clear AgentView
+    [01:28:46] [Server thread/INFO]: System chat: No items were found on player AgentView
+>>> minecraft:clear AgentView2
+    [01:28:47] [Server thread/INFO]: System chat: No items were found on player AgentView2
+# --- A: chest interaction allowed in LOBBY (move torch in, then back out)
+>>> minecraft:setblock 4 100 -6 minecraft:chest
+    [01:28:48] [Server thread/INFO]: System chat: Changed the block at 4, 100, -6
+>>> minecraft:tp AgentView 4.5 100 -4.5 0 0
+    [01:28:49] [Server thread/INFO]: System chat: Teleported AgentView to 4.500000, 100.000000, -4.500000
+>>> minecraft:item replace entity AgentView hotbar.0 with minecraft:torch 4
+    [01:28:50] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Torch]
+>>> CLIENT AgentView client_eval {"instance":"AgentView","code":"var LS = {\n  BP: Packages.net.minecraft.core.BlockPos,\n  Vec3: Packages.net.minecraft.world.phys.Vec3,\n  BHR: Packages.net.minecraft.world.phys.BlockHitResult,\n  Dir: Packages.net.minecraft.core.Direction,\n  Hand: Packages.net.minecraft.world.InteractionHand,\n  Items: Packages.net.minecraft.world.item.Items,\n  Stack: Packages.net.minecraft.world.item.ItemStack,\n\n  item: function (name, count) {\n    var inv = player.getInventory();\n    inv.setSelectedSlot(0);\n    inv.setItem(0, new LS.Stack(LS.Items[name], count));\n    return inv.getItem(0);\n  },\n  count: function () {\n    var inv = player.getInventory();\n    var n = inv.getContainerSize ? inv.getContainerSize() : inv.getSize();\n    var total = 0;\n    for (var i = 0; i \u003c n; i++) {\n      var s = inv.getItem(i);\n      if (s != null \u0026\u0026 !s.isEmpty()) total += s.getCount();\n    }\n    return total;\n  },\n  countOf: function (name) {\n    var inv = player.getInventory();\n    var n = inv.getContainerSize ? inv.getContainerSize() : inv.getSize();\n    var total = 0;\n    for (var i = 0; i \u003c n; i++) {\n      var s = inv.getItem(i);\n      if (s != null \u0026\u0026 !s.isEmpty() \u0026\u0026 s.getItem() == LS.Items[name]) total += s.getCount();\n    }\n    return total;\n  },\n  clear: function () { player.getInventory().clearContent(); },\n  place: function (bx, by, bz, dirName, hx, hy, hz) {\n    var hit = new LS.BHR(new LS.Vec3(hx, hy, hz), LS.Dir[dirName], new LS.BP(bx, by, bz), false);\n    var res = mc.gameMode.useItemOn(player, LS.Hand.MAIN_HAND, hit);\n    return String(res);\n  },\n  block: function (x, y, z) { return String(level.getBlockState(new LS.BP(x, y, z))); },\n  pos: function () { return player.getX() + \",\" + player.getY() + \",\" + player.getZ(); },\n  aim: function (x, y, z) {\n    var ex = player.getX(), ey = player.getY() + player.getEyeHeight(), ez = player.getZ();\n    var dx = x - ex, dy = y - ey, dz = z - ez;\n    var yaw = Math.atan2(-dx, dz) * 180 / Math.PI;\n    var pitch = -Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * 180 / Math.PI;\n    player.setYRot(Packages.java.lang.Float.parseFloat(\"\" + yaw)); player.setXRot(Packages.java.lang.Float.parseFloat(\"\" + pitch));\n    return yaw.toFixed(1) + \",\" + pitch.toFixed(1);\n  }\n};\nprint(\"LS ready\");\n\n//@helper\nprint(\"chest use: \" + LS.place(4, 100, -6, \u0027SOUTH\u0027, 4.5, 100.5, -5.5));\n"}
+    {"result":null,"output":"LS ready\nchest use: Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=null]]\n"}
+--- sleep 500 ms
+>>> CLIENT AgentView gui_read {"instance":"AgentView"}
+    {"open":true,"title":"Chest","type":"ContainerScreen","slotCount":63,"slots":[{"id":"minecraft:torch","count":4,"name":"Torch","enchanted":false,"lore":[],"slot":54,"container":"player"}],"carried":null,"menuType":"minecraft:generic_9x3","hovered":null,"widgets":[]}
+>>> CLIENT AgentView gui_action {"action":"move_item","from":54,"to":0,"instance":"AgentView"}
+    {"open":true,"title":"Chest","type":"ContainerScreen","slotCount":63,"slots":[{"id":"minecraft:torch","count":4,"name":"Torch","enchanted":false,"lore":[],"slot":0,"container":"menu"}],"carried":null,"menuType":"minecraft:generic_9x3","hovered":null,"widgets":[],"result":{"action":"move_item","clicks":2}}
+>>> minecraft:data get block 4 100 -6 Items
+    [01:28:52] [Server thread/INFO]: System chat: 4, 100, -6 has the following block data: [{Slot: 0b, id: "minecraft:torch", count: 4}]
+>>> CLIENT AgentView gui_action {"action":"move_item","from":0,"to":54,"instance":"AgentView"}
+    {"open":true,"title":"Chest","type":"ContainerScreen","slotCount":63,"slots":[{"id":"minecraft:torch","count":4,"name":"Torch","enchanted":false,"lore":[],"slot":54,"container":"player"}],"carried":null,"menuType":"minecraft:generic_9x3","hovered":null,"widgets":[],"result":{"action":"move_item","clicks":2}}
+>>> minecraft:data get block 4 100 -6 Items
+    [01:28:53] [Server thread/INFO]: System chat: 4, 100, -6 has the following block data: []
+>>> data get entity AgentView Inventory
+    [01:28:54] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:torch", count: 4}]
+>>> CLIENT AgentView gui_action {"action":"close","instance":"AgentView"}
+    {"open":false}
+>>> minecraft:setblock 4 100 -6 minecraft:air
+    [01:28:54] [Server thread/INFO]: System chat: Changed the block at 4, 100, -6
+>>> minecraft:clear AgentView
+    [01:28:55] [Server thread/INFO]: System chat: Removed 4 item(s) from player AgentView
+# --- B: item frame interaction allowed in LOBBY (positive control)
+>>> minecraft:setblock 2 100 -6 minecraft:oak_planks
+    [01:28:56] [Server thread/INFO]: System chat: Changed the block at 2, 100, -6
+>>> minecraft:summon minecraft:item_frame 2 101 -6 {Facing:1b}
+    [01:28:57] [Server thread/ERROR]: Block-attached entity at invalid position: null
+    [01:28:57] [Server thread/INFO]: System chat: Summoned new Item Frame
+>>> minecraft:tp AgentView 2.5 100 -5 0 0
+    [01:28:58] [Server thread/INFO]: System chat: Teleported AgentView to 2.500000, 100.000000, -4.500000
+>>> minecraft:item replace entity AgentView hotbar.1 with minecraft:bow
+    [01:28:59] [Server thread/INFO]: System chat: Replaced 1 slot(s) on AgentView with [Bow]
+>>> CLIENT AgentView input {"instance":"AgentView","keys":[],"hotbar":2}
+    {"keys":[],"mode":"press","yaw":0,"pitch":0,"selectedSlot":2}
+>>> CLIENT AgentView client_eval {"instance":"AgentView","code":"var frame = null;\nvar it = level.entitiesForRendering().iterator();\nwhile (it.hasNext()) {\n  var e = it.next();\n  if (String(e.getType()).indexOf(\"item_frame\") \u003e= 0) frame = e;\n}\nif (frame == null) {\n  print(\"no frame\");\n} else {\n  var v = new Packages.net.minecraft.world.phys.Vec3(frame.getX(), frame.getY(), frame.getZ());\n  var hit = new Packages.net.minecraft.world.phys.EntityHitResult(frame, v);\n  mc.gameMode.interact(player, frame, hit, Packages.net.minecraft.world.InteractionHand.MAIN_HAND);\n  print(\"interact frame#\" + frame.getId() + \" dist=\" + player.distanceTo(frame).toFixed(2));\n}\n"}
+    {"result":null,"output":"interact frame#8904 dist=1.44\n"}
+--- sleep 500 ms
+>>> minecraft:data get entity @e[type=item_frame,limit=1] Item
+    [01:29:01] [Server thread/INFO]: System chat: Item Frame has the following entity data: {id: "minecraft:bow", count: 1}
+>>> minecraft:kill @e[type=item_frame]
+    [01:29:02] [Server thread/INFO]: System chat: Killed Item Frame
+>>> minecraft:kill @e[type=item]
+    [01:29:02] [Server thread/INFO]: System chat: No entity was found
+>>> minecraft:setblock 2 100 -6 minecraft:air
+    [01:29:03] [Server thread/INFO]: System chat: Changed the block at 2, 100, -6
+>>> minecraft:clear AgentView
+    [01:29:04] [Server thread/INFO]: System chat: No items were found on player AgentView
+# --- C: kit drop still blocked in a match
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [01:29:05] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [01:29:05] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [01:29:05] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [01:29:05] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+----- SNAPSHOT INV_BEFORE_MATCH_DROP (AgentView) -----
+>>> data get entity AgentView Pos
+    [01:29:09] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.5d, 100.0d, 3.5d]
+>>> data get entity AgentView Rotation
+    [01:29:09] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.0f, 0.0f]
+>>> data get entity AgentView playerGameType
+    [01:29:10] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [01:29:10] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [01:29:11] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [01:29:12] [Server thread/INFO]: System chat: AgentView has the following entity data: 1
+>>> data get entity AgentView Inventory
+    [01:29:12] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:stone_sword", count: 1}, {Slot: 1b, id: "minecraft:bow", count: 1}, {Slot: 2b, id: "minecraft:arrow", count: 32}, {Slot: 3b, id: "minecraft:oak_planks", count: 32}, {Slot: 4b, id: "minecraft:bread", count: 8}]
+>>> data get entity AgentView equipment
+    [01:29:13] [Server thread/INFO]: System chat: AgentView has the following entity data: {}
+>>> CLIENT AgentView input {"instance":"AgentView","keys":["drop"],"mode":"press"}
+    {"keys":["drop"],"mode":"press","yaw":0,"pitch":0,"selectedSlot":2}
+--- sleep 700 ms
+>>> minecraft:data get entity @e[type=item,limit=1] Item
+    [01:29:14] [Server thread/INFO]: System chat: No entity was found
+----- SNAPSHOT INV_AFTER_MATCH_DROP (AgentView) -----
+>>> data get entity AgentView Pos
+    [01:29:15] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.5d, 100.0d, 3.5d]
+>>> data get entity AgentView Rotation
+    [01:29:16] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.0f, 0.0f]
+>>> data get entity AgentView playerGameType
+    [01:29:16] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [01:29:17] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [01:29:17] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [01:29:18] [Server thread/INFO]: System chat: AgentView has the following entity data: 1
+>>> data get entity AgentView Inventory
+    [01:29:19] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 0b, id: "minecraft:stone_sword", count: 1}, {Slot: 1b, id: "minecraft:bow", count: 1}, {Slot: 2b, id: "minecraft:arrow", count: 32}, {Slot: 3b, id: "minecraft:oak_planks", count: 32}, {Slot: 4b, id: "minecraft:bread", count: 8}]
+>>> data get entity AgentView equipment
+    [01:29:19] [Server thread/INFO]: System chat: AgentView has the following entity data: {}
+# --- final state: LOBBY + testmap
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [01:29:22] [Server thread/INFO]: Test map built
+>>> laststand status
+    [01:29:23] [Server thread/INFO]: phase=LOBBY night=0 shop=0
+    [01:29:23] [Server thread/INFO]: placed=0 zombies=0
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\d3-retest\scenarios\d3-05-sanity.txt in 42s

@@ -1,0 +1,70 @@
+########## SCENARIO C:\Projects\last-stand\test-results\g4\g4b2\d3-retest\scenarios\d3-02-chest-attempt1.txt  2026-12-23 01:24:46
+# D-3 retest - chest attempt 1: move_item hotbar 0 (GUI slot 54) -> chest slot 0, then stop + post-match verify
+>>> laststand stop
+    (no log output)
+>>> laststand reset
+    (no log output)
+>>> laststand testmap
+    [01:24:48] [Server thread/INFO]: Test map built
+>>> minecraft:gamemode survival AgentView
+    (no log output)
+>>> minecraft:gamemode survival AgentView2
+    (no log output)
+>>> minecraft:clear AgentView
+    [01:24:51] [Server thread/INFO]: System chat: No items were found on player AgentView
+>>> minecraft:clear AgentView2
+    [01:24:52] [Server thread/INFO]: System chat: No items were found on player AgentView2
+>>> minecraft:kill @e[type=item]
+    [01:24:53] [Server thread/INFO]: System chat: No entity was found
+>>> CLIENT AgentView chat {"instance":"AgentView","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> CLIENT AgentView2 chat {"instance":"AgentView2","action":"command","text":"/laststand join"}
+    {"sent":true}
+>>> laststand start
+    [01:24:54] [Server thread/INFO]: AgentView issued server command: /laststand join
+    [01:24:54] [Server thread/INFO]: AgentView2 issued server command: /laststand join
+    [01:24:54] [Server thread/INFO]: [LastStand] Night 1 is coming: Build your defenses
+    [01:24:54] [Server thread/INFO]: Match started
+--- sleep 2500 ms
+>>> minecraft:setblock 4 100 -6 minecraft:chest
+    [01:24:57] [Server thread/INFO]: System chat: Changed the block at 4, 100, -6
+>>> minecraft:tp AgentView 4.5 100 -4.5 0 0
+    [01:24:58] [Server thread/INFO]: System chat: Teleported AgentView to 4.500000, 100.000000, -4.500000
+>>> minecraft:data get block 4 100 -6 Items
+    [01:24:59] [Server thread/INFO]: System chat: 4, 100, -6 has the following block data: []
+>>> CLIENT AgentView client_eval {"instance":"AgentView","code":"var LS = {\n  BP: Packages.net.minecraft.core.BlockPos,\n  Vec3: Packages.net.minecraft.world.phys.Vec3,\n  BHR: Packages.net.minecraft.world.phys.BlockHitResult,\n  Dir: Packages.net.minecraft.core.Direction,\n  Hand: Packages.net.minecraft.world.InteractionHand,\n  Items: Packages.net.minecraft.world.item.Items,\n  Stack: Packages.net.minecraft.world.item.ItemStack,\n\n  item: function (name, count) {\n    var inv = player.getInventory();\n    inv.setSelectedSlot(0);\n    inv.setItem(0, new LS.Stack(LS.Items[name], count));\n    return inv.getItem(0);\n  },\n  count: function () {\n    var inv = player.getInventory();\n    var n = inv.getContainerSize ? inv.getContainerSize() : inv.getSize();\n    var total = 0;\n    for (var i = 0; i \u003c n; i++) {\n      var s = inv.getItem(i);\n      if (s != null \u0026\u0026 !s.isEmpty()) total += s.getCount();\n    }\n    return total;\n  },\n  countOf: function (name) {\n    var inv = player.getInventory();\n    var n = inv.getContainerSize ? inv.getContainerSize() : inv.getSize();\n    var total = 0;\n    for (var i = 0; i \u003c n; i++) {\n      var s = inv.getItem(i);\n      if (s != null \u0026\u0026 !s.isEmpty() \u0026\u0026 s.getItem() == LS.Items[name]) total += s.getCount();\n    }\n    return total;\n  },\n  clear: function () { player.getInventory().clearContent(); },\n  place: function (bx, by, bz, dirName, hx, hy, hz) {\n    var hit = new LS.BHR(new LS.Vec3(hx, hy, hz), LS.Dir[dirName], new LS.BP(bx, by, bz), false);\n    var res = mc.gameMode.useItemOn(player, LS.Hand.MAIN_HAND, hit);\n    return String(res);\n  },\n  block: function (x, y, z) { return String(level.getBlockState(new LS.BP(x, y, z))); },\n  pos: function () { return player.getX() + \",\" + player.getY() + \",\" + player.getZ(); },\n  aim: function (x, y, z) {\n    var ex = player.getX(), ey = player.getY() + player.getEyeHeight(), ez = player.getZ();\n    var dx = x - ex, dy = y - ey, dz = z - ez;\n    var yaw = Math.atan2(-dx, dz) * 180 / Math.PI;\n    var pitch = -Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * 180 / Math.PI;\n    player.setYRot(Packages.java.lang.Float.parseFloat(\"\" + yaw)); player.setXRot(Packages.java.lang.Float.parseFloat(\"\" + pitch));\n    return yaw.toFixed(1) + \",\" + pitch.toFixed(1);\n  }\n};\nprint(\"LS ready\");\n\n//@helper\nprint(\"chest use: \" + LS.place(4, 100, -6, \u0027SOUTH\u0027, 4.5, 100.5, -5.5));\n"}
+    {"result":null,"output":"LS ready\nchest use: Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=null]]\n"}
+--- sleep 500 ms
+>>> CLIENT AgentView gui_read {"instance":"AgentView"}
+    {"open":true,"title":"Chest","type":"ContainerScreen","slotCount":63,"slots":[{"id":"minecraft:stone_sword","count":1,"name":"Stone Sword","enchanted":false,"lore":["","When in Main Hand:"," 5 Attack Damage"," 1.6 Attack Speed"],"slot":54,"container":"player"},{"id":"minecraft:bow","count":1,"name":"Bow","enchanted":false,"lore":[],"slot":55,"container":"player"},{"id":"minecraft:arrow","count":32,"name":"Arrow","enchanted":false,"lore":[],"slot":56,"container":"player"},{"id":"minecraft:oak_planks","count":32,"name":"Oak Planks","enchanted":false,"lore":[],"slot":57,"container":"player"},{"id":"minecraft:bread","count":8,"name":"Bread","enchanted":false,"lore":[],"slot":58,"container":"player"}],"carried":null,"menuType":"minecraft:generic_9x3","hovered":null,"widgets":[]}
+>>> CLIENT AgentView gui_action {"action":"move_item","from":54,"to":0,"instance":"AgentView"}
+    {"open":true,"title":"Chest","type":"ContainerScreen","slotCount":63,"slots":[{"id":"minecraft:bow","count":1,"name":"Bow","enchanted":false,"lore":[],"slot":55,"container":"player"},{"id":"minecraft:arrow","count":32,"name":"Arrow","enchanted":false,"lore":[],"slot":56,"container":"player"},{"id":"minecraft:oak_planks","count":32,"name":"Oak Planks","enchanted":false,"lore":[],"slot":57,"container":"player"},{"id":"minecraft:bread","count":8,"name":"Bread","enchanted":false,"lore":[],"slot":58,"container":"player"}],"carried":{"id":"minecraft:stone_sword","count":1,"name":"Stone Sword","enchanted":false,"lore":["","When in Main Hand:"," 5 Attack Damage"," 1.6 Attack Speed"]},"menuType":"minecraft:generic_9x3","hovered":null,"widgets":[],"result":{"action":"move_item","clicks":2}}
+>>> minecraft:data get block 4 100 -6 Items
+    [01:25:02] [Server thread/INFO]: System chat: 4, 100, -6 has the following block data: []
+>>> data get entity AgentView Inventory
+    [01:25:03] [Server thread/INFO]: System chat: AgentView has the following entity data: [{Slot: 1b, id: "minecraft:bow", count: 1}, {Slot: 2b, id: "minecraft:arrow", count: 32}, {Slot: 3b, id: "minecraft:oak_planks", count: 32}, {Slot: 4b, id: "minecraft:bread", count: 8}]
+>>> laststand stop
+    (no log output)
+--- sleep 1000 ms
+>>> minecraft:data get block 4 100 -6 Items
+    [01:25:06] [Server thread/INFO]: System chat: 4, 100, -6 has the following block data: []
+----- SNAPSHOT INV_AFTER_STOP (AgentView) -----
+>>> data get entity AgentView Pos
+    [01:25:06] [Server thread/INFO]: System chat: AgentView has the following entity data: [3.4144285483924017d, 100.0d, -5.919745701822191d]
+>>> data get entity AgentView Rotation
+    [01:25:07] [Server thread/INFO]: System chat: AgentView has the following entity data: [0.0f, 0.0f]
+>>> data get entity AgentView playerGameType
+    [01:25:08] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Health
+    [01:25:08] [Server thread/INFO]: System chat: AgentView has the following entity data: 20.0f
+>>> data get entity AgentView foodLevel
+    [01:25:09] [Server thread/INFO]: System chat: AgentView has the following entity data: 20
+>>> data get entity AgentView SelectedItemSlot
+    [01:25:09] [Server thread/INFO]: System chat: AgentView has the following entity data: 0
+>>> data get entity AgentView Inventory
+    [01:25:10] [Server thread/INFO]: System chat: AgentView has the following entity data: []
+>>> data get entity AgentView equipment
+    [01:25:11] [Server thread/INFO]: System chat: Found no elements matching equipment
+>>> minecraft:setblock 4 100 -6 minecraft:air
+    [01:25:11] [Server thread/INFO]: System chat: Changed the block at 4, 100, -6
+########## DONE C:\Projects\last-stand\test-results\g4\g4b2\d3-retest\scenarios\d3-02-chest-attempt1.txt in 26s
