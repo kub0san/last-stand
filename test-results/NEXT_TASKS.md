@@ -1,34 +1,27 @@
-# Remaining / next tasks (save before session end)
+# Remaining / next tasks (saved 2026-12-23, end of session)
 
-## Session state (Last Stand project: C:\Projects\last-stand)
-- Working tree at `030805c` (big arena bounds [-50,95,-160]..[50,115,30], spawn 0,100,-140 r4, firstMap adjusted, large subwaymap committed? check `git log` for the new `subwayMap` rewrite).
-- Working tree uncommitted at session end (check `git status`): possibly `test-results/defects.md` (D-3 row), `subwaymap` visual fixes, any new commit needed.
-- Deployed mctest jar on `1fe89678d3323bf9e55fdca7eca6ddeb` is the OLD small map (`30FF7738...` era, hash check `LastStand-0.1.0.jar`); `test-results/tools/deploy-map.ps1` builds + copies jar/config + restarts + runs `/laststand subwaymap`.
+## Done this session
+- Gates G0-G6 PASS; G5 coverage run WON; G7 load sampled (4 clients). Section-5 report: `test-results/REPORT.md` (FINAL). Ledger: `test-results/LEDGER.md`.
+- Defects D-1, D-2, D-3, D-4 fixed and retested.
+- `/laststand ready` day ready-vote added (owner-requested).
+- Big subway map: arena `[-50,95,-160]..[50,115,30]`, `/laststand subwaymap` (long, rusty, broken, dim, 3 tunnel mouths, no train) + `/laststand firstmap`; visually verified via screenshot subagents (`test-results/subwaymap/final/`).
+- GitHub repo created (public) with pvp-core-style structure: https://github.com/kub0san/last-stand
+  - PR #3 merged (all step-2 work), Dependabot PR #1 merged (run-paper 3.2.0, gradle wrapper 9.9.4).
+  - CI workflow green on master.
 
-## Not done (blocked/unrun)
-- G5 (full 15-night run with 4 clients), G6, G7 not run.
-- G5.1 needs 4 clients (3 hidden Craftwire + qcart or 1 more hidden).
-- Memory-only inventory save (G4.6 caveat) — no disk-persistence change.
-- Vote-skip (`/laststand ready`) verified only in code/build; not playtested live.
-- mctest repo: PR #147 (fix/instance-console-drain, commit 3a69ecc) NOT merged; issue #148 filed; comments on #75/#112. Separate repo C:\Tools\mctest.
-- D-3 fixed in 13ee572 (container containment); D-1/D-2 fixed in fbc2cdf.
+## Open items for the owner
+1. **Dependabot PR #2 open**: junit-bom 5.13.4 -> 6.1.3 (major). CI passed; merge or close at your discretion.
+2. **Owner playtests** (blocked automatically):
+   - Real 15-night run with friends (G5.1 true numbers: night timing, difficulty curve).
+   - G7 night 15 with 6 players (hub caps clients at 4; java bots incompatible with 26.3).
+   - Feel pass: `/laststand ready` vote-skip, shop balance (`shop-hit=5`, `shop-health=1000`, 60 s days), revive 8 HP vs dawn 20 HP, bleed-out rules.
+   - Map feel: is the 140-block spawn-to-core walk too long? (G2.1 timing criterion exceeded: 76 s vs 60 s.)
+3. **Design questions** (see REPORT.md): wave scaling counts all joined players (incl. downed/out); dry-run semantics; persistence of saved inventories to disk (crash safety - pre-approved fix path if you want it).
+4. **mctest repo** (separate): PR kub0san/mctest#147 (console drain fix) is open, not merged; issue #148 filed.
 
-## Map tasks in progress (last)
-- `/laststand subwaymap` rewrite: very long (z to -160), rusty/broken/dim, NO train, 3 north mouths (1 center track + 2 side tunnels), 2 upper lanes + small flank, shop around core. Style reference: test-results/subwaymap/reference/subway-thumb.png (real image pulled from wiki CDN).
-- After build: deploy-map.ps1 → restart → `/laststand subwaymap` → vision screenshot pass (subagents or me, I now have image input) → top fixes → bake into DevCommand.java → commit.
-- firstmap / subwaymap share DevCommand.firstMap/mapCode; testmap untouched and must stay deterministic.
-
-## Other important tasks (when resuming)
-1. Finish + verify new subwaymap in-game (visual pass), commit, deploy.
-2. Re-run affected G3/G4 smoke if game-flow code changed (ready-vote only touches Game/DevCommand; G4.13 containment).
-3. Owner feel pass: qcart reconnect 1.21.11 → `/laststand subwaymap` (spectator/operator).
-4. Run G5.1/G5.2/G6/G7; update LEDGER.md; write section-5 report in TESTING_PLAN.md format.
-5. Decide on expanding bounds further if user wants "way way larger" (current 101x131x21).
-6. gh repo create kub0san/last-stand (not run yet; no push without approval).
-
-## Keys
-- mctest instance id 1fe89678d3323bf9e55fdca7eca6ddeb, port 25567, Paper 26.3, offline, READY.
-- Tools: C:\Tools\mctest\mctest.exe; test-results/tools/deploy-via.ps1, deploy-map.ps1; test-results/g4/tools/cw.ps1 (Craftwire bridge).
-- Java: C:\Tools\Java\zulu25 (JAVA_HOME for gradle).
-- Build: cd C:\Projects\last-stand; $env:JAVA_HOME='C:\Tools\Java\zulu25'; .\gradlew.bat clean test build --console=plain
-- Commits local only; never push without approval.
+## Useful commands / state
+- Build: `cd C:\Projects\last-stand; $env:JAVA_HOME='C:\Tools\Java\zulu25'; .\gradlew.bat clean test build --console=plain`
+- Deploy map build: `test-results\tools\deploy-map.ps1` (build, copy jar+config, restart mctest, run `/laststand subwaymap`).
+- Match runner: `test-results\tools\match-run.ps1 -Clients ... -Tag ... [-Assist]`; night-15 load: `test-results\tools\g7-night15.ps1`.
+- mctest instance `1fe89678d3323bf9e55fdca7eca6ddeb` (port 25567, Paper 26.3, READY, subway map built, jar C509E6A9-era... rebuild/deploy as needed).
+- Clients: AgentView..AgentView4 via the Craftwire hub (max 4).

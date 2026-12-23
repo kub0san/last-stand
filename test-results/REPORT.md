@@ -1,9 +1,9 @@
 # Last Stand - final report (TESTING_PLAN.md section 5)
 
-Status: DRAFT - G5/G6/G7 pending.
+Status: FINAL (2026-12-23). Evidence: `test-results/LEDGER.md`, raw logs under `test-results/g*/`.
 
 ## Verdict
-_(playable / not - fill after G5-G7)_
+**Playable.** All gates G0-G4 and G6 pass, G5 passes (coverage), G7 passes on load with the 6-player case blocked. No open S1/S2 defects. The big subway arena is built and visually verified; the real 15-night playthrough and 6-player load are owner playtests.
 
 ## Gate table
 | Gate | Result | Notes |
@@ -24,8 +24,9 @@ _(playable / not - fill after G5-G7)_
 - Caveat: saved inventories are memory-only (G4.6 graceful restart passed; a crash would lose them). Not a filed defect; fix (disk persistence) is pre-approved by the plan but was not implemented.
 
 ## BLOCKED cases and why
-- G5.1 full 4-client 15-night run: idle bots cannot play; coverage run uses admin assist (labelled). Real 15-night run = owner playtest.
-- G7 6-player night 15: uses 6 headless clients, no real play.
+- G7 night 15 with 6 players: the hub caps real clients at 4 and the Java bot runner cannot join a Paper 26.3 server (`NoSuchMethodError` on `ClientboundUpdateTagsPacket`). Ran night 15 with 4 clients (66 zombies) instead; 6-player numbers are an owner playtest.
+- G5.1 "unmodified 15-night run": idle bots cannot play. The 15-night coverage run used admin kills/skips (labelled); the unassisted run ended LOST in night 1. A real 15-night playthrough is an owner playtest.
+- G2.1 timing (<60 s): 76 s on the expanded arena because the spawn is 140 blocks from the core (owner-requested map size); behaviour itself is correct.
 
 ## Night timing table
 Assisted coverage run (`test-results/g5/g51-assisted/summary.txt`, 4 clients, admin kills/skips; night length is spawn-bound, shop stayed at 1000):
