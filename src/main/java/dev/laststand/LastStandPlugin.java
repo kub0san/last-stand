@@ -3,6 +3,7 @@ package dev.laststand;
 import dev.laststand.arena.Arena;
 import dev.laststand.arena.ArenaWorld;
 import dev.laststand.arena.BuildListener;
+import dev.laststand.arena.BuildPieces;
 import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
@@ -26,6 +27,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private Game game;
     private StateStore store;
     private PackManager pack;
+    private BuildPieces buildPieces;
 
     @Override
     public void onEnable() {
@@ -57,6 +59,10 @@ public final class LastStandPlugin extends JavaPlugin {
         GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify);
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify);
         game.weapons(grenade, flame);
+        buildPieces = new BuildPieces(this, arena, game::mayEdit);
+        buildPieces.start();
+        game.buildTool(buildPieces);
+        getServer().getPluginManager().registerEvents(buildPieces, this);
         getServer().getPluginManager().registerEvents(new GrenadeListener(grenade), this);
         getServer().getPluginManager().registerEvents(new FlameListener(flame), this);
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
@@ -72,6 +78,7 @@ public final class LastStandPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (buildPieces != null) buildPieces.stop();
         PacketSupport.uninstall();
         if (store != null) store.cancelFlush();
         if (game != null) game.stop();

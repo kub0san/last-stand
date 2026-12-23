@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.arena.BuildPieces;
 import dev.laststand.core.BindRules;
 import dev.laststand.core.Criterion;
 import dev.laststand.core.FogRule;
@@ -68,6 +69,7 @@ public final class Game implements ZombieHooks {
     private final int nightBonus, shopRange;
     private GrenadeLauncher grenade;
     private Flamethrower flame;
+    private BuildPieces buildPieces;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
         this.plugin = plugin;
@@ -103,6 +105,10 @@ public final class Game implements ZombieHooks {
     public void weapons(GrenadeLauncher grenade, Flamethrower flame) {
         this.grenade = grenade;
         this.flame = flame;
+    }
+
+    public void buildTool(BuildPieces pieces) {
+        this.buildPieces = pieces;
     }
 
     /** A normal-priority action-bar notice; the weapons use it for ammo and fuel feedback. */
@@ -293,12 +299,12 @@ public final class Game implements ZombieHooks {
         int total = match.nightSeconds(match.night());
         int left = match.nightLeft();
         int alive = zombies.alive().size();
-        int drip = SpawnCurve.count(match.night(), players.size(), left, total);
+        int drip = SpawnCurve.count(match.night(), standingCount(), left, total);
         for (int i = 0; i < drip && alive < maxAlive && !mix.isEmpty(); i++, alive++) {
             zombies.spawn(mix.get(random.nextInt(mix.size())), healthMultiplier);
         }
         if (bossesLeft > 0 && total - left >= total / 2) {
-            zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, players.size())));
+            zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, standingCount())));
             bossesLeft--;
         }
     }
@@ -498,6 +504,7 @@ public final class Game implements ZombieHooks {
             kit.add(flame.item());
             kit.add(flame.fuelItem());
         }
+        if (buildPieces != null && buildPieces.enabled()) kit.add(buildPieces.tool());
         return kit;
     }
 
@@ -604,7 +611,8 @@ public final class Game implements ZombieHooks {
                             && o.player.getLocation().distanceSquared(p.player.getLocation()) <= 4)
                     .findFirst().orElse(null);
             int wasProgress = p.reviveProgress;
-            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, reviveSeconds, p.bleedLeft);
+            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, reviveSeconds, p.bleedLeft,
+                    match.phase() == Match.Phase.NIGHT);
             p.reviveProgress = outcome.progress();
             p.bleedLeft = outcome.bleedLeft();
             bleedRing(p);
