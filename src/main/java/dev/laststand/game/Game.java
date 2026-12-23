@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.arena.BuildPieces;
 import dev.laststand.core.BindRules;
 import dev.laststand.core.Criterion;
 import dev.laststand.core.FogRule;
@@ -68,6 +69,7 @@ public final class Game implements ZombieHooks {
     private final int nightBonus, shopRange;
     private GrenadeLauncher grenade;
     private Flamethrower flame;
+    private BuildPieces buildPieces;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
         this.plugin = plugin;
@@ -103,6 +105,10 @@ public final class Game implements ZombieHooks {
     public void weapons(GrenadeLauncher grenade, Flamethrower flame) {
         this.grenade = grenade;
         this.flame = flame;
+    }
+
+    public void buildTool(BuildPieces pieces) {
+        this.buildPieces = pieces;
     }
 
     /** A normal-priority action-bar notice; the weapons use it for ammo and fuel feedback. */
@@ -498,6 +504,7 @@ public final class Game implements ZombieHooks {
             kit.add(flame.item());
             kit.add(flame.fuelItem());
         }
+        if (buildPieces != null && buildPieces.enabled()) kit.add(buildPieces.tool());
         return kit;
     }
 
