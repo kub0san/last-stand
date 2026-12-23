@@ -32,6 +32,7 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 
 - **Java 25** (the Gradle build uses a Java 25 toolchain).
 - **Paper 26.3** (`api-version: '26.3'` in `plugin.yml`).
+- **Optional: [PacketEvents](https://www.spigotmc.org/resources/packetevents-api.80279/)** (`softdepend`). When installed it sharpens flamethrower hold-to-fire input and suppresses advancement toasts for participants; without it the plugin runs on Bukkit events alone.
 
 ## Installation
 

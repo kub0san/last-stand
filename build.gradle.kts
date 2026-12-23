@@ -9,10 +9,13 @@ version = "0.1.0"
 repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
+    maven("https://repo.codemc.io/repository/maven-releases/")
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.3.build.277-stable")
+    // Optional at runtime: PacketEvents is a softdepend, never shaded.
+    compileOnly("com.github.retrooper:packetevents-spigot:2.15.1")
     // Tests reference Bukkit types through PackManager; compileOnly is not on the test classpath.
     testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
     testImplementation(platform("org.junit:junit-bom:5.13.4"))
