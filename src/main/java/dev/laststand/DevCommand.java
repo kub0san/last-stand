@@ -278,8 +278,8 @@ final class DevCommand implements CommandExecutor {
         fill(-6, t, minZ, -5, t, -14, Material.ANDESITE);
         fill(5, t, minZ, 6, t, -14, Material.ANDESITE);
         for (int z = minZ + 4; z <= -16; z += 3) fill(-2, t + 1, z, 2, t + 1, z, Material.DARK_OAK_SLAB); // sleepers
-        fill(-3, t + 1, minZ + 4, -3, t + 1, -16, Material.POLISHED_BLACKSTONE); // rails one above the bed
-        fill(3, t + 1, minZ + 4, 3, t + 1, -16, Material.POLISHED_BLACKSTONE);
+        fill(-3, t + 1, minZ + 4, -3, t + 1, -16, Material.IRON_BLOCK); // rails one above the bed
+        fill(3, t + 1, minZ + 4, 3, t + 1, -16, Material.IRON_BLOCK);
         fill(-7, t, minZ, -7, g - 1, -14, Material.DEEPSLATE_BRICKS);
         fill(7, t, minZ, 7, g - 1, -14, Material.DEEPSLATE_BRICKS);
         fill(-7, g, minZ, -7, g, -14, Material.YELLOW_CONCRETE);
@@ -294,6 +294,11 @@ final class DevCommand implements CommandExecutor {
         fill(-5, t, -34, -3, t, -33, Material.GRAVEL);
         fill(-2, t, -96, 2, t, -92, Material.GRAY_STAINED_GLASS);
         fill(-2, t, -52, 1, t, -50, Material.GRAY_STAINED_GLASS);
+        // bed-edge markers so the trench reads from the platform, kept off the rails
+        for (int z : new int[]{-100, -60, -20}) {
+            fill(-5, t + 1, z, -5, t + 1, z, Material.SEA_LANTERN);
+            fill(5, t + 1, z, 5, t + 1, z, Material.SEA_LANTERN);
+        }
         // solid spawn platform so zombies stand at walk level, not on the trench bed
         fill(-4, t, spawnZ - 4, 4, g, spawnZ + 4, Material.STONE_BRICKS);
         fill(-4, g, spawnZ - 4, 4, g, spawnZ + 4, Material.DEEPSLATE_TILES);
@@ -342,23 +347,28 @@ final class DevCommand implements CommandExecutor {
         fill(-7, t + 1, minZ, 7, ceil - 3, minZ + 1, Material.AIR); // centre mouth x-7..7 y96..109
         fill(-34, y, minZ, -18, y + 8, minZ + 1, Material.AIR);     // west mouth
         fill(18, y, minZ, 34, y + 8, minZ + 1, Material.AIR);       // east mouth
-        // dark tunnel back walls one block outside the arena, with red signal accents
-        fill(-7, t + 1, minZ - 1, 7, ceil - 3, minZ - 1, Material.DEEPSLATE_TILES);
-        fill(-34, y, minZ - 1, -18, y + 8, minZ - 1, Material.DEEPSLATE_TILES);
-        fill(18, y, minZ - 1, 34, y + 8, minZ - 1, Material.DEEPSLATE_TILES);
-        fill(-2, y + 5, minZ - 1, 2, y + 5, minZ - 1, Material.REDSTONE_BLOCK); // dead signal
-        fill(-1, y + 6, minZ - 1, 1, y + 6, minZ - 1, Material.RED_STAINED_GLASS);
-        fill(-26, y + 5, minZ - 1, -25, y + 5, minZ - 1, Material.REDSTONE_BLOCK);
-        fill(-25, y + 6, minZ - 1, -25, y + 6, minZ - 1, Material.RED_STAINED_GLASS);
-        fill(25, y + 5, minZ - 1, 26, y + 5, minZ - 1, Material.REDSTONE_BLOCK);
-        fill(25, y + 6, minZ - 1, 25, y + 6, minZ - 1, Material.RED_STAINED_GLASS);
-        // recessed tunnel floors and ceilings so each mouth reads as a tunnel, not a hole
-        fill(-7, t, minZ - 1, 7, t, minZ + 1, Material.GRAVEL);
-        fill(-34, g, minZ - 1, -18, g, minZ + 1, Material.DEEPSLATE_TILES);
-        fill(18, g, minZ - 1, 34, g, minZ + 1, Material.DEEPSLATE_TILES);
-        fill(-7, ceil - 2, minZ - 1, 7, ceil - 2, minZ + 1, Material.DEEPSLATE_TILES);
-        fill(-34, ceil - 2, minZ - 1, -18, ceil - 2, minZ + 1, Material.DEEPSLATE_TILES);
-        fill(18, ceil - 2, minZ - 1, 34, ceil - 2, minZ + 1, Material.DEEPSLATE_TILES);
+        // deep tunnels beyond the mouths: floor, ceiling and side lining out to a back wall
+        int mouthBack = minZ - 4;
+        fill(-7, t, minZ - 1, 7, t, mouthBack, Material.GRAVEL);
+        fill(-7, ceil - 2, minZ - 1, 7, ceil - 2, mouthBack, Material.DEEPSLATE_TILES);
+        fill(-8, t + 1, minZ - 1, -8, ceil - 3, mouthBack, Material.DEEPSLATE_BRICKS);
+        fill(8, t + 1, minZ - 1, 8, ceil - 3, mouthBack, Material.DEEPSLATE_BRICKS);
+        for (int s : new int[]{-1, 1}) {
+            fill(s * 18, g, minZ - 1, s * 34, g, mouthBack, Material.DEEPSLATE_TILES);
+            fill(s * 18, ceil - 2, minZ - 1, s * 34, ceil - 2, mouthBack, Material.DEEPSLATE_TILES);
+            fill(s * 17, y, minZ - 1, s * 17, y + 8, mouthBack, Material.DEEPSLATE_BRICKS);
+            fill(s * 35, y, minZ - 1, s * 35, y + 8, mouthBack, Material.DEEPSLATE_BRICKS);
+        }
+        // dark back walls closing each tunnel, with red signal accents
+        fill(-7, t + 1, mouthBack, 7, ceil - 3, mouthBack, Material.DEEPSLATE_TILES);
+        fill(-34, y, mouthBack, -18, y + 8, mouthBack, Material.DEEPSLATE_TILES);
+        fill(18, y, mouthBack, 34, y + 8, mouthBack, Material.DEEPSLATE_TILES);
+        fill(-2, y + 5, mouthBack, 2, y + 5, mouthBack, Material.REDSTONE_BLOCK); // dead signal
+        fill(-1, y + 6, mouthBack, 1, y + 6, mouthBack, Material.RED_STAINED_GLASS);
+        fill(-26, y + 5, mouthBack, -25, y + 5, mouthBack, Material.REDSTONE_BLOCK);
+        fill(-25, y + 6, mouthBack, -25, y + 6, mouthBack, Material.RED_STAINED_GLASS);
+        fill(25, y + 5, mouthBack, 26, y + 5, mouthBack, Material.REDSTONE_BLOCK);
+        fill(25, y + 6, mouthBack, 25, y + 6, mouthBack, Material.RED_STAINED_GLASS);
         // jambs and arches framing each opening on both wall faces
         fill(-8, t, minZ, -8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
         fill(8, t, minZ, 8, ceil - 2, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
@@ -369,6 +379,12 @@ final class DevCommand implements CommandExecutor {
         fill(17, y, minZ, 17, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
         fill(35, y, minZ, 35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
         fill(17, y + 9, minZ, 35, y + 9, minZ + 1, Material.POLISHED_BLACKSTONE_BRICKS);
+        // dim lights at the north end, clear of the mouths and the spawn box
+        fill(0, 108, -152, 0, 111, -152, Material.IRON_CHAIN);
+        fill(0, 107, -152, 0, 107, -152, Material.SOUL_LANTERN);
+        for (int x : new int[]{-10, 10, -16, 16, -36, 36}) {
+            fill(x, y + 3, minZ + 1, x, y + 3, minZ + 1, Material.LANTERN);
+        }
 
         // ---- Spawn chamber frames (clear of the spawn no-build box) ----
         for (int z : new int[]{spawnZ - 5, spawnZ + 5}) {
@@ -447,12 +463,14 @@ final class DevCommand implements CommandExecutor {
         // canopy
         for (int cx : new int[]{-12, 12}) for (int cz : new int[]{-10, 12}) {
             fill(cx, y, cz, cx, y + 6, cz, Material.OAK_LOG);
-            fill(cx, y + 7, cz, cx, y + 7, cz, Material.LANTERN);
         }
         fill(-12, y + 7, -10, 12, y + 7, -10, Material.DEEPSLATE_TILES);
         fill(-12, y + 7, 12, 12, y + 7, 12, Material.DEEPSLATE_TILES);
         fill(-12, y + 7, -10, -12, y + 7, 12, Material.DEEPSLATE_TILES);
         fill(12, y + 7, -10, 12, y + 7, 12, Material.DEEPSLATE_TILES);
+        for (int cx : new int[]{-12, 12}) for (int cz : new int[]{-10, 12}) {
+            fill(cx, y + 7, cz, cx, y + 7, cz, Material.LANTERN); // after the canopy so it is not overwritten
+        }
         // shop counter and shelves on the east ring
         fill(8, y, -4, 8, y, 4, Material.POLISHED_BLACKSTONE);
         fill(8, y + 1, -4, 8, y + 1, 4, Material.OAK_SLAB);
@@ -505,7 +523,14 @@ final class DevCommand implements CommandExecutor {
         fill(minX, y, maxZ - 1, maxX, ceil - 1, maxZ - 1, Material.STONE_BRICKS);
         fill(-6, y, maxZ - 1, 6, y + 5, maxZ - 1, Material.AIR);
         fill(-6, y, maxZ, 6, y + 5, maxZ, Material.AIR); // arch through the wall
-        fill(-6, y, maxZ + 1, 6, y + 5, maxZ + 1, Material.BLACKSTONE); // dark beyond
+        // dark passage beyond the arch so the south exit reads as a way out
+        fill(-6, y, maxZ, 6, y + 5, maxZ + 3, Material.AIR);
+        fill(-6, g, maxZ, 6, g, maxZ + 3, Material.DEEPSLATE_TILES);
+        fill(-7, y, maxZ, -7, y + 6, maxZ + 3, Material.DEEPSLATE_BRICKS);
+        fill(7, y, maxZ, 7, y + 6, maxZ + 3, Material.DEEPSLATE_BRICKS);
+        fill(-7, y + 6, maxZ, 7, y + 6, maxZ + 3, Material.DEEPSLATE_TILES);
+        fill(-7, y, maxZ + 4, 7, y + 6, maxZ + 4, Material.DEEPSLATE_TILES); // dead end
+        fill(0, y + 3, maxZ + 2, 0, y + 3, maxZ + 2, Material.LANTERN);
         fill(-8, y, maxZ - 1, -8, y + 6, maxZ - 1, Material.DEEPSLATE_TILES);
         fill(8, y, maxZ - 1, 8, y + 6, maxZ - 1, Material.DEEPSLATE_TILES);
         fill(-8, y + 6, maxZ - 1, 8, y + 6, maxZ - 1, Material.DEEPSLATE_TILES);

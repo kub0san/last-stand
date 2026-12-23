@@ -14,12 +14,12 @@ _(playable / not - fill after G5-G7)_
 | G3 Game loop | PASS | evidence `test-results/g3/`. |
 | G4 Players | PASS | G4.1-G4.14; D-3 fixed and retested. |
 | G5 Full run | PASS | G5.1 assisted coverage: 15/15 nights, WON in 433 s; unassisted idle-bot run ended LOST in night 1 (79 s). G5.2 cleanup clean (no bossbars, glow, zombies, blocks). |
-| G6 Zombie depth | pending | |
-| G7 Load | pending | |
+| G6 Zombie depth | PASS | G6.1a/c, G6.2, G6.3, G6.4, G6.5 pass. G6.1b (5-high wall) found D-4 (climbers stalled on the wall top); fixed and retested - all 3 climbers reached the core (`test-results/g6/d4-retest2.log`). |
+| G7 Load | partial | 100 walkers + walls: avg mspt 1-7 ms, max spike 67 ms, TPS 20.0. Night 15 (66 zombies, 4 clients): avg mspt 2.2-2.7 ms, max 6.1 ms, TPS 20.0 - all under the 40 ms flag. 6-player night 15 BLOCKED (4-client cap; java bots incompatible with 26.3). |
 
 ## Open defects by severity
 - S1: none open (D-3 S2 fixed; G4.6 memory-only save caveat below).
-- S2: none open - D-1, D-2, D-3 fixed and retested.
+- S2: D-4 (climbers idled on top of a 5-high wall) - FIXED (`bed653f`) and retested; none open.
 - S3: none filed.
 - Caveat: saved inventories are memory-only (G4.6 graceful restart passed; a crash would lose them). Not a filed defect; fix (disk persistence) is pre-approved by the plan but was not implemented.
 

@@ -1,0 +1,40 @@
+# G6.1 - Zombie walls and climbers (Last Stand, mctest instance 1fe89678d3323bf9e55fdca7eca6ddeb, Paper 26.3)
+Date: 2026-12-23. Tester console-only (mctest server console); no player needed.
+Environment for all parts: fresh `laststand stop` / `laststand reset` / `laststand testmap` before each run,
+world time frozen at night (`gamerule advance_time false`, `time set night`), clients parked in spectator.
+Arena walk level y=100, spawn (0,100,-140), core/shop (0,100,0).
+
+NOTE: the first G6.1a attempt (`g61a-invalid-agentview.log`) is INVALID - client AgentView stood under the
+walk floor at (0,96.5,-75) in survival, the climbers aggroed on it and idled at z~-74.5. Not a wall result.
+Also: `g61c-planks-interrupted.log` is a run cut short by a server restart; not a result.
+
+## G6.1a - `wall -14 3` + `spawn climber 3`  -> PASS
+Setup: `laststand wall -14 3` (Placed 303 blocks), `laststand spawn climber 3`.
+Expected: climbers cross or breach the 3-high wall.
+Actual (g61a.log): all 3 climbed the wall (y=102.8 / 103.1 seen at t+46.5 s); all 3 past z=-13 by t+51.6 s and at
+the core afterwards. `placed=303` for the whole run (crossed without breaching).
+
+## G6.1b - `wall -8 5` + `spawn climber 3`  -> FAIL (defect D-4)
+Setup: `laststand wall -8 5` (Placed 505 blocks), `laststand spawn climber 3`.
+Expected: climbers cross or breach the 5-high wall.
+Actual (g61b.log): all 3 were on TOP of the wall (y=105.0) by t+50.8 s and stayed there until the end
+(t+304.8 s), z=-6.8 / -7.6 / -7.7. They never came down on the far side and never reached the core.
+`placed=505` the whole run (no breaching). 254 s of idling on the wall top after climbing.
+Repro (g61b-repro.log, 2 min): 2 of 3 climbers again stuck on the wall top (y=105, z=-7.1/-7.6) after 122 s;
+1 came down and reached the core. Same defect, intermittent per climber.
+
+## G6.1c - OAK_PLANKS vs STONE_BRICKS breach timing  -> PASS (with note)
+Setup (each fresh): `laststand wall -10 3 OAK_PLANKS` + `spawn walker 1`; `laststand wall -10 3 STONE_BRICKS` + `spawn walker 1`.
+1 s sampling (g61c-planks-fast.log / g61c-stonebricks-fast.log), 5 s sampling runs also kept:
+- OAK_PLANKS: wall reached t+58.7 s, first block broken t+71.3 s -> claw phase ~12.6 s
+- STONE_BRICKS: wall reached t+57.8 s, first block broken t+84.2 s -> claw phase ~26.4 s
+Expected: stone bricks take about 2.4x planks (config toughness 10 vs 24).
+Actual: claw-phase ratio ~2.1 with ~1 s sampling; both phases include the same ~2.5 s approach offset
+(clawing starts before the zombie is at the wall face), which dilutes the ratio - consistent with 2.4x.
+Total time-to-breach ratio is only ~1.18x (71.3 vs 84.2 s) because the ~130-block walk dominates; that is
+expected and not a defect. Both solo walkers did breach (the older D-1 solo-walker stall does not reproduce).
+
+## Defects
+D-4 | S2 | G6.1 | wall -8 5, spawn climber 3 | climbers cross or breach a 5-high wall |
+  all 3 climb to the wall top (y=105) and stay there >250 s, never descending or reaching the core; placed=505 unchanged |
+  g61b.log | src/main/java/dev/laststand/zombie/ZombieGoal.java (climb(): no descent once on top)

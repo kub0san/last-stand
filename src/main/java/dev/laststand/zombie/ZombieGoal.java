@@ -81,7 +81,7 @@ final class ZombieGoal implements Goal<Zombie> {
         }
 
         Vector dir = distance > 0.01 ? toGoal.normalize() : new Vector(0, 0, 0);
-        if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath)) return;
+        if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath, goal.getY())) return;
 
         if (repath) zombie.getPathfinder().moveTo(goal, 1.0);
         if (stuck.progress(distance, now) && now >= nextClaw) {
@@ -108,12 +108,18 @@ final class ZombieGoal implements Goal<Zombie> {
     }
 
     /** Heads straight for a player-built wall in the way and goes over it. */
-    private boolean climb(Location here, Vector dir, double distance, boolean repath) {
+    private boolean climb(Location here, Vector dir, double distance, boolean repath, double goalY) {
         // While climbing, probe at the feet; to start, probe at head height (2+ high walls).
         RayTraceResult hit = arena.world().rayTraceBlocks(here.clone().add(0, climbing ? 0.1 : 1.5, 0),
                 dir, Math.min(16, distance), FluidCollisionMode.NEVER, true);
         Block wall = hit == null ? null : hit.getHitBlock();
         if (wall == null || !arena.isPlaced(wall)) {
+            Block below = here.clone().subtract(0, 1, 0).getBlock();
+            if (arena.isPlaced(below) && here.getY() > goalY + 2) {
+                zombie.setVelocity(dir.clone().multiply(0.3).setY(0)); // walk off the wall top
+                stuck.reset();
+                return true;
+            }
             if (climbing) zombie.setVelocity(dir.clone().multiply(0.25).setY(0.2)); // over the lip
             climbing = false;
             return false;
