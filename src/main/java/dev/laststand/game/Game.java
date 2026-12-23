@@ -6,6 +6,7 @@ import dev.laststand.core.FogRule;
 import dev.laststand.core.HudLines;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
+import dev.laststand.core.ReviveRule;
 import dev.laststand.core.Rewards;
 import dev.laststand.core.ShopRules;
 import dev.laststand.core.Wallet;
@@ -17,6 +18,7 @@ import dev.laststand.zombie.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
@@ -48,7 +50,7 @@ public final class Game implements ZombieHooks {
     private final int glowSeconds, removeSeconds, backstopSeconds;
     private BukkitTask task;
     private double healthMultiplier = 1;
-    private int sinceAllSpawned, endingIn;
+    private int sinceAllSpawned, endingIn, heartbeatWait;
     private boolean dryRun;
     private boolean fogStorm;
     private Modifier modifier = Modifier.NONE;
@@ -494,25 +496,107 @@ public final class Game implements ZombieHooks {
     }
 
     private void tickDowned() {
+        List<Participant> downed = new ArrayList<>();
         for (Participant p : players.values()) {
             if (p.state != Participant.State.DOWNED) continue;
+            downed.add(p);
             Participant helper = players.values().stream()
                     .filter(o -> o.state == Participant.State.STANDING && o.player.isSneaking()
                             && o.player.getWorld().equals(p.player.getWorld())
                             && o.player.getLocation().distanceSquared(p.player.getLocation()) <= 4)
                     .findFirst().orElse(null);
+            int wasProgress = p.reviveProgress;
+            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, reviveSeconds, p.bleedLeft);
+            p.reviveProgress = outcome.progress();
+            p.bleedLeft = outcome.bleedLeft();
+            bleedRing(p);
             if (helper != null) {
-                p.reviveProgress++;
                 Component msg = Component.text("Reviving " + p.reviveProgress + "/" + reviveSeconds);
                 hud.notice(helper.player, Notices.Priority.HIGH, msg);
                 hud.notice(p.player, Notices.Priority.HIGH, msg);
-                if (p.reviveProgress >= reviveSeconds) p.stand(p.player.getLocation(), 8);
+                reviveLine(helper.player, p.player);
+                p.player.getWorld().playSound(p.player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f,
+                        1f + 0.1f * p.reviveProgress);
+                if (outcome.revived()) {
+                    p.stand(p.player.getLocation(), 8);
+                    revived(p, helper);
+                }
             } else {
-                p.reviveProgress = 0;
+                if (wasProgress > 0) interrupted(p);
                 hud.notice(p.player, Notices.Priority.HIGH, Component.text("Down! " + p.bleedLeft + "s"));
-                if (--p.bleedLeft <= 0) p.out();
+                if (outcome.out()) bleedOut(p);
             }
         }
+        heartbeat(downed);
+    }
+
+    /** A shrinking red ring at the feet: the closer to bleed-out, the tighter it gets. */
+    private void bleedRing(Participant p) {
+        double fraction = bleedSeconds <= 0 ? 0 : Math.clamp(p.bleedLeft / (double) bleedSeconds, 0, 1);
+        double radius = 0.4 + 1.2 * fraction;
+        Location at = p.player.getLocation();
+        World world = at.getWorld();
+        for (int i = 0; i < 10; i++) {
+            double angle = Math.PI * 2 * i / 10;
+            Location point = at.clone().add(Math.cos(angle) * radius, 0.15, Math.sin(angle) * radius);
+            world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, new Particle.DustOptions(Color.RED, 1f));
+        }
+    }
+
+    /** Dots from the helper to the downed player, a heart at the end. */
+    private void reviveLine(Player helper, Player downed) {
+        Location from = helper.getLocation().add(0, 1, 0);
+        Location to = downed.getLocation().add(0, 1, 0);
+        World world = to.getWorld();
+        for (int i = 1; i <= 4; i++) {
+            double t = i / 5.0;
+            Location point = from.clone().add((to.getX() - from.getX()) * t,
+                    (to.getY() - from.getY()) * t, (to.getZ() - from.getZ()) * t);
+            world.spawnParticle(Particle.END_ROD, point, 1, 0.05, 0.05, 0.05, 0);
+        }
+        world.spawnParticle(Particle.HEART, to, 1, 0.2, 0.2, 0.2, 0);
+    }
+
+    private void revived(Participant p, Participant helper) {
+        Location at = p.player.getLocation().add(0, 1, 0);
+        World world = at.getWorld();
+        world.spawnParticle(Particle.TOTEM_OF_UNDYING, at, 30, 0.4, 0.5, 0.4, 0.2);
+        world.playSound(at, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.2f);
+        world.playSound(at, Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1.4f);
+        title(p.player, "Revived", NamedTextColor.GREEN);
+        title(helper.player, "Revived", NamedTextColor.GREEN);
+    }
+
+    private void interrupted(Participant p) {
+        Location at = p.player.getLocation().add(0, 1, 0);
+        at.getWorld().spawnParticle(Particle.SMOKE, at, 8, 0.3, 0.3, 0.3, 0.02);
+        at.getWorld().playSound(at, Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.6f);
+    }
+
+    private void bleedOut(Participant p) {
+        Location at = p.player.getLocation();
+        title(p.player, "OUT", NamedTextColor.RED);
+        at.getWorld().playSound(at, Sound.ENTITY_WITHER_AMBIENT, 0.8f, 0.6f);
+        p.out();
+    }
+
+    /** One heartbeat per second at most, driven by whoever is closest to bleeding out. */
+    private void heartbeat(List<Participant> downed) {
+        List<Participant> stillDown = downed.stream().filter(p -> p.state == Participant.State.DOWNED).toList();
+        if (stillDown.isEmpty()) {
+            heartbeatWait = 0;
+            return;
+        }
+        if (--heartbeatWait > 0) return;
+        Participant weakest = stillDown.stream().min(Comparator.comparingInt(p -> p.bleedLeft)).orElseThrow();
+        int ticks = ReviveRule.heartbeatTicks(weakest.bleedLeft, bleedSeconds);
+        weakest.player.getWorld().playSound(weakest.player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.6f,
+                ReviveRule.heartbeatPitch(weakest.bleedLeft, bleedSeconds));
+        heartbeatWait = Math.max(1, (ticks + 19) / 20);
+    }
+
+    private static void title(Player player, String text, NamedTextColor color) {
+        player.showTitle(Title.title(Component.text(text, color), Component.empty()));
     }
 
     void down(Participant p) {

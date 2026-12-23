@@ -6,6 +6,7 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Pose;
 import org.bukkit.inventory.ItemStack;
 
 final class Participant {
@@ -62,6 +63,7 @@ final class Participant {
         player.setWalkSpeed(0f);
         Game.setAttribute(player, Attribute.JUMP_STRENGTH, 0);
         player.setGlowing(true);
+        player.setPose(Pose.SWIMMING); // crawl look; normal() puts it back
     }
 
     void out() {
@@ -83,5 +85,6 @@ final class Participant {
         player.setWalkSpeed(0.2f);
         Game.setAttribute(player, Attribute.JUMP_STRENGTH, 0.42);
         player.setGlowing(false);
+        player.setPose(Pose.STANDING);
     }
 }
