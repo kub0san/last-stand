@@ -248,18 +248,16 @@ final class DevCommand implements CommandExecutor, TabCompleter {
         return names;
     }
 
-    /** Lists the guide topics (and, for admins, the subcommands), or prints one topic. */
+    /** Lists the guide topics and the subcommands the sender can use, or prints one topic. */
     private void help(CommandSender sender, String[] args) {
         boolean admin = sender.hasPermission(ADMIN);
         if (args.length < 2) {
             HelpTopic.visible(admin).forEach(t -> sender.sendMessage(t.id() + " - " + t.title()));
             sender.sendMessage("Use /laststand help <topic>");
-            if (admin) {
-                visibleNames(sender).forEach(name -> {
-                    Subcommand sub = subs.get(name);
-                    sender.sendMessage(sub.usage() + " - " + sub.summary());
-                });
-            }
+            visibleNames(sender).forEach(name -> {
+                Subcommand sub = subs.get(name);
+                sender.sendMessage(sub.usage() + " - " + sub.summary());
+            });
             return;
         }
         HelpTopic topic = HelpTopic.byName(args[1]);

@@ -67,6 +67,17 @@ public final class ProfileStore {
         write();
     }
 
+    /** Whether a one-off flag was already shown for this player. */
+    public boolean seen(UUID id, String key) {
+        return yaml.getBoolean("seen." + id + "." + key);
+    }
+
+    /** Records a one-off flag so it is not shown again. */
+    public void markSeen(UUID id, String key) {
+        yaml.set("seen." + id + "." + key, true);
+        write();
+    }
+
     private boolean write() {
         File folder = plugin.getDataFolder();
         File tmp = new File(folder, "profiles.yml.tmp");

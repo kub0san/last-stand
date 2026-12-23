@@ -60,7 +60,7 @@ public final class Game implements ZombieHooks {
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
     private final NamespacedKey shopKey;
-    private final NamespacedKey welcomedKey;
+    private final ProfileStore profiles;
     private final boolean firstJoinTips, dawnTips;
     private final int nightBonus, shopRange;
     private GrenadeLauncher grenade;
@@ -73,10 +73,10 @@ public final class Game implements ZombieHooks {
         this.store = store;
         this.hud = new Hud(plugin);
         var cfg = plugin.getConfig();
-        this.advancements = new Advancements(new ProfileStore(plugin),
+        this.profiles = new ProfileStore(plugin);
+        this.advancements = new Advancements(profiles,
                 cfg.getBoolean("advancements.enabled", true));
         shopKey = new NamespacedKey(plugin, "shop_token");
-        welcomedKey = new NamespacedKey(plugin, "welcomed");
         firstJoinTips = cfg.getBoolean("instructions.first-join", true);
         dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
@@ -147,10 +147,8 @@ public final class Game implements ZombieHooks {
     /** The essentials, once per player. */
     public void welcome(Player player) {
         if (!firstJoinTips) return;
-        var data = player.getPersistentDataContainer();
-        // PDC is per-world player data, so a world switch can show this again (#20).
-        if (data.has(welcomedKey, PersistentDataType.BYTE)) return;
-        data.set(welcomedKey, PersistentDataType.BYTE, (byte) 1);
+        if (profiles.seen(player.getUniqueId(), "welcomed")) return;
+        profiles.markSeen(player.getUniqueId(), "welcomed");
         player.sendMessage(Component.text("Welcome to Last Stand!", NamedTextColor.GOLD));
         player.sendMessage(Component.text("- /laststand join, then /laststand ready to skip the day"));
         player.sendMessage(Component.text("- Right-click your emerald by day near the core to shop"));
