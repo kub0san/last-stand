@@ -101,6 +101,11 @@ public final class Game implements ZombieHooks {
         this.flame = flame;
     }
 
+    /** A normal-priority action-bar notice; the weapons use it for ammo and fuel feedback. */
+    public void notify(Player player, Component message) {
+        hud.notice(player, Notices.Priority.NORMAL, message);
+    }
+
     public Match match() { return match; }
     Participant participant(Player p) { return players.get(p.getUniqueId()); }
 
