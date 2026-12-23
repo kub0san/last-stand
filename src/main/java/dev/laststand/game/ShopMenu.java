@@ -18,7 +18,8 @@ final class ShopMenu implements InventoryHolder {
             ItemStack icon = new ItemStack(item.icon, item.amount);
             icon.editMeta(meta -> {
                 meta.displayName(Component.text(item.label));
-                meta.lore(List.of(Component.text("$" + price.applyAsInt(item))));
+                meta.lore(List.of(Component.text(item.description),
+                        Component.text("$" + price.applyAsInt(item))));
             });
             inventory.setItem(item.ordinal(), icon);
         }
