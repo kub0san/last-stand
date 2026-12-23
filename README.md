@@ -93,7 +93,7 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `core` | `[0, 100, 0]` | Shop core position that zombies walk to |
 | `no-build` | see file | List of cuboids where blocks cannot be placed |
 | `spawns` | see file | Zombie spawn points (`at` + `radius`) |
-| `blocks` | see file | Allowed building materials and their counts |
+| `blocks` | see file | Allowed building materials and the claw hits needed to break each |
 | `player-spawn` | `[0, 100, 8]` | Player spawn/spectate position |
 | `match.nights` | `15` | Nights to survive |
 | `match.day-seconds` | `60` | Length of each build phase |
