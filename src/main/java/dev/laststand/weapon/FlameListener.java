@@ -18,8 +18,8 @@ public final class FlameListener implements Listener {
     }
 
     @EventHandler
-    public void onAir(PlayerInteractEvent e) {
-        if (e.getAction() != Action.RIGHT_CLICK_AIR) return;
+    public void onUse(PlayerInteractEvent e) {
+        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         use(e.getPlayer(), e.getHand(), e.getItem(), () -> e.setCancelled(true));
     }
 

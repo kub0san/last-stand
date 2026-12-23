@@ -1,6 +1,7 @@
 package dev.laststand.weapon;
 
 import dev.laststand.core.FlameRules;
+import dev.laststand.core.HoldRule;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -60,6 +63,8 @@ public final class Flamethrower {
     private final int consumptionPerSecond;
     private final Map<UUID, BukkitTask> bursts = new HashMap<>();
     private final Map<UUID, Burn> burns = new HashMap<>();
+    /** Written from the packet thread too, so concurrent. */
+    private final Map<UUID, Long> lastUseNanos = new ConcurrentHashMap<>();
     private BukkitTask burnTask;
 
     public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire) {
@@ -118,8 +123,14 @@ public final class Flamethrower {
                 && item.getItemMeta().getPersistentDataContainer().has(canisterKey, PersistentDataType.BYTE);
     }
 
+    /** A use was seen for this player, from a packet thread or the main thread. */
+    public void sawUse(UUID id) {
+        lastUseNanos.put(id, System.nanoTime());
+    }
+
     /** Starts a burst for the player if they may fire, hold a fueled rod and have no burst running. */
     public void trigger(Player player) {
+        sawUse(player.getUniqueId()); // before the guards: repeats refresh the hold
         if (!enabled || !canFire.test(player)) return;
         UUID id = player.getUniqueId();
         if (bursts.containsKey(id)) return;
@@ -145,6 +156,7 @@ public final class Flamethrower {
         bursts.values().forEach(BukkitTask::cancel);
         bursts.clear();
         burns.clear();
+        lastUseNanos.clear();
         if (burnTask != null) {
             burnTask.cancel();
             burnTask = null;
@@ -158,7 +170,10 @@ public final class Flamethrower {
         }
         ItemStack rod = rod(player);
         int fuel = fuel(rod);
-        boolean stop = rod == null || fuel <= 0 || !canFire.test(player);
+        long grace = TimeUnit.MILLISECONDS.toNanos(50L * holdGraceTicks());
+        boolean stop = rod == null || fuel <= 0 || !canFire.test(player)
+                || !HoldRule.holding(lastUseNanos.getOrDefault(player.getUniqueId(), 0L),
+                        System.nanoTime(), grace);
         if (!stop) {
             fuel = FlameRules.fuelSpent(fuel, consumptionPerSecond, interval);
             setFuel(rod, fuel);
@@ -185,9 +200,15 @@ public final class Flamethrower {
                 ? EquipmentSlot.HAND : EquipmentSlot.OFF_HAND;
     }
 
+    /** The client repeats use every 4 ticks; one tick of jitter on top of the damage interval. */
+    private int holdGraceTicks() {
+        return Math.max(6, interval + 1);
+    }
+
     private void finish(UUID id) {
         BukkitTask task = bursts.remove(id);
         if (task != null) task.cancel();
+        lastUseNanos.remove(id);
     }
 
     private void spit(Player player) {
