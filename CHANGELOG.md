@@ -6,6 +6,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Added
 
+- Zombies emerge from the ground with block particles and a dig sound instead of popping in; `zombies.spawn-animation-ticks` sets the length (`0` disables).
 - Grenade Launcher and Flamethrower kit weapons: a ballistic snowball-tossed charge with an area blast, and a short-range flame cone with burn over time. Ammo/fuel are carried on the item with dawn refills and every number is configurable under `weapons`. Both damage only managed zombies and never blocks, players or the arena.
 - Repository documentation: README, CONTRIBUTING, SECURITY, CHANGELOG, GPL-3.0 license, CI workflow, Dependabot config, issue templates and a pull request template.
 - Per-player cash (`Wallet`): kill rewards per zombie type and a night-survival bonus, reset each match; late joiners get the night bonuses they missed.
