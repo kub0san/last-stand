@@ -87,6 +87,26 @@ class CoreTest {
     }
 
     @Test
+    void placedBlocksVersionBumpsOnMutations() {
+        PlacedBlocks blocks = new PlacedBlocks();
+        long v0 = blocks.version();
+        assertEquals(v0, blocks.version(), "reading the version is not a mutation");
+        blocks.add(new BlockPos(1, 0, 0));
+        long v1 = blocks.version();
+        assertTrue(v1 > v0, "add bumps the version");
+        blocks.hit(new BlockPos(1, 0, 0));
+        assertEquals(v1, blocks.version(), "damage is not persisted state");
+        blocks.remove(new BlockPos(1, 0, 0));
+        long v2 = blocks.version();
+        assertTrue(v2 > v1, "remove bumps the version");
+        blocks.add(new BlockPos(2, 0, 0));
+        long v3 = blocks.version();
+        assertTrue(v3 > v2, "add bumps the version again");
+        blocks.clear();
+        assertTrue(blocks.version() > v3, "clear bumps the version");
+    }
+
+    @Test
     void stuckAfterPatienceUnlessMoving() {
         StuckDetector d = new StuckDetector(0.75, 60);
         assertFalse(d.sample(0, 0, 0));

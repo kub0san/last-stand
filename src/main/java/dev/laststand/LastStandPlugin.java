@@ -4,6 +4,7 @@ import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildListener;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
+import dev.laststand.store.StateStore;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.Objects;
 import org.bukkit.World;
@@ -13,6 +14,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private Arena arena;
     private ZombieSpawner zombies;
     private Game game;
+    private StateStore store;
 
     @Override
     public void onEnable() {
@@ -25,8 +27,12 @@ public final class LastStandPlugin extends JavaPlugin {
         }
         arena = new Arena(world, getConfig());
         arena.holdChunks(this);
+        // After holdChunks, so leftover blocks from a crash are in loaded chunks.
+        store = new StateStore(this);
+        store.clearLeftoverBlocks(world);
         zombies = new ZombieSpawner(this, arena);
-        game = new Game(this, arena, zombies);
+        game = new Game(this, arena, zombies, store);
+        store.startFlush(this, arena.placed());
         zombies.hooks(game);
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
@@ -37,9 +43,11 @@ public final class LastStandPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (store != null) store.cancelFlush();
         if (game != null) game.stop();
         if (zombies != null) zombies.clear();
-        // Placed blocks are only tracked in memory, so remove them before forgetting them.
         if (arena != null) arena.removePlaced();
+        // A normal shutdown leaves no player or block entries behind for the next enable.
+        if (store != null && arena != null) store.flush(arena.placed());
     }
 }

@@ -1,5 +1,6 @@
 package dev.laststand.game;
 
+import dev.laststand.store.StateStore;
 import java.util.List;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -13,16 +14,21 @@ final class Participant {
     final Player player;
     State state = State.STANDING;
     int bleedLeft, reviveProgress;
+    private final StateStore store;
     private ItemStack[] inventory;
     private Location location;
     private GameMode mode;
 
-    Participant(Player player) { this.player = player; }
+    Participant(Player player, StateStore store) {
+        this.player = player;
+        this.store = store;
+    }
 
     void save() {
         inventory = player.getInventory().getContents().clone();
         location = player.getLocation();
         mode = player.getGameMode();
+        store.savePlayer(player.getUniqueId(), inventory, location, mode);
         player.getInventory().clear();
     }
 
@@ -34,6 +40,7 @@ final class Participant {
         player.setGameMode(mode);
         heal();
         inventory = null;
+        store.removePlayer(player.getUniqueId()); // only after the state is back on the player
     }
 
     void stand(Location at, double health) {

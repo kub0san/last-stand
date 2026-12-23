@@ -3,6 +3,7 @@ package dev.laststand.game;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.Match;
 import dev.laststand.core.Wave;
+import dev.laststand.store.StateStore;
 import dev.laststand.zombie.*;
 import java.util.*;
 import net.kyori.adventure.bossbar.BossBar;
@@ -21,6 +22,7 @@ public final class Game implements ZombieHooks {
     private final Plugin plugin;
     private final Arena arena;
     private final ZombieSpawner zombies;
+    private final StateStore store;
     private final Match match;
     private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
@@ -34,10 +36,11 @@ public final class Game implements ZombieHooks {
     private int sinceAllSpawned, endingIn;
     private boolean dryRun;
 
-    public Game(Plugin plugin, Arena arena, ZombieSpawner zombies) {
+    public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
         this.plugin = plugin;
         this.arena = arena;
         this.zombies = zombies;
+        this.store = store;
         var cfg = plugin.getConfig();
         match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 60),
                 cfg.getInt("match.shop-health", 1000));
@@ -61,7 +64,13 @@ public final class Game implements ZombieHooks {
 
     public boolean join(Player player) {
         if (players.containsKey(player.getUniqueId())) return false;
-        Participant p = new Participant(player);
+        // State left by a crash: give it back before the normal join flow saves it again.
+        StateStore.SavedPlayer leftover = store.player(player.getUniqueId());
+        if (leftover != null) {
+            StateStore.apply(player, leftover);
+            store.removePlayer(player.getUniqueId());
+        }
+        Participant p = new Participant(player, store);
         players.put(player.getUniqueId(), p);
         if (match.running()) {
             enter(p);
