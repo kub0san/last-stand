@@ -36,6 +36,7 @@ public final class Game implements ZombieHooks {
     private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
     private final Set<UUID> ready = new HashSet<>();
+    private final Set<UUID> granted = new HashSet<>();
     private final Deque<ZombieType> queue = new ArrayDeque<>();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
@@ -87,9 +88,12 @@ public final class Game implements ZombieHooks {
         players.put(player.getUniqueId(), p);
         if (match.running()) {
             enter(p);
-            // Late joiners wait for dawn so they cannot be used as a free revive.
-            p.give(kit());
-            wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
+            // Kit and catch-up cash once per match: leaving and rejoining must not repeat them.
+            if (granted.add(player.getUniqueId())) {
+                // Late joiners wait for dawn so they cannot be used as a free revive.
+                p.give(kit());
+                wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
+            }
             if (match.phase() == Match.Phase.NIGHT) p.out();
         }
         return true;
@@ -147,6 +151,7 @@ public final class Game implements ZombieHooks {
         ready.clear();
         players.values().forEach(this::enter);
         wallet.clear();
+        granted.clear();
         modifier = Modifier.NONE;
         players.values().forEach(p -> p.give(kit()));
         arena.world().setTime(1000);
