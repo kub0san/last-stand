@@ -14,10 +14,18 @@ public final class ReviveRule {
      * @param bleedLeft bleed seconds left
      */
     public static Outcome second(boolean helper, int progress, int needed, int bleedLeft) {
+        return second(helper, progress, needed, bleedLeft, true);
+    }
+
+    /**
+     * @param bleedCounts whether the bleed clock runs this second; it pauses by day
+     */
+    public static Outcome second(boolean helper, int progress, int needed, int bleedLeft, boolean bleedCounts) {
         if (helper) {
             int next = progress + 1;
             return new Outcome(next, bleedLeft, next >= needed, false);
         }
+        if (!bleedCounts) return new Outcome(0, bleedLeft, false, false);
         int left = Math.max(0, bleedLeft - 1);
         return new Outcome(0, left, false, left == 0);
     }

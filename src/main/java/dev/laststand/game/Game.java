@@ -293,12 +293,12 @@ public final class Game implements ZombieHooks {
         int total = match.nightSeconds(match.night());
         int left = match.nightLeft();
         int alive = zombies.alive().size();
-        int drip = SpawnCurve.count(match.night(), players.size(), left, total);
+        int drip = SpawnCurve.count(match.night(), standingCount(), left, total);
         for (int i = 0; i < drip && alive < maxAlive && !mix.isEmpty(); i++, alive++) {
             zombies.spawn(mix.get(random.nextInt(mix.size())), healthMultiplier);
         }
         if (bossesLeft > 0 && total - left >= total / 2) {
-            zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, players.size())));
+            zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, standingCount())));
             bossesLeft--;
         }
     }
@@ -604,7 +604,8 @@ public final class Game implements ZombieHooks {
                             && o.player.getLocation().distanceSquared(p.player.getLocation()) <= 4)
                     .findFirst().orElse(null);
             int wasProgress = p.reviveProgress;
-            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, reviveSeconds, p.bleedLeft);
+            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, reviveSeconds, p.bleedLeft,
+                    match.phase() == Match.Phase.NIGHT);
             p.reviveProgress = outcome.progress();
             p.bleedLeft = outcome.bleedLeft();
             bleedRing(p);

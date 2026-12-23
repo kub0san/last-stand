@@ -40,6 +40,16 @@ class ReviveRuleTest {
     }
 
     @Test
+    void bleedPausesWhenItDoesNotCount() {
+        ReviveRule.Outcome o = ReviveRule.second(false, 3, 5, 1, false);
+        assertEquals(0, o.progress());
+        assertEquals(1, o.bleedLeft());
+        assertFalse(o.out());
+        // a helper still revives while the bleed is paused
+        assertTrue(ReviveRule.second(true, 4, 5, 1, false).revived());
+    }
+
+    @Test
     void sequenceMatchesTheOldLoop() {
         // helper, helper, none, none with bleed 2: revive wins before the bleed can.
         boolean[] helper = {true, true, false, false};
