@@ -24,13 +24,24 @@ final class PacketEventsHook {
     private PacketEventsHook() {}
 
     static boolean install(Plugin plugin, Consumer<UUID> onUse, Predicate<UUID> inMatch) {
-        if (PacketEvents.getAPI().getServerManager().getVersion() == ServerVersion.ERROR) {
+        var api = PacketEvents.getAPI();
+        if (api == null) {
+            plugin.getLogger().warning("PacketEvents API is not available");
+            return false;
+        }
+        if (api.getServerManager().getVersion() == ServerVersion.ERROR) {
             plugin.getLogger().warning("PacketEvents does not recognise this server version");
             return false;
         }
-        var events = PacketEvents.getAPI().getEventManager();
+        var events = api.getEventManager();
         input = events.registerListener(new Input(onUse));
-        advancements = events.registerListener(new Advancements(inMatch));
+        try {
+            advancements = events.registerListener(new Advancements(inMatch));
+        } catch (RuntimeException e) {
+            events.unregisterListener(input); // never leave a listener behind on a failed install
+            input = null;
+            throw e;
+        }
         return true;
     }
 

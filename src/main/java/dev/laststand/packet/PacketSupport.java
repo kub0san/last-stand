@@ -21,7 +21,7 @@ public final class PacketSupport {
         }
         try {
             installed = PacketEventsHook.install(plugin, onUse, inMatch);
-        } catch (LinkageError e) {
+        } catch (LinkageError | RuntimeException e) {
             installed = false;
         }
         plugin.getLogger().info(installed
