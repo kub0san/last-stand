@@ -90,8 +90,6 @@ final class ZombieGoal implements Goal<Zombie> {
 
         Vector dir = distance > 0.01 ? toGoal.normalize() : new Vector(0, 0, 0);
         if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath, goal.getY())) {
-            // Climbing is deliberate effort toward the goal, so it counts as progress even without horizontal movement.
-            idle.progress(zombie.getUniqueId(), now);
             return;
         }
 
@@ -138,6 +136,7 @@ final class ZombieGoal implements Goal<Zombie> {
             Block below = here.clone().subtract(0, 1, 0).getBlock();
             if (arena.isPlaced(below) && here.getY() > goalY + 2) {
                 zombie.setVelocity(dir.clone().multiply(0.3).setY(0)); // walk off the wall top
+                idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
                 stuck.reset();
                 return true;
             }
@@ -163,6 +162,7 @@ final class ZombieGoal implements Goal<Zombie> {
         climbing = true;
         zombie.getPathfinder().stopPathfinding();
         zombie.setVelocity(dir.clone().multiply(0.1).setY(0.25));
+        idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
         stuck.reset();
         return true;
     }
