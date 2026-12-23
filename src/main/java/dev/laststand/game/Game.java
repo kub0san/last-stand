@@ -46,6 +46,7 @@ public final class Game implements ZombieHooks {
     private BukkitTask task;
     private double healthMultiplier = 1;
     private int sinceAllSpawned, endingIn;
+    private long fogSecond;
     private boolean dryRun;
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
@@ -338,11 +339,18 @@ public final class Game implements ZombieHooks {
 
     /** Short effects refreshed every second, so nothing lingers if the game stops. */
     private void applyFog() {
-        PotionEffect fog = new PotionEffect(fogType(), 100, 0, false, false, false);
+        boolean night = match.phase() == Match.Phase.NIGHT;
+        if (modifier == Modifier.FOG && night) fogSecond++;
+        PotionEffect fog = new PotionEffect(fogType(), 45, 0, false, false, false);
         for (Participant p : players.values()) {
-            switch (FogRule.eachSecond(modifier == Modifier.FOG, match.phase() == Match.Phase.NIGHT,
+            switch (FogRule.eachSecond(modifier == Modifier.FOG, night,
                     p.state == Participant.State.OUT)) {
-                case APPLY -> p.player.addPotionEffect(fog);
+                case APPLY -> {
+                    if (FogRule.visibleThisSecond(fogSecond)) p.player.addPotionEffect(fog);
+                    Location eye = p.player.getEyeLocation();
+                    p.player.getWorld().spawnParticle(Particle.CLOUD, eye, 6, 1.2, 0.6, 1.2, 0.02);
+                    p.player.getWorld().spawnParticle(Particle.SMOKE, eye, 4, 1.5, 0.8, 1.5, 0.01);
+                }
                 case CLEAR -> clearFog(p.player);
                 case NONE -> { }
             }
