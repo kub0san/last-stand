@@ -126,6 +126,13 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                     else sender.sendMessage(game.ready(player));
                 },
                 Subcommand.NO_COMPLETION));
+        register(new Subcommand("advancements", null, "/laststand advancements",
+                "Open your advancement progress", false, false,
+                (sender, args) -> {
+                    if (sender instanceof Player player) game.openAdvancements(player);
+                    else sender.sendMessage("Players only");
+                },
+                Subcommand.NO_COMPLETION));
         register(new Subcommand("start", ADMIN, "/laststand start [dry]",
                 "Start a match; dry runs without players", false, false,
                 (sender, args) -> sender.sendMessage(game.start(args.length > 1 && args[1].equalsIgnoreCase("dry"))),

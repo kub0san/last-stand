@@ -122,6 +122,10 @@ public final class GameListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player player)) return;
+        if (e.getView().getTopInventory().getHolder() instanceof AdvancementMenu) {
+            e.setCancelled(true);
+            return;
+        }
         if (game.offhandLocked(player) && touchesOffhand(e)) {
             e.setCancelled(true);
             return;
@@ -144,6 +148,10 @@ public final class GameListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent e) {
         if (!(e.getWhoClicked() instanceof Player player)) return;
+        if (e.getView().getTopInventory().getHolder() instanceof AdvancementMenu) {
+            e.setCancelled(true);
+            return;
+        }
         if (game.offhandLocked(player)) {
             int topSize = e.getView().getTopInventory().getSize();
             for (int raw : e.getRawSlots()) {

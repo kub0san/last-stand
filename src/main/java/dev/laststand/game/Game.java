@@ -2,6 +2,7 @@ package dev.laststand.game;
 
 import dev.laststand.arena.Arena;
 import dev.laststand.core.BindRules;
+import dev.laststand.core.Criterion;
 import dev.laststand.core.FogRule;
 import dev.laststand.core.HudLines;
 import dev.laststand.core.Match;
@@ -11,6 +12,7 @@ import dev.laststand.core.Rewards;
 import dev.laststand.core.ShopRules;
 import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
+import dev.laststand.store.ProfileStore;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
@@ -46,6 +48,7 @@ public final class Game implements ZombieHooks {
     private final Set<UUID> granted = new HashSet<>();
     private final Deque<ZombieType> queue = new ArrayDeque<>();
     private final Hud hud;
+    private final Advancements advancements;
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private final int glowSeconds, removeSeconds, backstopSeconds;
     private BukkitTask task;
@@ -67,6 +70,8 @@ public final class Game implements ZombieHooks {
         this.store = store;
         this.hud = new Hud(plugin);
         var cfg = plugin.getConfig();
+        this.advancements = new Advancements(new ProfileStore(plugin),
+                cfg.getBoolean("advancements.enabled", true));
         shopKey = new NamespacedKey(plugin, "shop_token");
         nightBonus = cfg.getInt("shop.night-bonus", 100);
         shopRange = cfg.getInt("shop.range", 12);
@@ -92,6 +97,8 @@ public final class Game implements ZombieHooks {
 
     public Match match() { return match; }
     Participant participant(Player p) { return players.get(p.getUniqueId()); }
+
+    public void openAdvancements(Player player) { advancements.open(player); }
 
     /** Thread-safe: true while this player is a participant. Callable from packet threads. */
     public boolean inMatch(UUID id) { return participantIds.contains(id); }
@@ -128,6 +135,7 @@ public final class Game implements ZombieHooks {
 
     public boolean leave(Player player) {
         closeShop(player);
+        advancements.save(player);
         Participant p = players.remove(player.getUniqueId());
         participantIds.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
@@ -198,6 +206,7 @@ public final class Game implements ZombieHooks {
         queue.clear();
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
+        advancements.saveAll();
         clearStorm();
         modifier = Modifier.NONE;
         if (match.phase() != Match.Phase.LOBBY) {
@@ -255,7 +264,12 @@ public final class Game implements ZombieHooks {
         switch (match.second(standing, queue.isEmpty() && alive == 0)) {
             case NIGHT_STARTED -> startNight();
             case DAY_STARTED -> startDay();
-            case WON -> end("You survived", "All nights cleared");
+            case WON -> {
+                advancements.recordAll(players.values().stream()
+                        .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
+                        Criterion.WINS, 1);
+                end("You survived", "All nights cleared");
+            }
             case LOST -> end("Game over", match.shop() <= 0 ? "The shop was destroyed" : "The team went down");
             case NONE -> {}
         }
@@ -292,6 +306,10 @@ public final class Game implements ZombieHooks {
     private void startDay() {
         arena.world().setTime(1000);
         ready.clear();
+        advancements.recordAll(players.values().stream()
+                .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
+                Criterion.NIGHTS_SURVIVED, 1);
+        advancements.saveAll();
         for (Participant p : players.values()) {
             if (p.state != Participant.State.STANDING) p.stand(playerSpawn, 20);
             p.heal();
@@ -558,6 +576,7 @@ public final class Game implements ZombieHooks {
     }
 
     private void revived(Participant p, Participant helper) {
+        advancements.record(helper.player, Criterion.REVIVES, 1);
         Location at = p.player.getLocation().add(0, 1, 0);
         World world = at.getWorld();
         world.spawnParticle(Particle.TOTEM_OF_UNDYING, at, 30, 0.4, 0.5, 0.4, 0.2);
@@ -732,6 +751,11 @@ public final class Game implements ZombieHooks {
 
     @Override
     public void onKill(Player killer, ZombieType type) {
+        if (match.running() && participant(killer) != null) {
+            advancements.record(killer, Criterion.FIRST_KILL, 1);
+            advancements.record(killer, Criterion.KILLS, 1);
+            if (type == ZombieType.BOSS) advancements.record(killer, Criterion.BOSS_KILLS, 1);
+        }
         int configured = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
         int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
         if (reward <= 0) return;
