@@ -7,12 +7,20 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 ### Added
 
 - Repository documentation: README, CONTRIBUTING, SECURITY, CHANGELOG, GPL-3.0 license, CI workflow, Dependabot config, issue templates and a pull request template.
+- Per-player cash (`Wallet`): kill rewards per zombie type and a night-survival bonus, reset each match; late joiners get the night bonuses they missed.
+- Shop: an emerald shop item opens a 9-slot shop by day near the core, selling blocks, food, arrows, weapons, armor and shop repair. Prices and rewards are configurable.
+- Runner zombies (night 3+), Bomber zombies (night 7+, 2 s fuse, break only player-placed blocks) and the Brute boss (nights 5, 10 and 15; 5x claw and shop damage; HP on the boss bar).
+- Night modifiers from night 3: Thick Fog, Swarm and Climber Night, announced at dawn and never twice in a row; `/laststand modifier` forces one.
+- `map-presets` config switch to disable the map preset commands.
 
 ### Changed
 
 - Straggler removal is per zombie by idle time: glow at 45 s, remove at 90 s, with a 480 s backstop after the last spawn. Real climbs and other progress keep a zombie alive.
 - Saved inventories and placed blocks persist to `state.yml`, written atomically, so a crash no longer loses items or leaves unbreakable blocks. Leftover state is restored on join or reconnect.
 - `subwaymap` spawn is 70 blocks from the core.
+- Starting kit is gear only; dawn gives arrows instead of a refill kit, and everything else is bought.
+- Every fifth night brings a Brute instead of the old flat 30% wave size bonus.
+- A stuck Brute is sent back to a spawn instead of being removed as a straggler.
 
 ### Fixed
 

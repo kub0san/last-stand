@@ -4,6 +4,7 @@ import dev.laststand.arena.Arena;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.BuildRules.Verdict;
 import dev.laststand.core.Match;
+import dev.laststand.core.Modifier;
 import dev.laststand.game.Game;
 import java.util.Set;
 import org.bukkit.entity.Player;
@@ -20,8 +21,10 @@ final class DevCommand implements CommandExecutor {
     private final Arena arena;
     private final ZombieSpawner zombies;
     private final Game game;
+    private final boolean mapPresets;
 
-    DevCommand(Arena arena, ZombieSpawner zombies, Game game) {
+    DevCommand(Arena arena, ZombieSpawner zombies, Game game, boolean mapPresets) {
+        this.mapPresets = mapPresets;
         this.game = game;
         this.arena = arena;
         this.zombies = zombies;
@@ -37,6 +40,10 @@ final class DevCommand implements CommandExecutor {
         }
         if (Set.of("testmap", "firstmap", "subwaymap", "reset").contains(sub) && game.match().phase() != Match.Phase.LOBBY) {
             sender.sendMessage("Stop the match first");
+            return true;
+        }
+        if (!mapPresets && Set.of("testmap", "firstmap", "subwaymap").contains(sub)) {
+            sender.sendMessage("Map presets overwrite the world and are off. Set map-presets: true to allow them.");
             return true;
         }
         try {
@@ -80,6 +87,8 @@ final class DevCommand implements CommandExecutor {
                     for (int i = 0; i < count; i++) zombies.spawn(type, 1);
                     sender.sendMessage("Spawned " + count + " " + type);
                 }
+                case "modifier" -> sender.sendMessage(
+                        game.forceModifier(Modifier.valueOf(args[1].toUpperCase(Locale.ROOT))));
                 case "status" -> {
                     var m = game.match();
                     sender.sendMessage("phase=" + m.phase() + " night=" + m.night() + " shop=" + m.shop());

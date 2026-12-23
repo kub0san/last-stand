@@ -94,27 +94,48 @@ class MatchTest {
 
     @Test
     void waveTable() {
-        assertWave(Wave.of(1, 0), 5, 0);
-        assertWave(Wave.of(1, 1), 5, 0);
-        assertWave(Wave.of(1, 6), 12, 0);
-        assertWave(Wave.of(3, 0), 8, 0);
-        assertWave(Wave.of(3, 1), 8, 0);
-        assertWave(Wave.of(3, 6), 20, 0);
-        assertWave(Wave.of(4, 0), 9, 1);
-        assertWave(Wave.of(4, 1), 9, 1);
-        assertWave(Wave.of(4, 6), 24, 2);
-        assertWave(Wave.of(15, 0), 33, 12);
-        assertWave(Wave.of(15, 1), 33, 12);
-        assertWave(Wave.of(15, 6), 88, 31);
-        assertEquals(1.0, Wave.of(1, 1).healthMultiplier(), 1e-9);
-        assertEquals(1.24, Wave.of(4, 1).healthMultiplier(), 1e-9);
+        assertWave(Wave.of(1, 1), 5, 0, 0, 0, 0);
+        assertWave(Wave.of(3, 1), 8, 0, 1, 0, 0);
+        assertWave(Wave.of(5, 4), 22, 3, 3, 0, 1);
+        assertWave(Wave.of(7, 4), 27, 4, 4, 2, 0);
+        assertWave(Wave.of(15, 6), 69, 20, 10, 5, 1);
         assertEquals(2.12, Wave.of(15, 1).healthMultiplier(), 1e-9);
     }
 
-    private static void assertWave(Wave w, int total, int climbers) {
+    private static void assertWave(Wave w, int total, int climbers, int runners, int bombers, int bosses) {
         assertEquals(total, w.total());
         assertEquals(climbers, w.climbers());
-        assertEquals(total - climbers, w.walkers());
+        assertEquals(runners, w.runners());
+        assertEquals(bombers, w.bombers());
+        assertEquals(bosses, w.bosses());
+    }
+
+    @Test
+    void modifiersSkipEarlyAndBossNightsAndNeverRepeat() {
+        java.util.Random random = new java.util.Random(1);
+        assertEquals(Modifier.NONE, Modifier.roll(2, 3, Modifier.NONE, random));
+        assertEquals(Modifier.NONE, Modifier.roll(10, 3, Modifier.FOG, random));
+        Modifier previous = Modifier.NONE;
+        for (int i = 0; i < 100; i++) {
+            Modifier next = Modifier.roll(7, 3, previous, random);
+            assertNotEquals(Modifier.NONE, next);
+            assertNotEquals(previous, next);
+            previous = next;
+        }
+        Wave wave = Wave.of(7, 4);
+        assertTrue(Modifier.SWARM.apply(wave).total() > wave.total());
+        assertEquals(wave.total(), Modifier.CLIMBERS.apply(wave).total());
+    }
+
+    @Test
+    void walletNeverGoesNegative() {
+        Wallet wallet = new Wallet();
+        java.util.UUID id = java.util.UUID.randomUUID();
+        wallet.add(id, 50);
+        assertFalse(wallet.spend(id, 60));
+        assertEquals(50, wallet.balance(id));
+        assertTrue(wallet.spend(id, 50));
+        assertEquals(0, wallet.balance(id));
     }
 
     @Test

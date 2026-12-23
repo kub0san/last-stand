@@ -53,6 +53,13 @@ public final class Match {
         if (phase == Phase.NIGHT) shop = Math.max(0, shop - amount);
     }
 
+    /** @return false if not by day or the shop is already full */
+    public boolean repairShop(int amount) {
+        if (phase != Phase.DAY || shop >= shopMax) return false;
+        shop = Math.min(shopMax, shop + amount);
+        return true;
+    }
+
     public void skipDay() { if (phase == Phase.DAY) dayLeft = 1; }
     public void reset() {
         phase = Phase.LOBBY;

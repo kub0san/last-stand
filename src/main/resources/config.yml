@@ -25,3 +25,13 @@ stragglers:        # seconds idle, or seconds after the last spawn for the backs
   glow-seconds: 45
   remove-seconds: 90
   backstop-seconds: 480
+map-presets: true   # testmap/firstmap/subwaymap overwrite the whole arena
+boss:
+  scale: 1.4       # 1.0 where ceilings are low
+shop:
+  range: 12        # blocks from the core
+  night-bonus: 100
+modifiers:
+  enabled: true
+  from-night: 3
+  fog-effect: blindness   # or darkness, which is milder and pulses
