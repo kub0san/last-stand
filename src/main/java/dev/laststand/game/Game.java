@@ -229,7 +229,8 @@ public final class Game implements ZombieHooks {
 
     private void startNight() {
         Wave wave = modifier.apply(Wave.of(match.night(), players.size()));
-        List<ZombieType> list = new ArrayList<>(Collections.nCopies(wave.walkers(), ZombieType.WALKER));
+        List<ZombieType> list = new ArrayList<>(
+                SpecialMix.apply(match.night(), wave.walkers(), disabledTypes(), new Random()));
         list.addAll(Collections.nCopies(wave.climbers(), ZombieType.CLIMBER));
         list.addAll(Collections.nCopies(wave.runners(), ZombieType.RUNNER));
         list.addAll(Collections.nCopies(wave.bombers(), ZombieType.BOMBER));
@@ -264,6 +265,22 @@ public final class Game implements ZombieHooks {
                 : Modifier.NONE;
         announce("Dawn", "Night " + match.night() + " is next");
         warn();
+        for (ZombieType debut : SpecialMix.debuts(match.night(), disabledTypes())) {
+            Component notice = Component.text("New tonight: " + debut.label());
+            players.values().forEach(p -> p.player.sendMessage(notice));
+        }
+    }
+
+    private Set<ZombieType> disabledTypes() {
+        Set<ZombieType> disabled = EnumSet.noneOf(ZombieType.class);
+        for (String name : plugin.getConfig().getStringList("zombies.disabled")) {
+            try {
+                disabled.add(ZombieType.valueOf(name.toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("config: unknown zombie type " + name);
+            }
+        }
+        return disabled;
     }
 
     private void end(String title, String subtitle) {

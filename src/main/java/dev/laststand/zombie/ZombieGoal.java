@@ -31,6 +31,7 @@ final class ZombieGoal implements Goal<Zombie> {
     private final ZombieHooks hooks;
     private boolean climbing;
     private long fuse; // 0 = not lit
+    private final Abilities abilities;
     private double sampleX, sampleZ;
     private boolean sampled;
 
@@ -41,6 +42,7 @@ final class ZombieGoal implements Goal<Zombie> {
         this.key = key;
         this.zombie = zombie;
         this.type = type;
+        this.abilities = new Abilities(zombie, type);
         this.arena = arena;
     }
 
@@ -71,7 +73,13 @@ final class ZombieGoal implements Goal<Zombie> {
         Vector toGoal = goal.toVector().subtract(here.toVector()).setY(0);
         double distance = toGoal.length();
 
-        if (target != null && here.distanceSquared(goal) <= 4 && zombie.hasLineOfSight(target)) {
+        if (abilities.tick(now, this::attackable, goal)) {
+            idle.progress(zombie.getUniqueId(), now);
+            stuck.reset();
+            return;
+        }
+
+        if (target != null && here.distanceSquared(goal) <= type.reach() * type.reach() && zombie.hasLineOfSight(target)) {
             zombie.lookAt(target);
             if (type.explodes) {
                 ignite(now);

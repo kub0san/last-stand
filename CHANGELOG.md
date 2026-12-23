@@ -11,6 +11,8 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Shop: an emerald shop item opens a 9-slot shop by day near the core, selling blocks, food, arrows, weapons, armor and shop repair. Prices and rewards are configurable.
 - Runner zombies (night 3+), Bomber zombies (night 7+, 2 s fuse, break only player-placed blocks) and the Brute boss (nights 5, 10 and 15; 5x claw and shop damage; HP on the boss bar).
 - Night modifiers from night 3: Thick Fog, Swarm and Climber Night, announced at dawn and never twice in a row; `/laststand modifier` forces one.
+- Ten special zombie types that replace some walkers from night 2 on (12% rising to 55%): Crawler, Armored, Spitter, Boomer, Toxic, Long Arm, Riot, Flamer, Electric and Guardian, each with its own look and power. `zombies.disabled` turns types off; dawn announces debuts.
+- Riot shields block arrows and bolts from the front; Boomer blasts break only player-placed blocks; Spitter and Toxic leave poison clouds on death.
 - `map-presets` config switch to disable the map preset commands.
 
 ### Changed

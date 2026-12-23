@@ -17,7 +17,7 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 
 - **Day/night match loop** — build by day, fight by night; configurable night count and day length.
 - **Ready vote** — during the day, players can ready up to skip the remaining day.
-- **Zombie types** — Walkers (melee), Climbers (scale walls), Runners (fast, night 3+), Bombers (2 s fuse, night 7+) and the Brute boss (nights 5, 10 and 15).
+- **Zombie types** — Walkers (melee), Climbers (scale walls), Runners (fast, night 3+), Bombers (2 s fuse, night 7+) and the Brute boss (nights 5, 10 and 15), plus ten specials that replace walkers from night 2 on: Crawler, Armored, Spitter, Boomer, Toxic, Long Arm, Riot, Flamer, Electric and Guardian (see `config.yml` `zombies.disabled`).
 - **Wave scaling** — wave size scales with night number and player count, and zombie health increases each night; every fifth night brings a Brute.
 - **Shop core** — has its own health pool; zombies damage it when they reach it.
 - **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
@@ -68,7 +68,7 @@ All commands are under `/laststand` (alias `/lstand`). `join`, `leave` and `read
 | `/laststand skip` | Skip the current day |
 | `/laststand modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only) |
 | `/laststand status` | Show phase, night, shop health, placed blocks and live zombies |
-| `/laststand spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER` or `BOSS`, 1–50 at a time) |
+| `/laststand spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
 | `/laststand wall <z> <height> [material]` | Place a wall across the arena at `z` |
 | `/laststand clear` | Remove all live zombies |
 | `/laststand reset` | Remove zombies and all player-placed blocks (lobby only) |
@@ -115,6 +115,7 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `modifiers.enabled` | `true` | Enable night modifiers |
 | `modifiers.from-night` | `3` | First night a modifier can appear |
 | `modifiers.fog-effect` | `blindness` | Fog effect: `blindness` or `darkness` |
+| `zombies.disabled` | `[]` | Special types that never spawn (`crawler`, `armored`, `spitter`, `boomer`, `toxic`, `longarm`, `riot`, `flamer`, `electric`, `guardian`) |
 
 ## Development and testing
 
