@@ -5,6 +5,8 @@ import dev.laststand.arena.BuildListener;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
+import dev.laststand.pack.PackBootstrap;
+import dev.laststand.pack.PackManager;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.FlameListener;
 import dev.laststand.weapon.Flamethrower;
@@ -20,6 +22,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private ZombieSpawner zombies;
     private Game game;
     private StateStore store;
+    private PackManager pack;
 
     @Override
     public void onEnable() {
@@ -30,6 +33,9 @@ public final class LastStandPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // Never throws: a pack failure logs and disables distribution only.
+        pack = new PackManager(this, PackBootstrap.init(this));
+        pack.enable();
         arena = new Arena(world, getConfig());
         arena.holdChunks(this);
         // After holdChunks, so leftover blocks from a crash are in loaded chunks.
@@ -60,5 +66,6 @@ public final class LastStandPlugin extends JavaPlugin {
         if (arena != null) arena.removePlaced();
         // Leftover entries for players who never reconnect are kept on purpose, so their items are not lost.
         if (store != null && arena != null) store.flush(arena.placed());
+        if (pack != null) pack.disable();
     }
 }
