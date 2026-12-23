@@ -1,5 +1,8 @@
 # Big underground subway arena
-world: world
+# auto = the plugin-owned void world "laststand" (created on first boot), or a world name.
+world: auto
+world-settings:
+  lock-gamerules: true   # gamerule lockdown, only applied to the plugin-owned world
 arena:
   min: [-50, 95, -160]
   max: [50, 115, 30]

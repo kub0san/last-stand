@@ -1,6 +1,7 @@
 package dev.laststand;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.arena.ArenaWorld;
 import dev.laststand.arena.BuildListener;
 import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
@@ -29,9 +30,9 @@ public final class LastStandPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        World world = getServer().getWorld(getConfig().getString("world", "world"));
+        World world = ArenaWorld.ensure(this, getConfig());
         if (world == null) {
-            getLogger().severe("Configured world is not loaded");
+            getLogger().severe("Configured world is not loaded (set world: auto to let the plugin create one)");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -51,7 +52,7 @@ public final class LastStandPlugin extends JavaPlugin {
         store.clearLeftoverBlocks(world);
         zombies = new ZombieSpawner(this, arena);
         game = new Game(this, arena, zombies, store);
-        store.startFlush(this, arena.placed());
+        store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
         GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire);
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire);
@@ -77,7 +78,7 @@ public final class LastStandPlugin extends JavaPlugin {
         if (zombies != null) zombies.clear();
         if (arena != null) arena.removePlaced();
         // Leftover entries for players who never reconnect are kept on purpose, so their items are not lost.
-        if (store != null && arena != null) store.flush(arena.placed());
+        if (store != null && arena != null) store.flush(arena.world(), arena.placed());
         if (pack != null) pack.disable();
     }
 }
