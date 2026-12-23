@@ -15,7 +15,7 @@ public final class HudLines {
         public Downed(String name, int seconds) { this(name, seconds, false); }
     }
 
-    public record HudState(Match.Phase phase, int night, int nights, int dayLeft,
+    public record HudState(Match.Phase phase, int night, int nights, int dayLeft, int nightLeft,
                            int ready, int standing, String modifier,
                            int zombiesLeft, int shop, int shopMax,
                            List<Downed> downed) {}
@@ -39,7 +39,10 @@ public final class HudLines {
         List<String> lines = new ArrayList<>();
         lines.add("Night " + s.night() + "/" + s.nights());
         switch (s.phase()) {
-            case NIGHT -> lines.add("Wave: " + s.zombiesLeft() + " left");
+            case NIGHT -> {
+                lines.add("Sunrise in " + s.nightLeft() + "s");
+                lines.add("Zombies: " + s.zombiesLeft());
+            }
             case DAY -> lines.add("Night in " + s.dayLeft() + "s");
             default -> lines.add("Match over");
         }
