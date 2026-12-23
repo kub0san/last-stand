@@ -86,7 +86,10 @@ public final class GrenadeLauncher {
         if (ammo <= 0) return;
         long now = Bukkit.getCurrentTick();
         Long last = lastShot.get(player.getUniqueId());
-        if (last != null && !GrenadeRules.ready(last, now, cooldownTicks)) return;
+        // Same tick as the last shot is always refused: one right-click can arrive as two events
+        // and cooldown-ticks may be 0.
+        if (last != null && (last == now || !GrenadeRules.ready(last, now, cooldownTicks))) return;
+        prune();
 
         Location eye = player.getEyeLocation();
         Snowball grenade = player.getWorld().spawn(eye, Snowball.class);
@@ -125,6 +128,7 @@ public final class GrenadeLauncher {
         if (!snowball.getPersistentDataContainer().has(grenadeKey, PersistentDataType.BYTE)) return;
         // Untrack first: a grenade detonates once, whatever else hits it later.
         GrenadeProjectile grenade = inFlight.remove(snowball.getUniqueId());
+        prune();
         if (grenade == null) return;
 
         Location at = snowball.getLocation();
@@ -139,12 +143,13 @@ public final class GrenadeLauncher {
         }
         for (Zombie zombie : hit) {
             double distance = zombie.getLocation().distance(at);
-            if (shooter != null && shooter.isOnline()) zombie.damage(damage, shooter);
-            else zombie.damage(damage);
             Vector away = zombie.getLocation().toVector().subtract(at.toVector());
             if (away.lengthSquared() > 0) away.normalize();
             double push = GrenadeRules.knockback(knockback, distance, radius);
+            // Knockback first: a lethal hit must not write velocity to a dead entity.
             zombie.setVelocity(zombie.getVelocity().add(away.multiply(push)));
+            if (shooter != null) zombie.damage(damage, shooter);
+            else zombie.damage(damage);
         }
 
         world.spawnParticle(Particle.LARGE_SMOKE, at, 30, 1.5, 1.5, 1.5, 0.02);
@@ -157,6 +162,11 @@ public final class GrenadeLauncher {
         for (GrenadeProjectile grenade : inFlight.values()) grenade.snowball().remove();
         inFlight.clear();
         lastShot.clear();
+    }
+
+    /** Drops grenades whose snowball despawned or unloaded, so tracking does not grow until clear(). */
+    private void prune() {
+        inFlight.values().removeIf(grenade -> !grenade.snowball().isValid());
     }
 
     private int ammo(ItemStack item) {
