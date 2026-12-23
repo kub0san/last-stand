@@ -1,0 +1,60 @@
+package dev.laststand.core;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Pure text layout for each HUD surface. No Bukkit types. */
+public final class HudLines {
+    private HudLines() {}
+
+    /** One non-standing player: downed with seconds left, or out (spectator). */
+    public record Downed(String name, int seconds, boolean out) {
+        public Downed(String name, int seconds) { this(name, seconds, false); }
+    }
+
+    public record HudState(Match.Phase phase, int night, int nights, int dayLeft,
+                           int ready, int standing, String modifier,
+                           int zombiesLeft, int shop, int shopMax,
+                           List<Downed> downed) {}
+
+    public static String bossBar(int shop, int shopMax) {
+        return "Shop " + shop + "/" + shopMax;
+    }
+
+    /** 0 green (&gt;= 2/3), 1 yellow (&gt;= 1/3), 2 red. */
+    public static int shopColorStage(int shop, int shopMax) {
+        if (shopMax <= 0) return 0;
+        if (shop * 3 >= shopMax * 2) return 0;
+        if (shop * 3 >= shopMax) return 1;
+        return 2;
+    }
+
+    public static List<String> sidebar(HudState s) { return sidebar(s, true); }
+
+    /** @param shopOnBar true when the boss bar already shows the shop, so the sidebar leaves it out */
+    public static List<String> sidebar(HudState s, boolean shopOnBar) {
+        List<String> lines = new ArrayList<>();
+        lines.add("Night " + s.night() + "/" + s.nights());
+        switch (s.phase()) {
+            case NIGHT -> lines.add("Wave: " + s.zombiesLeft() + " left");
+            case DAY -> lines.add("Night in " + s.dayLeft() + "s");
+            default -> lines.add("Match over");
+        }
+        lines.add("Ready " + s.ready() + "/" + s.standing());
+        if (s.modifier() != null && !s.modifier().isBlank()) lines.add("Tonight: " + s.modifier());
+        s.downed().stream().filter(d -> !d.out())
+                .sorted(Comparator.comparingInt(Downed::seconds))
+                .forEach(d -> lines.add("Down: " + d.name() + " " + d.seconds() + "s"));
+        if (!shopOnBar) lines.add("Shop " + s.shop());
+        return lines;
+    }
+
+    public static String tabHeader(HudState s) {
+        return "Last Stand - Night " + s.night() + "/" + s.nights();
+    }
+
+    public static String tabFooter(HudState s) {
+        return "Shop " + s.shop() + " | Ready " + s.ready() + "/" + s.standing();
+    }
+}
