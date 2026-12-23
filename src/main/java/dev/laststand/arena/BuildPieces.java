@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
@@ -21,6 +22,7 @@ import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
@@ -32,6 +34,7 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.BoundingBox;
 
 /**
  * The Build Tool: picks a piece, ghosts it and places the whole piece at once.
@@ -46,8 +49,8 @@ public final class BuildPieces implements Listener {
     private final NamespacedKey pieceKey;
     private final boolean enabled;
     private final List<String> materialOrder;
-    /** Per player, the previewed positions and the real block to put back. */
-    private final Map<UUID, Map<BlockPos, Material>> previews = new HashMap<>();
+    /** Per player, the positions currently ghosted on their client. */
+    private final Map<UUID, Set<BlockPos>> previews = new HashMap<>();
     private BukkitTask task;
 
     public BuildPieces(Plugin plugin, Arena arena, Predicate<Player> mayEdit) {
@@ -178,6 +181,10 @@ public final class BuildPieces implements Listener {
                 refuse(player, "That space is blocked");
                 return;
             }
+            if (entityThere(pos)) {
+                refuse(player, "Someone is in the way");
+                return;
+            }
         }
         for (BlockPos pos : positions) {
             arena.world().getBlockAt(pos.x(), pos.y(), pos.z()).setType(type, false);
@@ -185,6 +192,19 @@ public final class BuildPieces implements Listener {
         }
         consume(player.getInventory(), type, positions.size());
         player.playSound(player.getLocation(), Sound.BLOCK_WOOD_PLACE, 1f, 1f);
+        // The placed blocks are real now: drop the ghost without restoring over them.
+        Set<BlockPos> old = previews.remove(player.getUniqueId());
+        if (old != null) old.forEach(pos -> {
+            if (!positions.contains(pos)) restore(player, pos);
+        });
+    }
+
+    /** A player or zombie hitbox overlaps this block (a wall inside one would suffocate them). */
+    private boolean entityThere(BlockPos pos) {
+        BoundingBox box = new BoundingBox(
+                pos.x(), pos.y(), pos.z(), pos.x() + 1, pos.y() + 1, pos.z() + 1);
+        return arena.world().getNearbyEntities(box).stream()
+                .anyMatch(e -> e instanceof Player || e instanceof Zombie);
     }
 
     private static String reason(Verdict verdict) {
@@ -267,35 +287,32 @@ public final class BuildPieces implements Listener {
         Material type = material == null ? null : Material.matchMaterial(material);
         boolean affordable = type != null && count(player.getInventory(), type) >= positions.size();
 
-        Map<BlockPos, Material> old = previews.getOrDefault(player.getUniqueId(), Map.of());
-        Map<BlockPos, Material> now = new HashMap<>();
+        Set<BlockPos> old = previews.getOrDefault(player.getUniqueId(), Set.of());
+        Set<BlockPos> now = Set.copyOf(positions);
         for (BlockPos pos : positions) {
-            // Keep the original captured the first time a position is previewed.
-            Material original = old.get(pos);
-            if (original == null) original = arena.world().getBlockAt(pos.x(), pos.y(), pos.z()).getType();
-            now.put(pos, original);
-
             boolean valid = affordable && arena.rules().check(pos, material) == Verdict.OK
-                    && original.isAir();
+                    && arena.world().getBlockAt(pos.x(), pos.y(), pos.z()).getType().isAir();
             Material show = valid ? type : Material.RED_STAINED_GLASS;
             player.sendBlockChange(new Location(arena.world(), pos.x(), pos.y(), pos.z()),
                     show.createBlockData());
         }
-        old.forEach((pos, original) -> {
-            if (!now.containsKey(pos)) restore(player, pos, original);
+        old.forEach(pos -> {
+            if (!now.contains(pos)) restore(player, pos);
         });
         previews.put(player.getUniqueId(), now);
     }
 
     private void clear(Player player) {
-        Map<BlockPos, Material> old = previews.remove(player.getUniqueId());
-        if (old != null) old.forEach((pos, original) -> restore(player, pos, original));
+        Set<BlockPos> old = previews.remove(player.getUniqueId());
+        if (old != null) old.forEach(pos -> restore(player, pos));
     }
 
-    private void restore(Player player, BlockPos pos, Material original) {
+    private void restore(Player player, BlockPos pos) {
         // A player who changed world no longer sees the ghost; sending it would throw.
         if (!player.getWorld().equals(arena.world())) return;
+        // The world's current data, not what it was when the ghost appeared: a block
+        // changed in the meantime must not be visually reverted.
         player.sendBlockChange(new Location(arena.world(), pos.x(), pos.y(), pos.z()),
-                original.createBlockData());
+                arena.world().getBlockAt(pos.x(), pos.y(), pos.z()).getBlockData());
     }
 }

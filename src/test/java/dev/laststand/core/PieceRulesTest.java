@@ -28,6 +28,10 @@ class PieceRulesTest {
                 new BlockPos(0, 1, 0), new BlockPos(0, 1, -1),
                 new BlockPos(0, 2, 0), new BlockPos(0, 2, -1)),
                 PieceRules.offsets(Piece.WALL, Facing.EAST, ORIGIN));
+        assertEquals(List.of(new BlockPos(0, 0, 0), new BlockPos(0, 0, 1),
+                new BlockPos(0, 1, 0), new BlockPos(0, 1, 1),
+                new BlockPos(0, 2, 0), new BlockPos(0, 2, 1)),
+                PieceRules.offsets(Piece.WALL, Facing.WEST, ORIGIN));
     }
 
     @Test void rampStepsUpAwayFromThePlayer() {
@@ -37,6 +41,12 @@ class PieceRulesTest {
         assertEquals(List.of(new BlockPos(0, 0, 0), new BlockPos(-1, 0, 0),
                 new BlockPos(0, 1, -1), new BlockPos(-1, 1, -1)),
                 PieceRules.offsets(Piece.RAMP, Facing.NORTH, ORIGIN));
+        assertEquals(List.of(new BlockPos(0, 0, 0), new BlockPos(0, 0, 1),
+                new BlockPos(-1, 1, 0), new BlockPos(-1, 1, 1)),
+                PieceRules.offsets(Piece.RAMP, Facing.WEST, ORIGIN));
+        assertEquals(List.of(new BlockPos(0, 0, 0), new BlockPos(0, 0, -1),
+                new BlockPos(1, 1, 0), new BlockPos(1, 1, -1)),
+                PieceRules.offsets(Piece.RAMP, Facing.EAST, ORIGIN));
     }
 
     @Test void floorIsFlat2x2WhateverTheFacing() {
