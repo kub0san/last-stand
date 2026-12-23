@@ -2,6 +2,7 @@ package dev.laststand.zombie;
 
 import com.destroystokyo.paper.entity.ai.GoalKey;
 import dev.laststand.arena.Arena;
+import dev.laststand.core.IdleTracker;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
@@ -21,6 +22,7 @@ public final class ZombieSpawner implements Listener {
     private final Arena arena;
     private final GoalKey<Zombie> goalKey;
     private final Map<UUID, Zombie> alive = new LinkedHashMap<>();
+    private final IdleTracker idle = new IdleTracker();
 
     public ZombieSpawner(Plugin plugin, Arena arena) {
         this.arena = arena;
@@ -64,7 +66,8 @@ public final class ZombieSpawner implements Listener {
             return;
         }
         Bukkit.getMobGoals().removeAllGoals(zombie);
-        Bukkit.getMobGoals().addGoal(zombie, 1, new ZombieGoal(goalKey, zombie, type, arena, hooks));
+        idle.track(zombie.getUniqueId(), Bukkit.getCurrentTick());
+        Bukkit.getMobGoals().addGoal(zombie, 1, new ZombieGoal(goalKey, zombie, type, arena, hooks, idle));
         alive.put(zombie.getUniqueId(), zombie);
     }
 
@@ -74,13 +77,23 @@ public final class ZombieSpawner implements Listener {
     }
 
     public Collection<Zombie> alive() {
-        alive.values().removeIf(z -> !z.isValid());
+        alive.values().removeIf(z -> {
+            if (z.isValid()) return false;
+            idle.remove(z.getUniqueId());
+            return true;
+        });
         return alive.values();
+    }
+
+    /** Ticks since this zombie last moved, broke a block, hit a player or hit the shop. */
+    public long idleTicks(Zombie zombie) {
+        return idle.idleTicks(zombie.getUniqueId(), Bukkit.getCurrentTick());
     }
 
     public void clear() {
         alive.values().forEach(Zombie::remove);
         alive.clear();
+        idle.clear();
     }
 
     @EventHandler
@@ -95,6 +108,7 @@ public final class ZombieSpawner implements Listener {
     @EventHandler
     public void onDeath(EntityDeathEvent e) {
         if (alive.remove(e.getEntity().getUniqueId()) != null) {
+            idle.remove(e.getEntity().getUniqueId());
             e.getDrops().clear();
             e.setDroppedExp(0);
         }

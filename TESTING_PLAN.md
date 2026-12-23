@@ -70,8 +70,8 @@ If only G2.3 fails, log it and continue. Climber tuning waits for G6; walkers mu
 - G3.5 `stop` in day, in night, and during the 10 s ending: LOBBY, no zombies, no placed blocks.
 - G3.6 Start again three times in a row: identical behaviour, no duplicate timers (day counts down 1 per second).
 - G3.7 `start dry`, then `wall -10 3` during day (admin `wall` works in a match). At night zombies break through and
-  damage the shop: the night never stalls. Separately, a zombie lost in geometry glows 60 s after the last spawn and is
-  removed at 180 s.
+  damage the shop: the night never stalls. Separately, a zombie lost in geometry glows at 45 s idle and is removed at
+  90 s idle, while a zombie still damaging blocks survives; a 480 s backstop after the last spawn clears the rest.
 
 ### G4 Players (2 clients minimum)
 Building (run in LOBBY, survival, non-bypass):

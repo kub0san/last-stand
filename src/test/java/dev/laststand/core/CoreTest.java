@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.laststand.core.BuildRules.Verdict;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CoreTest {
@@ -105,6 +106,26 @@ class CoreTest {
         assertFalse(d.progress(9.0, 61)); // real progress resets the anchor
         assertFalse(d.progress(9.0, 120));
         assertTrue(d.progress(9.0, 121)); // then no progress is stuck again
+    }
+
+    @Test
+    void idleTrackerResetsOnProgressAndForgetsRemoved() {
+        IdleTracker idle = new IdleTracker();
+        UUID id = UUID.randomUUID();
+        idle.track(id, 100);
+        assertEquals(0, idle.idleTicks(id, 100));
+        assertEquals(40, idle.idleTicks(id, 140));
+        idle.progress(id, 140);
+        assertEquals(0, idle.idleTicks(id, 140));
+        assertEquals(30, idle.idleTicks(id, 170));
+        idle.remove(id);
+        assertEquals(-1, idle.idleTicks(id, 200)); // removed entries are forgotten
+
+        UUID other = UUID.randomUUID();
+        idle.progress(other, 5); // progress also starts tracking
+        assertEquals(10, idle.idleTicks(other, 15));
+        idle.clear();
+        assertEquals(-1, idle.idleTicks(other, 15));
     }
 
     @Test

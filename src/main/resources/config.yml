@@ -21,3 +21,7 @@ match:
   max-alive: 30
   revive-seconds: 5
   bleed-seconds: 30
+stragglers:        # seconds idle, or seconds after the last spawn for the backstop
+  glow-seconds: 45
+  remove-seconds: 90
+  backstop-seconds: 480
