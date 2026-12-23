@@ -152,6 +152,7 @@ public final class Game implements ZombieHooks {
         players.values().forEach(this::enter);
         wallet.clear();
         granted.clear();
+        granted.addAll(players.keySet()); // the start kit below counts as their grant
         modifier = Modifier.NONE;
         players.values().forEach(p -> p.give(kit()));
         arena.world().setTime(1000);
