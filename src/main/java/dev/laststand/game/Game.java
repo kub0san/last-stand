@@ -24,12 +24,11 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 /** Runs one match on the one arena. Main thread only. */
 public final class Game implements ZombieHooks {
+    private static final int WEATHER_TICKS = 20 * 60 * 60;
     private final Plugin plugin;
     private final Arena arena;
     private final ZombieSpawner zombies;
@@ -46,8 +45,8 @@ public final class Game implements ZombieHooks {
     private BukkitTask task;
     private double healthMultiplier = 1;
     private int sinceAllSpawned, endingIn;
-    private long fogSecond;
     private boolean dryRun;
+    private boolean fogStorm;
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
     private final NamespacedKey shopKey;
@@ -117,7 +116,6 @@ public final class Game implements ZombieHooks {
 
     public boolean leave(Player player) {
         closeShop(player);
-        if (players.containsKey(player.getUniqueId())) clearFog(player);
         Participant p = players.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
@@ -185,7 +183,7 @@ public final class Game implements ZombieHooks {
         queue.clear();
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
-        clearFog();
+        clearStorm();
         modifier = Modifier.NONE;
         if (match.phase() != Match.Phase.LOBBY) {
             players.values().forEach(p -> {
@@ -263,6 +261,12 @@ public final class Game implements ZombieHooks {
         sinceAllSpawned = 0;
         ready.clear();
         arena.world().setTime(18000);
+        if (modifier == Modifier.FOG) {
+            fogStorm = true;
+            arena.world().setStorm(true);
+            arena.world().setThundering(false);
+            arena.world().setWeatherDuration(WEATHER_TICKS);
+        }
         announce("Night " + match.night(), modifier == Modifier.NONE ? wave.total() + " zombies"
                 : modifier.title + ": " + wave.total() + " zombies");
     }
@@ -282,7 +286,7 @@ public final class Game implements ZombieHooks {
             p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
-        clearFog();
+        clearStorm();
         var cfg = plugin.getConfig();
         modifier = cfg.getBoolean("modifiers.enabled", true)
                 ? Modifier.roll(match.night(), cfg.getInt("modifiers.from-night", 3), modifier, new Random())
@@ -308,7 +312,7 @@ public final class Game implements ZombieHooks {
     }
 
     private void end(String title, String subtitle) {
-        clearFog();
+        clearStorm();
         zombies.clear();
         queue.clear();
         announce(title, subtitle);
@@ -332,37 +336,35 @@ public final class Game implements ZombieHooks {
         return "Tonight: " + forced.name();
     }
 
-    private PotionEffectType fogType() {
-        return "darkness".equalsIgnoreCase(plugin.getConfig().getString("modifiers.fog-effect"))
-                ? PotionEffectType.DARKNESS : PotionEffectType.BLINDNESS;
-    }
-
-    /** Short effects refreshed every second, so nothing lingers if the game stops. */
+    /** White mist around a fogged player, a few clusters so it reads as haze rather than a blackout. */
     private void applyFog() {
         boolean night = match.phase() == Match.Phase.NIGHT;
-        if (modifier == Modifier.FOG && night) fogSecond++;
-        PotionEffect fog = new PotionEffect(fogType(), 45, 0, false, false, false);
         for (Participant p : players.values()) {
-            switch (FogRule.eachSecond(modifier == Modifier.FOG, night,
-                    p.state == Participant.State.OUT)) {
-                case APPLY -> {
-                    if (FogRule.visibleThisSecond(fogSecond)) p.player.addPotionEffect(fog);
-                    Location eye = p.player.getEyeLocation();
-                    p.player.getWorld().spawnParticle(Particle.CLOUD, eye, 6, 1.2, 0.6, 1.2, 0.02);
-                    p.player.getWorld().spawnParticle(Particle.SMOKE, eye, 4, 1.5, 0.8, 1.5, 0.01);
-                }
-                case CLEAR -> clearFog(p.player);
-                case NONE -> { }
+            if (FogRule.eachSecond(modifier == Modifier.FOG, night, p.state == Participant.State.OUT)
+                    == FogRule.Action.APPLY) {
+                haze(p.player);
             }
         }
     }
 
-    private void clearFog() {
-        if (modifier == Modifier.FOG) players.values().forEach(p -> clearFog(p.player));
+    private void haze(Player player) {
+        World world = player.getWorld();
+        Location eye = player.getEyeLocation();
+        Random random = new Random();
+        for (int i = 0; i < 3; i++) {
+            Location at = eye.clone().add(random.nextDouble() * 8 - 4, random.nextDouble() * 3 - 1.5,
+                    random.nextDouble() * 8 - 4);
+            world.spawnParticle(Particle.CLOUD, at, 6, 0.4, 0.3, 0.4, 0.01);
+        }
+        world.spawnParticle(Particle.SMOKE, eye, 8, 2.5, 1.2, 2.5, 0.01);
     }
 
-    private void clearFog(Player player) {
-        if (modifier == Modifier.FOG) player.removePotionEffect(fogType());
+    /** Only touches the weather when this match started the storm, so natural weather is never stomped. */
+    private void clearStorm() {
+        if (!fogStorm) return;
+        fogStorm = false;
+        arena.world().setStorm(false);
+        arena.world().setWeatherDuration(WEATHER_TICKS);
     }
 
     /** Starting gear. Everything after this is bought. */

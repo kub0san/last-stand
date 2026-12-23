@@ -11,9 +11,4 @@ public final class FogRule {
         if (!fogModifier || !night) return Action.NONE;
         return out ? Action.CLEAR : Action.APPLY;
     }
-
-    /** Fog pulses: three seconds visible, two fading, so it reads as fog rather than a blackout. */
-    public static boolean visibleThisSecond(long second) {
-        return second % 5 < 3;
-    }
 }

@@ -115,7 +115,6 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `rewards.*` | optional | Kill reward overrides per zombie type (`walker`, `climber`, `runner`, `bomber`, `boss`) |
 | `modifiers.enabled` | `true` | Enable night modifiers |
 | `modifiers.from-night` | `3` | First night a modifier can appear |
-| `modifiers.fog-effect` | `blindness` | Fog effect: `blindness` or `darkness` |
 | `zombies.disabled` | `[]` | Special types that never spawn (`crawler`, `armored`, `spitter`, `boomer`, `toxic`, `longarm`, `riot`, `flamer`, `electric`, `guardian`) |
 
 ## Development and testing
