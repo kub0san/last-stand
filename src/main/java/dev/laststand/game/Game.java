@@ -3,6 +3,7 @@ package dev.laststand.game;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
+import dev.laststand.core.ShopRules;
 import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
 import dev.laststand.store.StateStore;
@@ -379,30 +380,46 @@ public final class Game implements ZombieHooks {
             return;
         }
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
-        // Reopen next tick so the title shows the new balance; inventories cannot change mid-click.
-        Bukkit.getScheduler().runTask(plugin, () -> { if (shopRefusal(player) == null) openShop(player); });
+        // Reopen next tick so the title shows the new balance; only if the same menu is still open (E closes it).
+        ShopMenu menu = player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu open ? open : null;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (menu != null && player.getOpenInventory().getTopInventory().getHolder() == menu
+                    && shopRefusal(player) == null) openShop(player);
+        });
     }
 
     /** Takes money only after every check has passed. @return the refusal, or null on success */
     private String purchase(Player player, ShopItem item) {
         UUID id = player.getUniqueId();
         int price = price(item);
-        if (wallet.balance(id) < price) return "Not enough money";
+        String refusal = ShopRules.money(wallet.balance(id), price);
+        if (refusal != null) return refusal;
         PlayerInventory inv = player.getInventory();
         if (item == ShopItem.REPAIR) {
             if (!match.repairShop(100)) return "The shop is already at full health";
         } else if (item == ShopItem.ARMOR) {
-            if (inv.getChestplate() != null && !inv.getChestplate().isEmpty()) return "You already have armor";
-            inv.setHelmet(new ItemStack(Material.IRON_HELMET));
-            inv.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
-            inv.setLeggings(new ItemStack(Material.IRON_LEGGINGS));
-            inv.setBoots(new ItemStack(Material.IRON_BOOTS));
+            boolean[] fill = ShopRules.armorToFill(worn(inv));
+            if (!ShopRules.any(fill)) return "You already have full armor";
+            if (fill[0]) inv.setHelmet(new ItemStack(Material.IRON_HELMET));
+            if (fill[1]) inv.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
+            if (fill[2]) inv.setLeggings(new ItemStack(Material.IRON_LEGGINGS));
+            if (fill[3]) inv.setBoots(new ItemStack(Material.IRON_BOOTS));
         } else {
             if (!fits(inv, new ItemStack(item.icon), item.amount)) return "Your inventory is full";
             inv.addItem(new ItemStack(item.icon, item.amount));
         }
         wallet.spend(id, price);
         return null;
+    }
+
+    /** @return helmet, chestplate, leggings, boots occupied, in that order */
+    private static boolean[] worn(PlayerInventory inv) {
+        return new boolean[]{occupied(inv.getHelmet()), occupied(inv.getChestplate()),
+                occupied(inv.getLeggings()), occupied(inv.getBoots())};
+    }
+
+    private static boolean occupied(ItemStack item) {
+        return item != null && !item.isEmpty();
     }
 
     private static boolean fits(PlayerInventory inv, ItemStack wanted, int amount) {
