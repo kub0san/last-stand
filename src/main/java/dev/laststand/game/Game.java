@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.core.BindRules;
 import dev.laststand.core.FogRule;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
@@ -214,6 +215,7 @@ public final class Game implements ZombieHooks {
             return;
         }
         tickDowned();
+        players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
         int alive = zombies.alive().size();
         if (match.phase() == Match.Phase.NIGHT) {
@@ -380,7 +382,7 @@ public final class Game implements ZombieHooks {
     private List<ItemStack> kit() {
         ItemStack token = new ItemStack(Material.EMERALD);
         token.editMeta(meta -> {
-            meta.displayName(Component.text("Shop (right-click by day)"));
+            meta.displayName(Component.text("Shop (right-click or F by day)"));
             meta.getPersistentDataContainer().set(shopKey, PersistentDataType.BYTE, (byte) 1);
         });
         List<ItemStack> kit = new ArrayList<>(List.of(new ItemStack(Material.STONE_SWORD),
@@ -558,6 +560,61 @@ public final class Game implements ZombieHooks {
     public boolean canFire(Player player) {
         Participant p = participant(player);
         return p != null && p.state == Participant.State.STANDING && match.running();
+    }
+
+    /** The offhand is a bind surface, not a hand, for participants from match start until they leave or it stops. */
+    public boolean offhandLocked(Player player) {
+        return match.phase() != Match.Phase.LOBBY && participant(player) != null;
+    }
+
+    /** F: reload the held flamethrower or open the shop, decided by the held item. */
+    void bind(Player player) {
+        if (!match.running()) return;
+        BindRules.Decision decision = bindDecision(player);
+        switch (decision.action()) {
+            case RELOAD -> reload(player);
+            case SHOP -> openShop(player);
+            case NONE -> hint(player);
+        }
+    }
+
+    /** Says what F would do right now, without doing it. */
+    void hint(Player player) {
+        if (!match.running()) return;
+        BindRules.Decision decision = bindDecision(player);
+        if (decision.hint() != null) player.sendActionBar(Component.text(decision.hint()));
+    }
+
+    private BindRules.Decision bindDecision(Player player) {
+        Participant p = participant(player);
+        boolean standing = p != null && p.state == Participant.State.STANDING;
+        ItemStack held = player.getInventory().getItemInMainHand();
+        boolean rodHeld = flame.isFlamethrower(held);
+        return BindRules.decide(standing, rodHeld, rodHeld ? flame.fuel(held) : 0, flame.fuelCapacity(),
+                rodHeld ? flame.canisters(player) : 0, isShopToken(held));
+    }
+
+    private void reload(Player player) {
+        if (!flame.reload(player)) return;
+        ItemStack rod = player.getInventory().getItemInMainHand();
+        player.sendActionBar(Component.text("Fuel " + flame.fuel(rod) + "/" + flame.fuelCapacity()
+                + " (" + flame.canisters(player) + " left)"));
+        player.playSound(player.getLocation(), Sound.ITEM_BUCKET_FILL_LAVA, 0.6f, 1.4f);
+    }
+
+    /** The offhand is a bind surface: anything that still reached it goes back to storage, or the floor. */
+    private void sweepOffhand(Player player) {
+        ItemStack off = player.getInventory().getItemInOffHand();
+        if (off == null || off.isEmpty()) return;
+        player.getInventory().setItemInOffHand(null);
+        player.getInventory().addItem(off).values()
+                .forEach(rest -> player.getWorld().dropItem(player.getLocation(), rest));
+        // addItem can target the offhand again when storage is full: never bounce it forever.
+        ItemStack bounced = player.getInventory().getItemInOffHand();
+        if (bounced != null && !bounced.isEmpty()) {
+            player.getInventory().setItemInOffHand(null);
+            player.getWorld().dropItem(player.getLocation(), bounced);
+        }
     }
 
     @Override

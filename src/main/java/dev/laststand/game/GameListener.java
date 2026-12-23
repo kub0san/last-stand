@@ -1,20 +1,32 @@
 package dev.laststand.game;
 
+import dev.laststand.core.OffhandRules;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketEntityEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.PlayerInventory;
 
 public final class GameListener implements Listener {
     private final Game game;
@@ -59,9 +71,58 @@ public final class GameListener implements Listener {
                 && game.participant(e.getPlayer()) != null) e.setCancelled(true);
     }
 
+    /** F is the bind key during a match, never a hand swap. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSwapHands(PlayerSwapHandItemsEvent e) {
+        Player player = e.getPlayer();
+        if (!game.offhandLocked(player)) return;
+        e.setCancelled(true);
+        // F in the shop is only eaten; the bind never runs under an open menu.
+        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu)) game.bind(player);
+    }
+
+    /** No offhand item use during a match: shields, food, throwables and the like. */
+    @EventHandler // air clicks arrive pre-cancelled, so no ignoreCancelled
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getHand() != EquipmentSlot.OFF_HAND || e.getAction() == Action.PHYSICAL) return;
+        if (e.getItem() != null && game.offhandLocked(e.getPlayer())) e.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBucketEmpty(PlayerBucketEmptyEvent e) { cancelOffhand(e.getPlayer(), e.getHand(), e); }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBucketFill(PlayerBucketFillEvent e) { cancelOffhand(e.getPlayer(), e.getHand(), e); }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBucketEntity(PlayerBucketEntityEvent e) { cancelOffhand(e.getPlayer(), e.getHand(), e); }
+
+    private void cancelOffhand(Player player, EquipmentSlot hand, Cancellable event) {
+        if (hand == EquipmentSlot.OFF_HAND && game.offhandLocked(player)) event.setCancelled(true);
+    }
+
+    /** Offhand entity use is locked; item frames stay protected as before for everyone else. */
+    @EventHandler(ignoreCancelled = true)
+    public void onInteractEntity(PlayerInteractEntityEvent e) {
+        if (e.getHand() == EquipmentSlot.OFF_HAND && game.offhandLocked(e.getPlayer())) {
+            e.setCancelled(true);
+            return;
+        }
+        if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY || game.participant(e.getPlayer()) == null) return;
+        if (e.getRightClicked() instanceof ItemFrame) e.setCancelled(true);
+    }
+
+    /** The hint follows the held item; the action bar is shared, so it is one-shot. */
+    @EventHandler
+    public void onHeld(PlayerItemHeldEvent e) { game.hint(e.getPlayer()); }
+
     @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player player)) return;
+        if (game.offhandLocked(player) && touchesOffhand(e)) {
+            e.setCancelled(true);
+            return;
+        }
         if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY || game.participant(player) == null) return;
         Inventory top = e.getView().getTopInventory();
         if (top == e.getView().getBottomInventory()) return;
@@ -72,20 +133,28 @@ public final class GameListener implements Listener {
         }
     }
 
+    private static boolean touchesOffhand(InventoryClickEvent e) {
+        return e.getClick() == ClickType.SWAP_OFFHAND
+                || e.getClickedInventory() instanceof PlayerInventory && e.getSlot() == OffhandRules.SLOT;
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent e) {
         if (!(e.getWhoClicked() instanceof Player player)) return;
+        if (game.offhandLocked(player)) {
+            int topSize = e.getView().getTopInventory().getSize();
+            for (int raw : e.getRawSlots()) {
+                if (OffhandRules.isOffhandRawSlot(raw, topSize)) {
+                    e.setCancelled(true);
+                    return;
+                }
+            }
+        }
         if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY || game.participant(player) == null) return;
         int topSize = e.getView().getTopInventory().getSize();
         for (int slot : e.getRawSlots()) {
             if (slot < topSize) { e.setCancelled(true); return; }
         }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onItemFrame(PlayerInteractEntityEvent e) {
-        if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY || game.participant(e.getPlayer()) == null) return;
-        if (e.getRightClicked() instanceof ItemFrame) e.setCancelled(true);
     }
 
     @EventHandler

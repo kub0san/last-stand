@@ -23,6 +23,7 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 - **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
 - **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
 - **Weapons** — the kit supplies a Grenade Launcher (ballistic arc, area blast) and a Flamethrower (short-range cone with burn over time); both only hurt the horde, never blocks or players. Ammo and fuel live on the item, with dawn refills; tune them under `weapons` in `config.yml`.
+- **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with the Flamethrower held it reloads from a Fuel Canister in your inventory, and with the Shop emerald held it opens the shop. The action bar says what F would do.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
 - **Build rules** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist.
 - **Map presets** — `testmap` (flat default arena), `firstmap` (arena with shop hall, lanes and cover) and `subwaymap` (underground subway station).
