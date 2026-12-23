@@ -4,7 +4,6 @@ import dev.laststand.core.BlockPos;
 import dev.laststand.core.PlacedBlocks;
 import java.io.File;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -119,12 +118,11 @@ public final class StateStore {
 
     /** Puts a saved inventory back by slot, with its location and game mode. */
     public static void apply(Player player, SavedPlayer saved) {
-        ItemStack[] contents = new ItemStack[player.getInventory().getSize()];
-        Arrays.fill(contents, new ItemStack(Material.AIR));
+        // Slot by slot: never rely on getSize(), which could leave armour or offhand behind.
+        player.getInventory().clear();
         saved.items().forEach((slot, item) -> {
-            if (slot >= 0 && slot < contents.length) contents[slot] = item;
+            if (slot >= 0) player.getInventory().setItem(slot, item);
         });
-        player.getInventory().setContents(contents);
         World world = saved.world() == null ? null : Bukkit.getWorld(saved.world());
         if (world != null) {
             player.teleport(new Location(world, saved.x(), saved.y(), saved.z(), saved.yaw(), saved.pitch()));
