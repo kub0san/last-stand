@@ -25,3 +25,37 @@ stragglers:        # seconds idle, or seconds after the last spawn for the backs
   glow-seconds: 45
   remove-seconds: 90
   backstop-seconds: 480
+map-presets: true   # testmap/firstmap/subwaymap overwrite the whole arena
+boss:
+  scale: 1.4       # 1.0 where ceilings are low
+shop:
+  range: 12        # blocks from the core
+  night-bonus: 100
+modifiers:
+  enabled: true
+  from-night: 3
+  fog-effect: blindness   # or darkness, which is milder and pulses
+zombies:
+  disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian
+weapons:
+  grenade-launcher:
+    enabled: true
+    projectile-speed: 1.25
+    damage: 45.0
+    radius: 4.0
+    knockback: 0.8
+    cooldown-ticks: 30
+    initial-ammo: 4
+    dawn-ammo: 2
+  flamethrower:
+    enabled: true
+    range: 7.0
+    spread: 0.65
+    damage-per-second: 12.0
+    burn-duration-ticks: 40
+    burn-damage-per-second: 6.0
+    fuel-capacity: 100
+    fuel-consumption-per-second: 20
+    refuel-amount: 100
+    knockback: 0.15
+    damage-interval-ticks: 5

@@ -17,9 +17,12 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 
 - **Day/night match loop** — build by day, fight by night; configurable night count and day length.
 - **Ready vote** — during the day, players can ready up to skip the remaining day.
-- **Zombie types** — Walkers (melee) and Climbers (can scale walls).
-- **Wave scaling** — wave size scales with night number and player count, and zombie health increases each night; every fifth night is larger.
+- **Zombie types** — Walkers (melee), Climbers (scale walls), Runners (fast, night 3+), Bombers (2 s fuse, night 7+) and the Brute boss (nights 5, 10 and 15), plus ten specials that replace walkers from night 2 on: Crawler, Armored, Spitter, Boomer, Toxic, Long Arm, Riot, Flamer, Electric and Guardian (see `config.yml` `zombies.disabled`).
+- **Wave scaling** — wave size scales with night number and player count, and zombie health increases each night; every fifth night brings a Brute.
 - **Shop core** — has its own health pool; zombies damage it when they reach it.
+- **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
+- **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
+- **Weapons** — the kit supplies a Grenade Launcher (ballistic arc, area blast) and a Flamethrower (short-range cone with burn over time); both only hurt the horde, never blocks or players. Ammo and fuel live on the item, with dawn refills; tune them under `weapons` in `config.yml`.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
 - **Build rules** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist.
 - **Map presets** — `testmap` (flat default arena), `firstmap` (arena with shop hall, lanes and cover) and `subwaymap` (underground subway station).
@@ -64,8 +67,9 @@ All commands are under `/laststand` (alias `/lstand`). `join`, `leave` and `read
 | `/laststand start [dry]` | Start a match; `dry` runs without players (console-friendly) |
 | `/laststand stop` | Stop the current match |
 | `/laststand skip` | Skip the current day |
+| `/laststand modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
 | `/laststand status` | Show phase, night, shop health, placed blocks and live zombies |
-| `/laststand spawn <type> [count]` | Spawn zombies (`WALKER` or `CLIMBER`, 1–50 at a time) |
+| `/laststand spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
 | `/laststand wall <z> <height> [material]` | Place a wall across the arena at `z` |
 | `/laststand clear` | Remove all live zombies |
 | `/laststand reset` | Remove zombies and all player-placed blocks (lobby only) |
@@ -73,7 +77,7 @@ All commands are under `/laststand` (alias `/lstand`). `join`, `leave` and `read
 | `/laststand firstmap` | Build the first map preset (lobby only) |
 | `/laststand subwaymap` | Build the subway map preset (lobby only) |
 
-The map presets overwrite blocks inside the configured arena. Run them in the lobby before starting a match.
+The map presets overwrite blocks inside the configured arena. Run them in the lobby before starting a match, and only when `map-presets: true` (they are refused otherwise).
 
 ## Permissions
 
@@ -103,6 +107,16 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `match.revive-seconds` | `5` | Time needed to revive a downed player |
 | `match.bleed-seconds` | `30` | Bleed-out time before a downed player is out |
 | `stragglers` | see file | Seconds idle before a straggler glows (`45`) and is removed (`90`), and the wave backstop after the last spawn (`480`) |
+| `map-presets` | `true` | Allow `testmap`/`firstmap`/`subwaymap` to overwrite the arena |
+| `boss.scale` | `1.4` | Brute size; lower it (`1.0`) on maps with low ceilings |
+| `shop.range` | `12` | Maximum distance from the core to use the shop |
+| `shop.night-bonus` | `100` | Cash for surviving a night |
+| `shop.prices.*` | optional | Per-item price overrides (`planks`, `cobble`, `bricks`, `arrows`, `bread`, `sword`, `crossbow`, `armor`, `repair`) |
+| `rewards.*` | optional | Kill reward overrides per zombie type (`walker`, `climber`, `runner`, `bomber`, `boss`) |
+| `modifiers.enabled` | `true` | Enable night modifiers |
+| `modifiers.from-night` | `3` | First night a modifier can appear |
+| `modifiers.fog-effect` | `blindness` | Fog effect: `blindness` or `darkness` |
+| `zombies.disabled` | `[]` | Special types that never spawn (`crawler`, `armored`, `spitter`, `boomer`, `toxic`, `longarm`, `riot`, `flamer`, `electric`, `guardian`) |
 
 ## Development and testing
 

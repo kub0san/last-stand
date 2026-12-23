@@ -73,7 +73,9 @@ public final class BuildListener implements Listener {
         Block b = e.getBlock();
         if (!arena.isPlaced(b)) return;
         arena.placed().remove(Arena.pos(b));
-        e.getPlayer().getInventory().addItem(new ItemStack(b.getType())); // refund
+        var leftover = e.getPlayer().getInventory().addItem(new ItemStack(b.getType()));
+        leftover.values().forEach(item -> e.getPlayer().getWorld()
+                .dropItem(e.getPlayer().getLocation(), item));
     }
 
     @EventHandler(ignoreCancelled = true)

@@ -30,6 +30,8 @@ final class ZombieGoal implements Goal<Zombie> {
     private long nextPath, nextAttack, nextClaw, nextShopHit;
     private final ZombieHooks hooks;
     private boolean climbing;
+    private long fuse; // 0 = not lit
+    private final Abilities abilities;
     private double sampleX, sampleZ;
     private boolean sampled;
 
@@ -40,6 +42,7 @@ final class ZombieGoal implements Goal<Zombie> {
         this.key = key;
         this.zombie = zombie;
         this.type = type;
+        this.abilities = new Abilities(zombie, type);
         this.arena = arena;
     }
 
@@ -50,6 +53,11 @@ final class ZombieGoal implements Goal<Zombie> {
     @Override
     public void tick() {
         long now = Bukkit.getCurrentTick();
+        if (fuse > 0) {
+            idle.progress(zombie.getUniqueId(), now);
+            if (now >= fuse) explode();
+            return;
+        }
         boolean repath = now >= nextPath;
         if (repath) {
             nextPath = now + 20;
@@ -65,8 +73,18 @@ final class ZombieGoal implements Goal<Zombie> {
         Vector toGoal = goal.toVector().subtract(here.toVector()).setY(0);
         double distance = toGoal.length();
 
-        if (target != null && here.distanceSquared(goal) <= 4 && zombie.hasLineOfSight(target)) {
+        if (abilities.tick(now, this::attackable, goal)) {
+            idle.progress(zombie.getUniqueId(), now);
+            stuck.reset();
+            return;
+        }
+
+        if (target != null && here.distanceSquared(goal) <= type.reach() * type.reach() && zombie.hasLineOfSight(target)) {
             zombie.lookAt(target);
+            if (type.explodes) {
+                ignite(now);
+                return;
+            }
             if (now >= nextAttack) {
                 nextAttack = now + 20;
                 zombie.swingMainHand();
@@ -81,7 +99,7 @@ final class ZombieGoal implements Goal<Zombie> {
             if (now >= nextShopHit) {
                 nextShopHit = now + 20;
                 zombie.swingMainHand();
-                hooks.hitShop();
+                hooks.hitShop(type.shopDamage);
                 idle.progress(zombie.getUniqueId(), now);
             }
             stuck.reset();
@@ -96,7 +114,8 @@ final class ZombieGoal implements Goal<Zombie> {
         if (repath) zombie.getPathfinder().moveTo(goal, 1.0);
         if (stuck.progress(distance, now) && now >= nextClaw) {
             nextClaw = now + 20;
-            claw(here, dir);
+            if (type.explodes && obstacle(here, dir) != null) ignite(now);
+            else claw(here, dir);
         }
     }
 
@@ -167,12 +186,29 @@ final class ZombieGoal implements Goal<Zombie> {
         return true;
     }
 
+    /** Two seconds of warning, so players can kill the bomber or move away. */
+    private void ignite(long now) {
+        fuse = now + 40;
+        zombie.getPathfinder().stopPathfinding();
+        zombie.setGlowing(true);
+        arena.world().playSound(zombie.getLocation(), Sound.ENTITY_TNT_PRIMED, 1.5f, 1f);
+    }
+
+    /** BuildListener limits the block damage to player-placed blocks. */
+    private void explode() {
+        Location at = zombie.getLocation().add(0, 1, 0);
+        arena.world().createExplosion(at, 2.5f, false, true, zombie);
+        hooks.forget(zombie);
+        zombie.remove();
+    }
+
     private void claw(Location here, Vector dir) {
         Block block = obstacle(here, dir);
         if (block == null) return;
         zombie.swingMainHand();
         int needed = arena.toughness(block.getType());
-        int hits = arena.placed().hit(Arena.pos(block));
+        int hits = 0;
+        for (int i = 0; i < type.claw; i++) hits = arena.placed().hit(Arena.pos(block));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
         Location at = block.getLocation();
         boolean broken = hits >= needed;
@@ -193,7 +229,7 @@ final class ZombieGoal implements Goal<Zombie> {
                 dir.clone().multiply(1.1), dir.clone().multiply(1.1).setY(1),
                 new Vector(0.7, 0, 0), new Vector(-0.7, 0, 0), new Vector(0, 0, 0.7), new Vector(0, 0, -0.7),
                 new Vector(0.7, 1, 0), new Vector(-0.7, 1, 0), new Vector(0, 1, 0.7), new Vector(0, 1, -0.7),
-                new Vector(0, 2, 0)
+                new Vector(0, 2, 0), dir.clone().multiply(1.1).setY(2)
         };
         for (Vector offset : offsets) {
             Block b = here.clone().add(offset).getBlock();

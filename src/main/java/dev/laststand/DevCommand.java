@@ -4,6 +4,7 @@ import dev.laststand.arena.Arena;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.BuildRules.Verdict;
 import dev.laststand.core.Match;
+import dev.laststand.core.Modifier;
 import dev.laststand.game.Game;
 import java.util.Set;
 import org.bukkit.entity.Player;
@@ -20,8 +21,10 @@ final class DevCommand implements CommandExecutor {
     private final Arena arena;
     private final ZombieSpawner zombies;
     private final Game game;
+    private final boolean mapPresets;
 
-    DevCommand(Arena arena, ZombieSpawner zombies, Game game) {
+    DevCommand(Arena arena, ZombieSpawner zombies, Game game, boolean mapPresets) {
+        this.mapPresets = mapPresets;
         this.game = game;
         this.arena = arena;
         this.zombies = zombies;
@@ -37,6 +40,10 @@ final class DevCommand implements CommandExecutor {
         }
         if (Set.of("testmap", "firstmap", "subwaymap", "reset").contains(sub) && game.match().phase() != Match.Phase.LOBBY) {
             sender.sendMessage("Stop the match first");
+            return true;
+        }
+        if (!mapPresets && Set.of("testmap", "firstmap", "subwaymap").contains(sub)) {
+            sender.sendMessage("Map presets overwrite the world and are off. Set map-presets: true to allow them.");
             return true;
         }
         try {
@@ -80,6 +87,8 @@ final class DevCommand implements CommandExecutor {
                     for (int i = 0; i < count; i++) zombies.spawn(type, 1);
                     sender.sendMessage("Spawned " + count + " " + type);
                 }
+                case "modifier" -> sender.sendMessage(
+                        game.forceModifier(Modifier.valueOf(args[1].toUpperCase(Locale.ROOT))));
                 case "status" -> {
                     var m = game.match();
                     sender.sendMessage("phase=" + m.phase() + " night=" + m.night() + " shop=" + m.shop());
@@ -95,7 +104,8 @@ final class DevCommand implements CommandExecutor {
                 default -> { return false; }
             }
         } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException e) {
-            return false;
+            sender.sendMessage("Bad arguments for /laststand " + sub + " - " + command.getUsage());
+            return true;
         }
         return true;
     }
@@ -129,6 +139,16 @@ final class DevCommand implements CommandExecutor {
                 arena.world().getBlockAt(x, floor, z).setType(edge ? Material.BARRIER : Material.SMOOTH_STONE);
                 for (int y = floor + 1; y <= b.max().y(); y++) {
                     arena.world().getBlockAt(x, y, z).setType(edge ? Material.BARRIER : Material.AIR);
+                }
+            }
+        }
+        // subwayMap decorates past the arena edge (north tunnels, south passage); reset that band too.
+        for (int z = b.min().z() - 4; z <= b.max().z() + 4; z++) {
+            if (z >= b.min().z() - 1 && z <= b.max().z() + 1) continue; // the main loop already covers this
+            for (int x = b.min().x(); x <= b.max().x(); x++) {
+                for (int yy = b.min().y(); yy <= b.max().y(); yy++) {
+                    arena.world().getBlockAt(x, yy, z).setType(
+                            yy < floor ? Material.STONE : yy == floor ? Material.SMOOTH_STONE : Material.AIR);
                 }
             }
         }
@@ -212,7 +232,7 @@ final class DevCommand implements CommandExecutor {
 
         // Raised back platform as a last line of defence, with a slab step.
         fill(-5, y, 7, 5, y, 8, Material.STONE_BRICKS);
-        fill(-3, y, 6, 3, y, 6, Material.OAK_SLAB);
+        fill(-3, y, 9, 3, y, 9, Material.OAK_SLAB);
     }
 
     /**

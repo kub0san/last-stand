@@ -4,7 +4,12 @@ import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildListener;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
+import dev.laststand.game.ShopListener;
 import dev.laststand.store.StateStore;
+import dev.laststand.weapon.FlameListener;
+import dev.laststand.weapon.Flamethrower;
+import dev.laststand.weapon.GrenadeLauncher;
+import dev.laststand.weapon.GrenadeListener;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.Objects;
 import org.bukkit.World;
@@ -34,11 +39,17 @@ public final class LastStandPlugin extends JavaPlugin {
         game = new Game(this, arena, zombies, store);
         store.startFlush(this, arena.placed());
         zombies.hooks(game);
+        GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire);
+        Flamethrower flame = new Flamethrower(this, zombies, game::canFire);
+        game.weapons(grenade, flame);
+        getServer().getPluginManager().registerEvents(new GrenadeListener(grenade), this);
+        getServer().getPluginManager().registerEvents(new FlameListener(flame), this);
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
+        getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         Objects.requireNonNull(getCommand("laststand"))
-                .setExecutor(new DevCommand(arena, zombies, game));
+                .setExecutor(new DevCommand(arena, zombies, game, getConfig().getBoolean("map-presets", true)));
     }
 
     @Override

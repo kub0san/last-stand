@@ -6,16 +6,33 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Added
 
+- Grenade Launcher and Flamethrower kit weapons: a ballistic snowball-tossed charge with an area blast, and a short-range flame cone with burn over time. Ammo/fuel are carried on the item with dawn refills and every number is configurable under `weapons`. Both damage only managed zombies and never blocks, players or the arena.
 - Repository documentation: README, CONTRIBUTING, SECURITY, CHANGELOG, GPL-3.0 license, CI workflow, Dependabot config, issue templates and a pull request template.
+- Per-player cash (`Wallet`): kill rewards per zombie type and a night-survival bonus, reset each match; late joiners get the night bonuses they missed.
+- Shop: an emerald shop item opens a 9-slot shop by day near the core, selling blocks, food, arrows, weapons, armor and shop repair. Prices and rewards are configurable.
+- Runner zombies (night 3+), Bomber zombies (night 7+, 2 s fuse, break only player-placed blocks) and the Brute boss (nights 5, 10 and 15; 5x claw and shop damage; HP on the boss bar).
+- Night modifiers from night 3: Thick Fog, Swarm and Climber Night, announced at dawn and never twice in a row; `/laststand modifier` forces one.
+- Ten special zombie types that replace some walkers from night 2 on (12% rising to 55%): Crawler, Armored, Spitter, Boomer, Toxic, Long Arm, Riot, Flamer, Electric and Guardian, each with its own look and power. `zombies.disabled` turns types off; dawn announces debuts.
+- Riot shields block arrows and bolts from the front; Boomer blasts break only player-placed blocks; Spitter and Toxic leave poison clouds on death.
+- `map-presets` config switch to disable the map preset commands.
 
 ### Changed
 
 - Straggler removal is per zombie by idle time: glow at 45 s, remove at 90 s, with a 480 s backstop after the last spawn. Real climbs and other progress keep a zombie alive.
 - Saved inventories and placed blocks persist to `state.yml`, written atomically, so a crash no longer loses items or leaves unbreakable blocks. Leftover state is restored on join or reconnect.
 - `subwaymap` spawn is 70 blocks from the core.
+- Starting kit is gear only; dawn gives arrows instead of a refill kit, and everything else is bought.
+- Every fifth night brings a Brute instead of the old flat 30% wave size bonus.
+- A stuck Brute is sent back to a spawn instead of being removed as a straggler.
 
 ### Fixed
 
+- Shop: buying the armor set no longer overwrites worn pieces (only empty slots are filled), and the menu no longer reopens after the player closes it post-purchase.
+- Shop: leaving and rejoining mid-match no longer repeats the catch-up cash, while a rejoin still receives the kit (a player who left was restored to their lobby inventory).
+- Modifiers: `/laststand modifier` is refused when `modifiers.enabled` is false.
+- Zombies: an exploded Bomber is dropped from the spawner bookkeeping (max-alive throttle, boss bar and status counts).
+- Config: `map-presets` now defaults to `true` in code, matching the documented default; installs without the key can run the map presets again.
+- Dev: bad `/laststand` arguments print the usage line; map presets reset the subway overhang past the arena edge; a full inventory no longer loses the block refund on break; the first map slab step no longer overwrites the shop wall.
 - README: `blocks` values are the claw hits needed to break a block, not counts.
 
 ## [0.1.0] - Unreleased

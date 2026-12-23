@@ -1,9 +1,16 @@
 package dev.laststand.game;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.core.FogRule;
 import dev.laststand.core.Match;
+import dev.laststand.core.Modifier;
+import dev.laststand.core.Rewards;
+import dev.laststand.core.ShopRules;
+import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
 import dev.laststand.store.StateStore;
+import dev.laststand.weapon.Flamethrower;
+import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.zombie.*;
 import java.util.*;
 import net.kyori.adventure.bossbar.BossBar;
@@ -14,7 +21,11 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 /** Runs one match on the one arena. Main thread only. */
@@ -27,6 +38,7 @@ public final class Game implements ZombieHooks {
     private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
     private final Set<UUID> ready = new HashSet<>();
+    private final Set<UUID> granted = new HashSet<>();
     private final Deque<ZombieType> queue = new ArrayDeque<>();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
@@ -35,6 +47,12 @@ public final class Game implements ZombieHooks {
     private double healthMultiplier = 1;
     private int sinceAllSpawned, endingIn;
     private boolean dryRun;
+    private Modifier modifier = Modifier.NONE;
+    private final Wallet wallet = new Wallet();
+    private final NamespacedKey shopKey;
+    private final int nightBonus, shopRange;
+    private GrenadeLauncher grenade;
+    private Flamethrower flame;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
         this.plugin = plugin;
@@ -42,6 +60,10 @@ public final class Game implements ZombieHooks {
         this.zombies = zombies;
         this.store = store;
         var cfg = plugin.getConfig();
+        shopKey = new NamespacedKey(plugin, "shop_token");
+        nightBonus = cfg.getInt("shop.night-bonus", 100);
+        shopRange = cfg.getInt("shop.range", 12);
+        zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
         match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 60),
                 cfg.getInt("match.shop-health", 1000));
         shopHit = cfg.getInt("match.shop-hit", 5);
@@ -54,6 +76,11 @@ public final class Game implements ZombieHooks {
         List<Integer> p = cfg.getIntegerList("player-spawn");
         if (p.size() != 3) throw new IllegalStateException("config: player-spawn needs [x, y, z]");
         playerSpawn = new Location(arena.world(), p.get(0) + 0.5, p.get(1), p.get(2) + 0.5);
+    }
+
+    public void weapons(GrenadeLauncher grenade, Flamethrower flame) {
+        this.grenade = grenade;
+        this.flame = flame;
     }
 
     public Match match() { return match; }
@@ -70,8 +97,11 @@ public final class Game implements ZombieHooks {
         players.put(player.getUniqueId(), p);
         if (match.running()) {
             enter(p);
-            // Late joiners wait for dawn so they cannot be used as a free revive.
-            p.give(kit(true));
+            // The kit is safe to repeat: it only leaves with the restored pre-match inventory.
+            p.give(kit());
+            if (granted.add(player.getUniqueId())) {
+                wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
+            }
             if (match.phase() == Match.Phase.NIGHT) p.out();
         }
         return true;
@@ -85,6 +115,8 @@ public final class Game implements ZombieHooks {
     }
 
     public boolean leave(Player player) {
+        closeShop(player);
+        if (players.containsKey(player.getUniqueId())) clearFog(player);
         Participant p = players.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
@@ -126,7 +158,11 @@ public final class Game implements ZombieHooks {
         match.start();
         ready.clear();
         players.values().forEach(this::enter);
-        players.values().forEach(p -> p.give(kit(true)));
+        wallet.clear();
+        granted.clear();
+        granted.addAll(players.keySet()); // the start cash below counts as their grant
+        modifier = Modifier.NONE;
+        players.values().forEach(p -> p.give(kit()));
         arena.world().setTime(1000);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::second, 20, 20);
         announce("Night 1 is coming", "Build your defenses");
@@ -143,8 +179,13 @@ public final class Game implements ZombieHooks {
         if (task != null) task.cancel();
         task = null;
         zombies.clear();
+        if (grenade != null) grenade.clear();
+        if (flame != null) flame.clear();
         queue.clear();
         ready.clear();
+        players.values().forEach(p -> closeShop(p.player));
+        clearFog();
+        modifier = Modifier.NONE;
         if (match.phase() != Match.Phase.LOBBY) {
             players.values().forEach(p -> {
                 p.player.hideBossBar(bar);
@@ -165,19 +206,23 @@ public final class Game implements ZombieHooks {
             return;
         }
         tickDowned();
+        applyFog();
         int alive = zombies.alive().size();
         if (match.phase() == Match.Phase.NIGHT) {
             if (!queue.isEmpty()) {
                 // Spawn faster for bigger teams so nights stay about as long.
                 for (int i = 0; i < 1 + players.size() / 4 && !queue.isEmpty() && alive < maxAlive; i++, alive++) {
-                    zombies.spawn(queue.poll(), healthMultiplier);
+                    ZombieType type = queue.poll();
+                    double scale = type == ZombieType.BOSS ? 0.5 + 0.25 * Math.max(1, players.size()) : 1;
+                    zombies.spawn(type, healthMultiplier * scale);
                 }
             } else {
                 sinceAllSpawned++;
                 for (Zombie z : zombies.alive()) {
                     long idle = zombies.idleTicks(z);
                     if (idle >= removeSeconds * 20L) {
-                        z.remove(); // only the straggler, not a zombie still breaking a wall
+                        if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
+                        else z.remove(); // only the straggler, not a zombie still breaking a wall
                     } else if (idle >= glowSeconds * 20L) {
                         z.setGlowing(true);
                     }
@@ -202,17 +247,23 @@ public final class Game implements ZombieHooks {
     }
 
     private void startNight() {
-        Wave wave = Wave.of(match.night(), players.size());
-        List<ZombieType> list = new ArrayList<>(Collections.nCopies(wave.walkers(), ZombieType.WALKER));
+        Wave wave = modifier.apply(Wave.of(match.night(), players.size()));
+        List<ZombieType> list = new ArrayList<>(
+                SpecialMix.apply(match.night(), wave.walkers(), disabledTypes(), new Random()));
         list.addAll(Collections.nCopies(wave.climbers(), ZombieType.CLIMBER));
+        list.addAll(Collections.nCopies(wave.runners(), ZombieType.RUNNER));
+        list.addAll(Collections.nCopies(wave.bombers(), ZombieType.BOMBER));
         Collections.shuffle(list);
+        for (int i = 0; i < wave.bosses(); i++) list.add(list.size() / 2, ZombieType.BOSS);
+        players.values().forEach(p -> closeShop(p.player));
         queue.clear();
         queue.addAll(list);
         healthMultiplier = wave.healthMultiplier();
         sinceAllSpawned = 0;
         ready.clear();
         arena.world().setTime(18000);
-        announce("Night " + match.night(), wave.total() + " zombies");
+        announce("Night " + match.night(), modifier == Modifier.NONE ? wave.total() + " zombies"
+                : modifier.title + ": " + wave.total() + " zombies");
     }
 
     private void startDay() {
@@ -221,29 +272,199 @@ public final class Game implements ZombieHooks {
         for (Participant p : players.values()) {
             if (p.state != Participant.State.STANDING) p.stand(playerSpawn, 20);
             p.heal();
-            p.give(kit(false));
+            wallet.add(p.player.getUniqueId(), nightBonus);
+            grenade.refill(p.player);
+            List<ItemStack> dawn = new ArrayList<>();
+            dawn.add(new ItemStack(Material.ARROW, 8));
+            if (flame.enabled()) dawn.add(flame.fuelItem());
+            p.give(dawn);
+            p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
+                    + wallet.balance(p.player.getUniqueId())));
         }
+        clearFog();
+        var cfg = plugin.getConfig();
+        modifier = cfg.getBoolean("modifiers.enabled", true)
+                ? Modifier.roll(match.night(), cfg.getInt("modifiers.from-night", 3), modifier, new Random())
+                : Modifier.NONE;
         announce("Dawn", "Night " + match.night() + " is next");
+        warn();
+        for (ZombieType debut : SpecialMix.debuts(match.night(), disabledTypes())) {
+            Component notice = Component.text("New tonight: " + debut.label());
+            players.values().forEach(p -> p.player.sendMessage(notice));
+        }
+    }
+
+    private Set<ZombieType> disabledTypes() {
+        Set<ZombieType> disabled = EnumSet.noneOf(ZombieType.class);
+        for (String name : plugin.getConfig().getStringList("zombies.disabled")) {
+            try {
+                disabled.add(ZombieType.valueOf(name.toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("config: unknown zombie type " + name);
+            }
+        }
+        return disabled;
     }
 
     private void end(String title, String subtitle) {
+        clearFog();
         zombies.clear();
         queue.clear();
         announce(title, subtitle);
         endingIn = 10;
     }
 
-    /** Temporary supplies until the shop exists. */
-    private List<ItemStack> kit(boolean first) {
-        List<ItemStack> items = new ArrayList<>();
-        if (first) {
-            items.add(new ItemStack(Material.STONE_SWORD));
-            items.add(new ItemStack(Material.BOW));
+    // ---- night modifiers ----
+
+    private void warn() {
+        if (modifier == Modifier.NONE) return;
+        Component message = Component.text("Tonight: " + modifier.title + ". " + modifier.warning);
+        players.values().forEach(p -> p.player.sendMessage(message));
+    }
+
+    /** For testing: choose the coming night's modifier by day. */
+    public String forceModifier(Modifier forced) {
+        if (match.phase() != Match.Phase.DAY) return "Only during the day";
+        if (!plugin.getConfig().getBoolean("modifiers.enabled", true)) return "Modifiers are disabled";
+        modifier = forced;
+        warn();
+        return "Tonight: " + forced.name();
+    }
+
+    private PotionEffectType fogType() {
+        return "darkness".equalsIgnoreCase(plugin.getConfig().getString("modifiers.fog-effect"))
+                ? PotionEffectType.DARKNESS : PotionEffectType.BLINDNESS;
+    }
+
+    /** Short effects refreshed every second, so nothing lingers if the game stops. */
+    private void applyFog() {
+        PotionEffect fog = new PotionEffect(fogType(), 100, 0, false, false, false);
+        for (Participant p : players.values()) {
+            switch (FogRule.eachSecond(modifier == Modifier.FOG, match.phase() == Match.Phase.NIGHT,
+                    p.state == Participant.State.OUT)) {
+                case APPLY -> p.player.addPotionEffect(fog);
+                case CLEAR -> clearFog(p.player);
+                case NONE -> { }
+            }
         }
-        items.add(new ItemStack(Material.ARROW, 32));
-        items.add(new ItemStack(Material.OAK_PLANKS, first ? 32 : 16));
-        items.add(new ItemStack(Material.BREAD, first ? 8 : 4));
-        return items;
+    }
+
+    private void clearFog() {
+        if (modifier == Modifier.FOG) players.values().forEach(p -> clearFog(p.player));
+    }
+
+    private void clearFog(Player player) {
+        if (modifier == Modifier.FOG) player.removePotionEffect(fogType());
+    }
+
+    /** Starting gear. Everything after this is bought. */
+    private List<ItemStack> kit() {
+        ItemStack token = new ItemStack(Material.EMERALD);
+        token.editMeta(meta -> {
+            meta.displayName(Component.text("Shop (right-click by day)"));
+            meta.getPersistentDataContainer().set(shopKey, PersistentDataType.BYTE, (byte) 1);
+        });
+        List<ItemStack> kit = new ArrayList<>(List.of(new ItemStack(Material.STONE_SWORD),
+                new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
+                new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8), token));
+        if (grenade.enabled()) kit.add(grenade.item());
+        if (flame.enabled()) {
+            kit.add(flame.item());
+            kit.add(flame.fuelItem());
+        }
+        return kit;
+    }
+
+    // ---- shop ----
+
+    boolean isShopToken(ItemStack item) {
+        return item != null && item.hasItemMeta()
+                && item.getItemMeta().getPersistentDataContainer().has(shopKey, PersistentDataType.BYTE);
+    }
+
+    private int price(ShopItem item) {
+        return Math.max(0, plugin.getConfig().getInt("shop.prices." + item.name().toLowerCase(Locale.ROOT), item.price));
+    }
+
+    /** @return why this player cannot shop now, or null */
+    private String shopRefusal(Player player) {
+        Participant p = participant(player);
+        if (p == null || p.state != Participant.State.STANDING) return "You can't shop right now";
+        if (match.phase() != Match.Phase.DAY) return "The shop is only open by day";
+        if (!player.getWorld().equals(arena.world())
+                || player.getLocation().distanceSquared(arena.core()) > shopRange * shopRange) {
+            return "Get closer to the shop";
+        }
+        return null;
+    }
+
+    void openShop(Player player) {
+        String refusal = shopRefusal(player);
+        if (refusal != null) player.sendActionBar(Component.text(refusal));
+        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), this::price).getInventory());
+    }
+
+    void buy(Player player, ShopItem item) {
+        String refusal = shopRefusal(player);
+        if (refusal == null) refusal = purchase(player, item);
+        if (refusal != null) {
+            player.sendActionBar(Component.text(refusal));
+            return;
+        }
+        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+        // Reopen next tick so the title shows the new balance; only if the same menu is still open (E closes it).
+        ShopMenu menu = player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu open ? open : null;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (menu != null && player.getOpenInventory().getTopInventory().getHolder() == menu
+                    && shopRefusal(player) == null) openShop(player);
+        });
+    }
+
+    /** Takes money only after every check has passed. @return the refusal, or null on success */
+    private String purchase(Player player, ShopItem item) {
+        UUID id = player.getUniqueId();
+        int price = price(item);
+        String refusal = ShopRules.money(wallet.balance(id), price);
+        if (refusal != null) return refusal;
+        PlayerInventory inv = player.getInventory();
+        if (item == ShopItem.REPAIR) {
+            if (!match.repairShop(100)) return "The shop is already at full health";
+        } else if (item == ShopItem.ARMOR) {
+            boolean[] fill = ShopRules.armorToFill(worn(inv));
+            if (!ShopRules.any(fill)) return "You already have full armor";
+            if (fill[0]) inv.setHelmet(new ItemStack(Material.IRON_HELMET));
+            if (fill[1]) inv.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
+            if (fill[2]) inv.setLeggings(new ItemStack(Material.IRON_LEGGINGS));
+            if (fill[3]) inv.setBoots(new ItemStack(Material.IRON_BOOTS));
+        } else {
+            if (!fits(inv, new ItemStack(item.icon), item.amount)) return "Your inventory is full";
+            inv.addItem(new ItemStack(item.icon, item.amount));
+        }
+        wallet.spend(id, price);
+        return null;
+    }
+
+    /** @return helmet, chestplate, leggings, boots occupied, in that order */
+    private static boolean[] worn(PlayerInventory inv) {
+        return new boolean[]{occupied(inv.getHelmet()), occupied(inv.getChestplate()),
+                occupied(inv.getLeggings()), occupied(inv.getBoots())};
+    }
+
+    private static boolean occupied(ItemStack item) {
+        return item != null && !item.isEmpty();
+    }
+
+    private static boolean fits(PlayerInventory inv, ItemStack wanted, int amount) {
+        int room = 0;
+        for (ItemStack slot : inv.getStorageContents()) {
+            if (slot == null || slot.isEmpty()) room += wanted.getMaxStackSize();
+            else if (slot.isSimilar(wanted)) room += Math.max(0, slot.getMaxStackSize() - slot.getAmount());
+        }
+        return room >= amount;
+    }
+
+    private void closeShop(Player player) {
+        if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) player.closeInventory();
     }
 
     private void tickDowned() {
@@ -269,6 +490,7 @@ public final class Game implements ZombieHooks {
     }
 
     void down(Participant p) {
+        closeShop(p.player);
         p.down(bleedSeconds);
         players.values().forEach(o -> o.player.sendMessage(Component.text(
                 p.player.getName() + " is down. Sneak next to them to revive.")));
@@ -281,6 +503,12 @@ public final class Game implements ZombieHooks {
             case NIGHT -> "Night " + match.night() + ": " + (queue.size() + zombies.alive().size()) + " zombies";
             default -> "Match over";
         };
+        for (Zombie z : zombies.alive()) {
+            if (zombies.type(z) == ZombieType.BOSS) text += " | Brute " + (int) Math.ceil(z.getHealth()) + " HP";
+        }
+        if (modifier != Modifier.NONE && match.running()) {
+            text += (match.phase() == Match.Phase.DAY ? " | Tonight: " : " | ") + modifier.title;
+        }
         bar.name(Component.text(text + " | Shop " + match.shop()));
         bar.progress(Math.clamp((float) match.shop() / match.shopMax(), 0f, 1f));
     }
@@ -307,6 +535,12 @@ public final class Game implements ZombieHooks {
         return p != null && p.state == Participant.State.STANDING && match.phase() == Match.Phase.DAY;
     }
 
+    /** Standing participant in a running match - the only player state allowed to fire weapons. */
+    public boolean canFire(Player player) {
+        Participant p = participant(player);
+        return p != null && p.state == Participant.State.STANDING && match.running();
+    }
+
     @Override
     public boolean canTarget(Player player) {
         if (match.phase() == Match.Phase.LOBBY) return true;
@@ -315,7 +549,19 @@ public final class Game implements ZombieHooks {
     }
 
     @Override
-    public void hitShop() { match.damageShop(shopHit); }
+    public void hitShop(int multiplier) { match.damageShop(shopHit * multiplier); }
+
+    @Override
+    public void forget(Zombie zombie) { zombies.forget(zombie); }
+
+    @Override
+    public void onKill(Player killer, ZombieType type) {
+        int configured = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
+        int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
+        if (reward <= 0) return;
+        wallet.add(killer.getUniqueId(), reward);
+        killer.sendActionBar(Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
+    }
 
     static void setAttribute(Player player, Attribute attribute, double value) {
         var instance = player.getAttribute(attribute);
