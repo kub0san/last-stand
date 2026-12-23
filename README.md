@@ -116,6 +116,7 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `modifiers.enabled` | `true` | Enable night modifiers |
 | `modifiers.from-night` | `3` | First night a modifier can appear |
 | `zombies.disabled` | `[]` | Special types that never spawn (`crawler`, `armored`, `spitter`, `boomer`, `toxic`, `longarm`, `riot`, `flamer`, `electric`, `guardian`) |
+| `zombies.spawn-animation-ticks` | `20` | Ticks a zombie spends emerging from the ground; `0` spawns it instantly |
 | `resource-pack.enabled` | `true` | Serve the bundled resource pack and push it to joining players |
 | `resource-pack.port` | `34367` | Port of the self-hosted pack HTTP responder |
 | `resource-pack.host` | `""` | Address clients can reach; empty auto-detects; set `127.0.0.1` explicitly for local testing |

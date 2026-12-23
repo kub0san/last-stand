@@ -36,6 +36,7 @@ modifiers:
   from-night: 3
 zombies:
   disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian
+  spawn-animation-ticks: 20   # 0 = spawn instantly (old behaviour)
 resource-pack:
   enabled: true
   port: 34367
