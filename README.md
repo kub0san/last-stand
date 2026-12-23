@@ -97,7 +97,7 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | Key | Default | Purpose |
 |-----|---------|---------|
 | `world` | `auto` | `auto` = the plugin-owned void world `laststand` (created if missing); or an existing world name, which keeps the old behaviour |
-| `world-settings.lock-gamerules` | `true` | Apply the reviewed gamerule lockdown (no natural regen/mob spawns/fire/weather cycle, no raids, keep inventory, ...) to the plugin-owned world only |
+| `world-settings.lock-gamerules` | `true` | Apply the reviewed gamerule lockdown (no natural regen/fall damage/mob spawns/fire/weather cycle, no raids, keep inventory, ...) to the plugin-owned world only |
 | `arena.min` / `arena.max` | see file | Arena bounds (`[x, y, z]`) |
 | `core` | `[0, 100, 0]` | Shop core position that zombies walk to |
 | `no-build` | see file | List of cuboids where blocks cannot be placed |

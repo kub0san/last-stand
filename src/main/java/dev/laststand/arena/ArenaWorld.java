@@ -69,6 +69,7 @@ public final class ArenaWorld {
         world.setGameRule(GameRules.SPAWN_MOBS, false);                // only the ZombieSpawner spawns
         world.setGameRule(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER, 0); // no fire spread
         world.setGameRule(GameRules.NATURAL_HEALTH_REGENERATION, false); // healing only from dawn/revive
+        world.setGameRule(GameRules.FALL_DAMAGE, false);               // falls must not kill in the minigame
         // mobGriefing stays true: a bomber's explosion is gated by it, false would stop bombers
         // breaking player walls. BuildListener already limits explosions to placed blocks.
         world.setGameRule(GameRules.MOB_GRIEFING, true);
