@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.core.FogRule;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
 import dev.laststand.core.ShopRules;
@@ -303,6 +304,7 @@ public final class Game implements ZombieHooks {
     /** For testing: choose the coming night's modifier by day. */
     public String forceModifier(Modifier forced) {
         if (match.phase() != Match.Phase.DAY) return "Only during the day";
+        if (!plugin.getConfig().getBoolean("modifiers.enabled", true)) return "Modifiers are disabled";
         modifier = forced;
         warn();
         return "Tonight: " + forced.name();
@@ -315,12 +317,15 @@ public final class Game implements ZombieHooks {
 
     /** Short effects refreshed every second, so nothing lingers if the game stops. */
     private void applyFog() {
-        if (modifier != Modifier.FOG || match.phase() != Match.Phase.NIGHT) return;
         PotionEffect fog = new PotionEffect(fogType(), 100, 0, false, false, false);
-        players.values().forEach(p -> {
-            if (p.state == Participant.State.OUT) clearFog(p.player);
-            else p.player.addPotionEffect(fog);
-        });
+        for (Participant p : players.values()) {
+            switch (FogRule.eachSecond(modifier == Modifier.FOG, match.phase() == Match.Phase.NIGHT,
+                    p.state == Participant.State.OUT)) {
+                case APPLY -> p.player.addPotionEffect(fog);
+                case CLEAR -> clearFog(p.player);
+                case NONE -> { }
+            }
+        }
     }
 
     private void clearFog() {

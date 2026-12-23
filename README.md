@@ -66,7 +66,7 @@ All commands are under `/laststand` (alias `/lstand`). `join`, `leave` and `read
 | `/laststand start [dry]` | Start a match; `dry` runs without players (console-friendly) |
 | `/laststand stop` | Stop the current match |
 | `/laststand skip` | Skip the current day |
-| `/laststand modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only) |
+| `/laststand modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
 | `/laststand status` | Show phase, night, shop health, placed blocks and live zombies |
 | `/laststand spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
 | `/laststand wall <z> <height> [material]` | Place a wall across the arena at `z` |
