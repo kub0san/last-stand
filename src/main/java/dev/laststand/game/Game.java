@@ -78,6 +78,11 @@ public final class Game implements ZombieHooks {
         if (p == null) return false;
         player.hideBossBar(bar);
         if (match.phase() != Match.Phase.LOBBY) p.restore();
+        // The only unready player left: skip the day instead of waiting out the clock.
+        if (match.phase() == Match.Phase.DAY && standingCount() > 0 && readyCount() >= standingCount()) {
+            announce("Everyone is ready", "Skipping to night");
+            match.skipDay();
+        }
         return true;
     }
 
