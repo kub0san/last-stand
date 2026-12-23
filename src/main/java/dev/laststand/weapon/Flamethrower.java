@@ -92,6 +92,10 @@ public final class Flamethrower {
         return enabled;
     }
 
+    public int fuelCapacity() {
+        return fuelCapacity;
+    }
+
     public ItemStack item() {
         ItemStack rod = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = rod.getItemMeta();
@@ -139,16 +143,36 @@ public final class Flamethrower {
         bursts.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player), 0, interval));
     }
 
-    /** Adds fuel from the canister to the rod, in whichever hand each one is. */
-    public void refuel(Player player, ItemStack canister) {
-        if (!isFuel(canister)) return;
+    /** Consumes one canister from the inventory and tops up the held flamethrower. @return true when a canister was used */
+    public boolean reload(Player player) {
         ItemStack rod = rod(player);
-        if (rod == null) return;
+        if (rod == null) return false;
         int fuel = fuel(rod);
-        if (fuel >= fuelCapacity) return;
-        setFuel(rod, FlameRules.refuel(fuel, refuelAmount, fuelCapacity));
+        if (fuel >= fuelCapacity) return false;
+        int slot = canisterSlot(player);
+        if (slot < 0) return false;
+        int after = FlameRules.refuel(fuel, refuelAmount, fuelCapacity);
+        if (after == fuel) return false; // refuel-amount 0: never eat a canister for nothing
+        setFuel(rod, after);
         player.getInventory().setItem(rodSlot(player), rod);
+        ItemStack canister = player.getInventory().getItem(slot);
         canister.setAmount(canister.getAmount() - 1);
+        player.getInventory().setItem(slot, canister.getAmount() <= 0 ? null : canister);
+        return true;
+    }
+
+    /** Fuel canisters in storage (hotbar + main), for the hint and tests. */
+    public int canisters(Player player) {
+        int count = 0;
+        for (ItemStack item : player.getInventory().getStorageContents()) if (isFuel(item)) count += item.getAmount();
+        return count;
+    }
+
+    private int canisterSlot(Player player) {
+        // Storage index == inventory slot 0-35 for a PlayerInventory; armor and offhand are not storage.
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        for (int slot = 0; slot < storage.length; slot++) if (isFuel(storage[slot])) return slot;
+        return -1;
     }
 
     /** Stops every burst and drops all burns, for a match end or disable. */
@@ -282,7 +306,7 @@ public final class Flamethrower {
         }
     }
 
-    private int fuel(ItemStack item) {
+    public int fuel(ItemStack item) {
         if (item == null || !item.hasItemMeta()) return 0;
         Integer fuel = item.getItemMeta().getPersistentDataContainer().get(fuelKey, PersistentDataType.INTEGER);
         return fuel == null ? 0 : fuel;
