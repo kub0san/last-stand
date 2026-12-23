@@ -21,6 +21,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
@@ -122,17 +123,20 @@ public final class Flamethrower {
         if (!enabled || !canFire.test(player)) return;
         UUID id = player.getUniqueId();
         if (bursts.containsKey(id)) return;
-        ItemStack rod = player.getInventory().getItemInMainHand();
-        if (!isFlamethrower(rod) || fuel(rod) <= 0) return;
+        ItemStack rod = rod(player);
+        if (rod == null || fuel(rod) <= 0) return;
         bursts.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player), 0, interval));
     }
 
+    /** Adds fuel from the canister to the rod, in whichever hand each one is. */
     public void refuel(Player player, ItemStack canister) {
         if (!isFuel(canister)) return;
-        ItemStack rod = player.getInventory().getItemInMainHand();
-        if (!isFlamethrower(rod)) return;
-        setFuel(rod, FlameRules.refuel(fuel(rod), refuelAmount, fuelCapacity));
-        player.getInventory().setItemInMainHand(rod);
+        ItemStack rod = rod(player);
+        if (rod == null) return;
+        int fuel = fuel(rod);
+        if (fuel >= fuelCapacity) return;
+        setFuel(rod, FlameRules.refuel(fuel, refuelAmount, fuelCapacity));
+        player.getInventory().setItem(rodSlot(player), rod);
         canister.setAmount(canister.getAmount() - 1);
     }
 
@@ -148,19 +152,37 @@ public final class Flamethrower {
     }
 
     private void tick(Player player) {
-        ItemStack rod = player.getInventory().getItemInMainHand();
+        if (!player.isOnline()) {
+            finish(player.getUniqueId());
+            return;
+        }
+        ItemStack rod = rod(player);
         int fuel = fuel(rod);
-        boolean stop = !player.isOnline() || !isFlamethrower(rod) || fuel <= 0 || !canFire.test(player);
+        boolean stop = rod == null || fuel <= 0 || !canFire.test(player);
         if (!stop) {
             fuel = FlameRules.fuelSpent(fuel, consumptionPerSecond, interval);
             setFuel(rod, fuel);
-            player.getInventory().setItemInMainHand(rod);
+            player.getInventory().setItem(rodSlot(player), rod);
             spit(player);
-        } else if (isFlamethrower(rod)) {
+        } else if (rod != null) {
             setFuel(rod, fuel);
-            player.getInventory().setItemInMainHand(rod);
+            player.getInventory().setItem(rodSlot(player), rod);
         }
         if (stop || fuel <= 0) finish(player.getUniqueId());
+    }
+
+    /** The flamethrower in either hand, main hand first, or null. */
+    private ItemStack rod(Player player) {
+        ItemStack main = player.getInventory().getItemInMainHand();
+        if (isFlamethrower(main)) return main;
+        ItemStack off = player.getInventory().getItemInOffHand();
+        return isFlamethrower(off) ? off : null;
+    }
+
+    /** Where {@link #rod(Player)} finds the rod; only call it when one is held. */
+    private EquipmentSlot rodSlot(Player player) {
+        return isFlamethrower(player.getInventory().getItemInMainHand())
+                ? EquipmentSlot.HAND : EquipmentSlot.OFF_HAND;
     }
 
     private void finish(UUID id) {
@@ -179,7 +201,7 @@ public final class Flamethrower {
         // Snapshot: a kill removes from the spawner's live collection during the loop.
         for (Zombie zombie : List.copyOf(zombies.alive())) {
             if (!zombies.isManaged(zombie) || !zombie.getWorld().equals(world)) continue;
-            Vector delta = zombie.getEyeLocation().toVector().subtract(eye.toVector());
+            Vector delta = zombie.getBoundingBox().getCenter().subtract(eye.toVector());
             double along = delta.dot(dir);
             double offAxis = delta.clone().subtract(dir.clone().multiply(along)).length();
             if (!FlameRules.coneHit(along, offAxis, range, spread)) continue;
