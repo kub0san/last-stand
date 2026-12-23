@@ -9,6 +9,8 @@ import dev.laststand.core.ShopRules;
 import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
 import dev.laststand.store.StateStore;
+import dev.laststand.weapon.Flamethrower;
+import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.zombie.*;
 import java.util.*;
 import net.kyori.adventure.bossbar.BossBar;
@@ -49,6 +51,8 @@ public final class Game implements ZombieHooks {
     private final Wallet wallet = new Wallet();
     private final NamespacedKey shopKey;
     private final int nightBonus, shopRange;
+    private GrenadeLauncher grenade;
+    private Flamethrower flame;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
         this.plugin = plugin;
@@ -72,6 +76,11 @@ public final class Game implements ZombieHooks {
         List<Integer> p = cfg.getIntegerList("player-spawn");
         if (p.size() != 3) throw new IllegalStateException("config: player-spawn needs [x, y, z]");
         playerSpawn = new Location(arena.world(), p.get(0) + 0.5, p.get(1), p.get(2) + 0.5);
+    }
+
+    public void weapons(GrenadeLauncher grenade, Flamethrower flame) {
+        this.grenade = grenade;
+        this.flame = flame;
     }
 
     public Match match() { return match; }
@@ -170,6 +179,8 @@ public final class Game implements ZombieHooks {
         if (task != null) task.cancel();
         task = null;
         zombies.clear();
+        if (grenade != null) grenade.clear();
+        if (flame != null) flame.clear();
         queue.clear();
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
@@ -262,7 +273,11 @@ public final class Game implements ZombieHooks {
             if (p.state != Participant.State.STANDING) p.stand(playerSpawn, 20);
             p.heal();
             wallet.add(p.player.getUniqueId(), nightBonus);
-            p.give(List.of(new ItemStack(Material.ARROW, 8)));
+            grenade.refill(p.player);
+            List<ItemStack> dawn = new ArrayList<>();
+            dawn.add(new ItemStack(Material.ARROW, 8));
+            if (flame.enabled()) dawn.add(flame.fuelItem());
+            p.give(dawn);
             p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
@@ -349,9 +364,15 @@ public final class Game implements ZombieHooks {
             meta.displayName(Component.text("Shop (right-click by day)"));
             meta.getPersistentDataContainer().set(shopKey, PersistentDataType.BYTE, (byte) 1);
         });
-        return List.of(new ItemStack(Material.STONE_SWORD), new ItemStack(Material.BOW),
-                new ItemStack(Material.ARROW, 32), new ItemStack(Material.OAK_PLANKS, 16),
-                new ItemStack(Material.BREAD, 8), token);
+        List<ItemStack> kit = new ArrayList<>(List.of(new ItemStack(Material.STONE_SWORD),
+                new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
+                new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8), token));
+        if (grenade.enabled()) kit.add(grenade.item());
+        if (flame.enabled()) {
+            kit.add(flame.item());
+            kit.add(flame.fuelItem());
+        }
+        return kit;
     }
 
     // ---- shop ----
