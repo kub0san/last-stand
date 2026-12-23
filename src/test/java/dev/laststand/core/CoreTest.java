@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.laststand.core.BuildRules.Verdict;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CoreTest {
@@ -86,6 +87,26 @@ class CoreTest {
     }
 
     @Test
+    void placedBlocksVersionBumpsOnMutations() {
+        PlacedBlocks blocks = new PlacedBlocks();
+        long v0 = blocks.version();
+        assertEquals(v0, blocks.version(), "reading the version is not a mutation");
+        blocks.add(new BlockPos(1, 0, 0));
+        long v1 = blocks.version();
+        assertTrue(v1 > v0, "add bumps the version");
+        blocks.hit(new BlockPos(1, 0, 0));
+        assertEquals(v1, blocks.version(), "damage is not persisted state");
+        blocks.remove(new BlockPos(1, 0, 0));
+        long v2 = blocks.version();
+        assertTrue(v2 > v1, "remove bumps the version");
+        blocks.add(new BlockPos(2, 0, 0));
+        long v3 = blocks.version();
+        assertTrue(v3 > v2, "add bumps the version again");
+        blocks.clear();
+        assertTrue(blocks.version() > v3, "clear bumps the version");
+    }
+
+    @Test
     void stuckAfterPatienceUnlessMoving() {
         StuckDetector d = new StuckDetector(0.75, 60);
         assertFalse(d.sample(0, 0, 0));
@@ -105,6 +126,26 @@ class CoreTest {
         assertFalse(d.progress(9.0, 61)); // real progress resets the anchor
         assertFalse(d.progress(9.0, 120));
         assertTrue(d.progress(9.0, 121)); // then no progress is stuck again
+    }
+
+    @Test
+    void idleTrackerResetsOnProgressAndForgetsRemoved() {
+        IdleTracker idle = new IdleTracker();
+        UUID id = UUID.randomUUID();
+        idle.track(id, 100);
+        assertEquals(0, idle.idleTicks(id, 100));
+        assertEquals(40, idle.idleTicks(id, 140));
+        idle.progress(id, 140);
+        assertEquals(0, idle.idleTicks(id, 140));
+        assertEquals(30, idle.idleTicks(id, 170));
+        idle.remove(id);
+        assertEquals(-1, idle.idleTicks(id, 200)); // removed entries are forgotten
+
+        UUID other = UUID.randomUUID();
+        idle.progress(other, 5); // progress also starts tracking
+        assertEquals(10, idle.idleTicks(other, 15));
+        idle.clear();
+        assertEquals(-1, idle.idleTicks(other, 15));
     }
 
     @Test

@@ -287,7 +287,9 @@ final class DevCommand implements CommandExecutor {
         for (int i = 0; i <= 4; i++) { // ramp up at the south end
             fill(-6, t, -18 + i, 6, t + i, -18 + i, Material.STONE_BRICKS);
         }
-        fill(-6, t + 1, -19, 6, t + 3, -19, Material.POLISHED_BLACKSTONE);
+        // buffer stop at the trench south end, centre left open so walkers can take the ramp up
+        fill(-6, t + 1, -19, -4, t + 3, -19, Material.POLISHED_BLACKSTONE);
+        fill(4, t + 1, -19, 6, t + 3, -19, Material.POLISHED_BLACKSTONE);
         // rubble and puddles resting on the bed, clear of both rails
         fill(-4, t, -110, -2, t, -108, Material.COBBLESTONE);
         fill(2, t, -66, 4, t, -64, Material.MOSSY_COBBLESTONE);

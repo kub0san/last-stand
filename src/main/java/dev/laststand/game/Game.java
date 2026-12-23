@@ -3,6 +3,7 @@ package dev.laststand.game;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.Match;
 import dev.laststand.core.Wave;
+import dev.laststand.store.StateStore;
 import dev.laststand.zombie.*;
 import java.util.*;
 import net.kyori.adventure.bossbar.BossBar;
@@ -11,6 +12,7 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -20,6 +22,7 @@ public final class Game implements ZombieHooks {
     private final Plugin plugin;
     private final Arena arena;
     private final ZombieSpawner zombies;
+    private final StateStore store;
     private final Match match;
     private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
@@ -27,15 +30,17 @@ public final class Game implements ZombieHooks {
     private final Deque<ZombieType> queue = new ArrayDeque<>();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
+    private final int glowSeconds, removeSeconds, backstopSeconds;
     private BukkitTask task;
     private double healthMultiplier = 1;
     private int sinceAllSpawned, endingIn;
     private boolean dryRun;
 
-    public Game(Plugin plugin, Arena arena, ZombieSpawner zombies) {
+    public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
         this.plugin = plugin;
         this.arena = arena;
         this.zombies = zombies;
+        this.store = store;
         var cfg = plugin.getConfig();
         match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 60),
                 cfg.getInt("match.shop-health", 1000));
@@ -43,6 +48,9 @@ public final class Game implements ZombieHooks {
         maxAlive = cfg.getInt("match.max-alive", 30);
         reviveSeconds = cfg.getInt("match.revive-seconds", 5);
         bleedSeconds = cfg.getInt("match.bleed-seconds", 30);
+        glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
+        removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
+        backstopSeconds = cfg.getInt("stragglers.backstop-seconds", 480);
         List<Integer> p = cfg.getIntegerList("player-spawn");
         if (p.size() != 3) throw new IllegalStateException("config: player-spawn needs [x, y, z]");
         playerSpawn = new Location(arena.world(), p.get(0) + 0.5, p.get(1), p.get(2) + 0.5);
@@ -56,7 +64,9 @@ public final class Game implements ZombieHooks {
 
     public boolean join(Player player) {
         if (players.containsKey(player.getUniqueId())) return false;
-        Participant p = new Participant(player);
+        // State left by a crash: give it back before the normal join flow saves it again.
+        restoreLeftover(player);
+        Participant p = new Participant(player, store);
         players.put(player.getUniqueId(), p);
         if (match.running()) {
             enter(p);
@@ -67,12 +77,24 @@ public final class Game implements ZombieHooks {
         return true;
     }
 
+    /** Gives back state left by a crash. The entry is removed only when it was applied. */
+    public void restoreLeftover(Player player) {
+        StateStore.SavedPlayer leftover = store.player(player.getUniqueId());
+        if (leftover == null) return;
+        if (StateStore.apply(player, leftover)) store.removePlayer(player.getUniqueId());
+    }
+
     public boolean leave(Player player) {
         Participant p = players.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
         player.hideBossBar(bar);
         if (match.phase() != Match.Phase.LOBBY) p.restore();
+        // The only unready player left: skip the day instead of waiting out the clock.
+        if (match.phase() == Match.Phase.DAY && standingCount() > 0 && readyCount() >= standingCount()) {
+            announce("Everyone is ready", "Skipping to night");
+            match.skipDay();
+        }
         return true;
     }
 
@@ -150,11 +172,20 @@ public final class Game implements ZombieHooks {
                 for (int i = 0; i < 1 + players.size() / 4 && !queue.isEmpty() && alive < maxAlive; i++, alive++) {
                     zombies.spawn(queue.poll(), healthMultiplier);
                 }
-            } else if (++sinceAllSpawned == 60) {
-                zombies.alive().forEach(z -> z.setGlowing(true));
-            } else if (sinceAllSpawned >= 180) {
-                zombies.clear(); // safety net for zombies lost in map geometry
-                alive = 0;
+            } else {
+                sinceAllSpawned++;
+                for (Zombie z : zombies.alive()) {
+                    long idle = zombies.idleTicks(z);
+                    if (idle >= removeSeconds * 20L) {
+                        z.remove(); // only the straggler, not a zombie still breaking a wall
+                    } else if (idle >= glowSeconds * 20L) {
+                        z.setGlowing(true);
+                    }
+                }
+                if (sinceAllSpawned >= backstopSeconds) {
+                    zombies.clear(); // backstop for a whole wave that can never finish
+                }
+                alive = zombies.alive().size();
             }
         }
         int standing = dryRun ? 1

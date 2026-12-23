@@ -19,7 +19,7 @@ The owner wants the loop proven first, so fix step 1 blockers quickly and leave 
 - Late joiners during a night spectate until dawn.
 - Inventory, location and game mode are saved on entry and restored on leave, stop or match end.
 - The kit in `Game.kit` is a stopgap for the shop.
-- Stragglers glow 60 s after the last spawn and are removed at 180 s.
+- Stragglers glow after 45 s idle, are removed after 90 s idle, and a 480 s backstop after the last spawn clears a whole stuck wave.
 - Balance numbers (`Wave.of`, config `match`) are first guesses; report timings, do not retune silently.
 
 ## Acceptance checks

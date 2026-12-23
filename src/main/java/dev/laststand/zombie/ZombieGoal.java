@@ -5,6 +5,7 @@ import com.destroystokyo.paper.entity.ai.Goal;
 import com.destroystokyo.paper.entity.ai.GoalKey;
 import com.destroystokyo.paper.entity.ai.GoalType;
 import dev.laststand.arena.Arena;
+import dev.laststand.core.IdleTracker;
 import dev.laststand.core.StuckDetector;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -17,21 +18,25 @@ import org.bukkit.util.Vector;
 
 /** The only AI a Last Stand zombie has. Timing uses server ticks, not goal calls. */
 final class ZombieGoal implements Goal<Zombie> {
-    private static final double AGGRO = 10, CORE_REACH = 1.8;
+    private static final double AGGRO = 10, CORE_REACH = 1.8, PROGRESS_DISTANCE = 0.75;
 
     private final GoalKey<Zombie> key;
     private final Zombie zombie;
     private final ZombieType type;
     private final Arena arena;
+    private final IdleTracker idle;
     private final StuckDetector stuck = new StuckDetector(0.75, 60);
     private Player target;
     private long nextPath, nextAttack, nextClaw, nextShopHit;
     private final ZombieHooks hooks;
     private boolean climbing;
+    private double sampleX, sampleZ;
+    private boolean sampled;
 
     ZombieGoal(GoalKey<Zombie> key, Zombie zombie, ZombieType type, Arena arena,
-               ZombieHooks hooks) {
+               ZombieHooks hooks, IdleTracker idle) {
         this.hooks = hooks;
+        this.idle = idle;
         this.key = key;
         this.zombie = zombie;
         this.type = type;
@@ -56,6 +61,7 @@ final class ZombieGoal implements Goal<Zombie> {
 
         Location goal = target != null ? target.getLocation() : arena.core();
         Location here = zombie.getLocation();
+        markMovement(here, now);
         Vector toGoal = goal.toVector().subtract(here.toVector()).setY(0);
         double distance = toGoal.length();
 
@@ -65,6 +71,7 @@ final class ZombieGoal implements Goal<Zombie> {
                 nextAttack = now + 20;
                 zombie.swingMainHand();
                 zombie.attack(target);
+                idle.progress(zombie.getUniqueId(), now);
             }
             stuck.reset();
             return;
@@ -75,19 +82,31 @@ final class ZombieGoal implements Goal<Zombie> {
                 nextShopHit = now + 20;
                 zombie.swingMainHand();
                 hooks.hitShop();
+                idle.progress(zombie.getUniqueId(), now);
             }
             stuck.reset();
             return;
         }
 
         Vector dir = distance > 0.01 ? toGoal.normalize() : new Vector(0, 0, 0);
-        if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath, goal.getY())) return;
+        if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath, goal.getY())) {
+            return;
+        }
 
         if (repath) zombie.getPathfinder().moveTo(goal, 1.0);
         if (stuck.progress(distance, now) && now >= nextClaw) {
             nextClaw = now + 20;
             claw(here, dir);
         }
+    }
+
+    /** Horizontal movement since the last sample; small pacing back and forth does not count. */
+    private void markMovement(Location here, long now) {
+        if (sampled && Math.hypot(here.getX() - sampleX, here.getZ() - sampleZ) <= PROGRESS_DISTANCE) return;
+        idle.progress(zombie.getUniqueId(), now);
+        sampleX = here.getX();
+        sampleZ = here.getZ();
+        sampled = true;
     }
 
     /** Non-climbers skip players they cannot path to, so pillaring up does not stall them. */
@@ -117,6 +136,7 @@ final class ZombieGoal implements Goal<Zombie> {
             Block below = here.clone().subtract(0, 1, 0).getBlock();
             if (arena.isPlaced(below) && here.getY() > goalY + 2) {
                 zombie.setVelocity(dir.clone().multiply(0.3).setY(0)); // walk off the wall top
+                idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
                 stuck.reset();
                 return true;
             }
@@ -142,6 +162,7 @@ final class ZombieGoal implements Goal<Zombie> {
         climbing = true;
         zombie.getPathfinder().stopPathfinding();
         zombie.setVelocity(dir.clone().multiply(0.1).setY(0.25));
+        idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
         stuck.reset();
         return true;
     }
@@ -152,6 +173,7 @@ final class ZombieGoal implements Goal<Zombie> {
         zombie.swingMainHand();
         int needed = arena.toughness(block.getType());
         int hits = arena.placed().hit(Arena.pos(block));
+        idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
         Location at = block.getLocation();
         boolean broken = hits >= needed;
         float progress = broken ? 0f : (float) hits / needed;
