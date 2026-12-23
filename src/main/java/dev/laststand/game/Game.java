@@ -584,21 +584,27 @@ public final class Game implements ZombieHooks {
         switch (decision.action()) {
             case RELOAD -> reload(player);
             case SHOP -> openShop(player);
-            case NONE -> hint(player);
+            case NONE -> showHint(player, decision);
         }
     }
 
-    /** Says what F would do right now, without doing it. */
-    void hint(Player player) {
+    /** The held-item event fires before the slot changes, so the caller passes the slot being switched to. */
+    void hint(Player player, int slot) {
         if (!match.running()) return;
-        BindRules.Decision decision = bindDecision(player);
+        showHint(player, bindDecision(player, player.getInventory().getItem(slot)));
+    }
+
+    private void showHint(Player player, BindRules.Decision decision) {
         if (decision.hint() != null) hud.notice(player, Notices.Priority.LOW, Component.text(decision.hint()));
     }
 
     private BindRules.Decision bindDecision(Player player) {
+        return bindDecision(player, player.getInventory().getItemInMainHand());
+    }
+
+    private BindRules.Decision bindDecision(Player player, ItemStack held) {
         Participant p = participant(player);
         boolean standing = p != null && p.state == Participant.State.STANDING;
-        ItemStack held = player.getInventory().getItemInMainHand();
         boolean rodHeld = flame.isFlamethrower(held);
         return BindRules.decide(standing, rodHeld, rodHeld ? flame.fuel(held) : 0, flame.fuelCapacity(),
                 rodHeld ? flame.canisters(player) : 0, isShopToken(held));

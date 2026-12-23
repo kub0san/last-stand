@@ -112,9 +112,12 @@ public final class GameListener implements Listener {
         if (e.getRightClicked() instanceof ItemFrame) e.setCancelled(true);
     }
 
-    /** The hint follows the held item; the action bar is shared, so it is one-shot. */
+    /** The hint follows the held item, one-shot; the event fires before the slot actually changes. */
     @EventHandler
-    public void onHeld(PlayerItemHeldEvent e) { game.hint(e.getPlayer()); }
+    public void onHeld(PlayerItemHeldEvent e) {
+        if (e.isCancelled()) return;
+        game.hint(e.getPlayer(), e.getNewSlot());
+    }
 
     @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent e) {
