@@ -65,11 +65,7 @@ public final class Game implements ZombieHooks {
     public boolean join(Player player) {
         if (players.containsKey(player.getUniqueId())) return false;
         // State left by a crash: give it back before the normal join flow saves it again.
-        StateStore.SavedPlayer leftover = store.player(player.getUniqueId());
-        if (leftover != null) {
-            StateStore.apply(player, leftover);
-            store.removePlayer(player.getUniqueId());
-        }
+        restoreLeftover(player);
         Participant p = new Participant(player, store);
         players.put(player.getUniqueId(), p);
         if (match.running()) {
@@ -79,6 +75,13 @@ public final class Game implements ZombieHooks {
             if (match.phase() == Match.Phase.NIGHT) p.out();
         }
         return true;
+    }
+
+    /** Gives back state left by a crash. The entry is removed only when it was applied. */
+    public void restoreLeftover(Player player) {
+        StateStore.SavedPlayer leftover = store.player(player.getUniqueId());
+        if (leftover == null) return;
+        if (StateStore.apply(player, leftover)) store.removePlayer(player.getUniqueId());
     }
 
     public boolean leave(Player player) {
