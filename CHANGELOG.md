@@ -6,6 +6,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Added
 
+- Grenade Launcher and Flamethrower kit weapons: a ballistic snowball-tossed charge with an area blast, and a short-range flame cone with burn over time. Ammo/fuel are carried on the item with dawn refills and every number is configurable under `weapons`. Both damage only managed zombies and never blocks, players or the arena.
 - Repository documentation: README, CONTRIBUTING, SECURITY, CHANGELOG, GPL-3.0 license, CI workflow, Dependabot config, issue templates and a pull request template.
 - Per-player cash (`Wallet`): kill rewards per zombie type and a night-survival bonus, reset each match; late joiners get the night bonuses they missed.
 - Shop: an emerald shop item opens a 9-slot shop by day near the core, selling blocks, food, arrows, weapons, armor and shop repair. Prices and rewards are configurable.
