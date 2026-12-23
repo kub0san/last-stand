@@ -39,7 +39,7 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 
 1. Build the jar (see [Building from source](#building-from-source)).
 2. Place `LastStand-0.1.0.jar` in your server's `plugins/` folder.
-3. Start the server once to generate `plugins/LastStand/config.yml`, then set `world` and the arena coordinates to match your map.
+3. Start the server once to generate `plugins/LastStand/config.yml`. With the shipped `world: auto` the plugin creates and owns a void world named `laststand` on boot; run `/laststand setup [testmap\|firstmap\|subwaymap]` to build a map and lock the world down. To keep using an existing world instead, set `world` to its name and adjust the arena coordinates.
 4. Restart or reload the server.
 
 ## Building from source
@@ -78,9 +78,10 @@ All commands are under `/laststand` (alias `/lstand`). `join`, `leave`, `ready` 
 | `/laststand testmap` | Build the flat test arena (lobby only) |
 | `/laststand firstmap` | Build the first map preset (lobby only) |
 | `/laststand subwaymap` | Build the subway map preset (lobby only) |
+| `/laststand setup [testmap\|firstmap\|subwaymap]` | Lock the world down and build a map preset (default `subwaymap`; lobby only) |
 | `/laststand help [topic]` | List the subcommands you can use, or show one topic |
 
-The map presets overwrite blocks inside the configured arena. Run them in the lobby before starting a match, and only when `map-presets: true` (they are refused otherwise).
+The map presets overwrite blocks inside the configured arena. Run them in the lobby before starting a match, and only when `map-presets: true` (they are refused otherwise). They only ever write in the arena world.
 
 ## Permissions
 
@@ -95,7 +96,8 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 
 | Key | Default | Purpose |
 |-----|---------|---------|
-| `world` | `world` | World the arena lives in |
+| `world` | `auto` | `auto` = the plugin-owned void world `laststand` (created if missing); or an existing world name, which keeps the old behaviour |
+| `world-settings.lock-gamerules` | `true` | Apply the reviewed gamerule lockdown (no natural regen/mob spawns/fire/weather cycle, no raids, keep inventory, ...) to the plugin-owned world only |
 | `arena.min` / `arena.max` | see file | Arena bounds (`[x, y, z]`) |
 | `core` | `[0, 100, 0]` | Shop core position that zombies walk to |
 | `no-build` | see file | List of cuboids where blocks cannot be placed |

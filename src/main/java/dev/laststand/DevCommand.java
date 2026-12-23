@@ -1,6 +1,7 @@
 package dev.laststand;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.arena.ArenaWorld;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.CommandArgs;
 import dev.laststand.core.BuildRules.Verdict;
@@ -162,6 +163,22 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage("Subway map built");
                 },
                 Subcommand.NO_COMPLETION));
+        register(new Subcommand("setup", ADMIN, "/laststand setup [testmap|firstmap|subwaymap]",
+                "Lock the world down and build a map preset", true, true,
+                (sender, args) -> {
+                    String preset = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "subwaymap";
+                    ArenaWorld.lockDown(arena.world());
+                    switch (preset) {
+                        case "testmap" -> testMap();
+                        case "firstmap" -> firstMap();
+                        case "subwaymap" -> subwayMap();
+                        default -> throw new IllegalArgumentException();
+                    }
+                    sender.sendMessage("Arena set up: " + preset);
+                },
+                (sender, args) -> args.length == 2
+                        ? CommandArgs.matching(List.of("testmap", "firstmap", "subwaymap"), args[1])
+                        : List.of()));
         register(new Subcommand("wall", ADMIN, "/laststand wall <z> <height> [material]",
                 "Place a wall across the arena at z", false, false,
                 (sender, args) -> {
