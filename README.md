@@ -111,8 +111,8 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `boss.scale` | `1.4` | Brute size; lower it (`1.0`) on maps with low ceilings |
 | `shop.range` | `12` | Maximum distance from the core to use the shop |
 | `shop.night-bonus` | `100` | Cash for surviving a night |
-| `shop.prices.*` | see file | Per-item price overrides (`planks`, `cobble`, `bricks`, `arrows`, `bread`, `sword`, `crossbow`, `armor`, `repair`) |
-| `rewards.*` | see file | Kill reward overrides per zombie type (`walker`, `climber`, `runner`, `bomber`, `boss`) |
+| `shop.prices.*` | optional | Per-item price overrides (`planks`, `cobble`, `bricks`, `arrows`, `bread`, `sword`, `crossbow`, `armor`, `repair`) |
+| `rewards.*` | optional | Kill reward overrides per zombie type (`walker`, `climber`, `runner`, `bomber`, `boss`) |
 | `modifiers.enabled` | `true` | Enable night modifiers |
 | `modifiers.from-night` | `3` | First night a modifier can appear |
 | `modifiers.fog-effect` | `blindness` | Fog effect: `blindness` or `darkness` |
