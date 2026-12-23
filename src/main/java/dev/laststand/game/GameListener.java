@@ -174,5 +174,8 @@ public final class GameListener implements Listener {
 
     /** A reconnect after a crash gets its saved state back without running a command. */
     @EventHandler(priority = EventPriority.LOWEST)
-    public void onJoin(PlayerJoinEvent e) { game.restoreLeftover(e.getPlayer()); }
+    public void onJoin(PlayerJoinEvent e) {
+        game.restoreLeftover(e.getPlayer());
+        game.welcome(e.getPlayer());
+    }
 }

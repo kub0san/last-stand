@@ -29,6 +29,9 @@ stragglers:        # seconds idle, or seconds after the last spawn for the backs
   remove-seconds: 90
   backstop-seconds: 480
 map-presets: true   # testmap/firstmap/subwaymap overwrite the whole arena
+instructions:
+  first-join: true   # welcome essentials on a player's first join
+  dawn-tips: true    # one rotating hint each dawn
 boss:
   scale: 1.4       # 1.0 where ceilings are low
 shop:

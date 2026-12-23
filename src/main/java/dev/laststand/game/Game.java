@@ -10,6 +10,7 @@ import dev.laststand.core.Modifier;
 import dev.laststand.core.ReviveRule;
 import dev.laststand.core.Rewards;
 import dev.laststand.core.ShopRules;
+import dev.laststand.core.Tips;
 import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
 import dev.laststand.store.ProfileStore;
@@ -59,6 +60,8 @@ public final class Game implements ZombieHooks {
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
     private final NamespacedKey shopKey;
+    private final NamespacedKey welcomedKey;
+    private final boolean firstJoinTips, dawnTips;
     private final int nightBonus, shopRange;
     private GrenadeLauncher grenade;
     private Flamethrower flame;
@@ -73,6 +76,9 @@ public final class Game implements ZombieHooks {
         this.advancements = new Advancements(new ProfileStore(plugin),
                 cfg.getBoolean("advancements.enabled", true));
         shopKey = new NamespacedKey(plugin, "shop_token");
+        welcomedKey = new NamespacedKey(plugin, "welcomed");
+        firstJoinTips = cfg.getBoolean("instructions.first-join", true);
+        dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
         shopRange = cfg.getInt("shop.range", 12);
         zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
@@ -131,6 +137,20 @@ public final class Game implements ZombieHooks {
         StateStore.SavedPlayer leftover = store.player(player.getUniqueId());
         if (leftover == null) return;
         if (StateStore.apply(player, leftover)) store.removePlayer(player.getUniqueId());
+    }
+
+    /** The essentials, once per player. */
+    public void welcome(Player player) {
+        if (!firstJoinTips) return;
+        var data = player.getPersistentDataContainer();
+        // PDC is per-world player data, so a world switch can show this again (#20).
+        if (data.has(welcomedKey, PersistentDataType.BYTE)) return;
+        data.set(welcomedKey, PersistentDataType.BYTE, (byte) 1);
+        player.sendMessage(Component.text("Welcome to Last Stand!", NamedTextColor.GOLD));
+        player.sendMessage(Component.text("- /laststand join, then /laststand ready to skip the day"));
+        player.sendMessage(Component.text("- Right-click your emerald by day near the core to shop"));
+        player.sendMessage(Component.text("- Survive the night: build, shoot and revive downed teammates"));
+        player.sendMessage(Component.text("- /laststand help lists every topic"));
     }
 
     public boolean leave(Player player) {
@@ -329,6 +349,10 @@ public final class Game implements ZombieHooks {
                 : Modifier.NONE;
         announce("Dawn", "Night " + match.night() + " is next");
         warn();
+        if (dawnTips) {
+            Component tip = Component.text("Tip: " + Tips.hint(match.night()), NamedTextColor.GRAY);
+            players.values().forEach(p -> p.player.sendMessage(tip));
+        }
         for (ZombieType debut : SpecialMix.debuts(match.night(), disabledTypes())) {
             Component notice = Component.text("New tonight: " + debut.label());
             players.values().forEach(p -> p.player.sendMessage(notice));
@@ -408,6 +432,7 @@ public final class Game implements ZombieHooks {
         ItemStack token = new ItemStack(Material.EMERALD);
         token.editMeta(meta -> {
             meta.displayName(Component.text("Shop (right-click or F by day)"));
+            meta.lore(List.of(Component.text("Right-click by day near the core")));
             meta.getPersistentDataContainer().set(shopKey, PersistentDataType.BYTE, (byte) 1);
         });
         List<ItemStack> kit = new ArrayList<>(List.of(new ItemStack(Material.STONE_SWORD),
