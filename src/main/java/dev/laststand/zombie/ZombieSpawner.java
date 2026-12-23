@@ -107,9 +107,18 @@ public final class ZombieSpawner implements Listener {
         alive.values().removeIf(z -> {
             if (z.isValid()) return false;
             idle.remove(z.getUniqueId());
+            types.remove(z.getUniqueId());
             return true;
         });
         return alive.values();
+    }
+
+    /** Drops a zombie the game removed itself: Entity#remove() fires no death event. */
+    public void forget(Zombie zombie) {
+        UUID id = zombie.getUniqueId();
+        alive.remove(id);
+        idle.remove(id);
+        types.remove(id);
     }
 
     /** Vanilla looks that tell the specials apart. */

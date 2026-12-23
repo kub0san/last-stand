@@ -4,6 +4,7 @@ import dev.laststand.arena.Arena;
 import dev.laststand.core.FogRule;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
+import dev.laststand.core.Rewards;
 import dev.laststand.core.ShopRules;
 import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
@@ -519,9 +520,13 @@ public final class Game implements ZombieHooks {
     public void hitShop(int multiplier) { match.damageShop(shopHit * multiplier); }
 
     @Override
+    public void forget(Zombie zombie) { zombies.forget(zombie); }
+
+    @Override
     public void onKill(Player killer, ZombieType type) {
-        if (!match.running() || participant(killer) == null) return;
-        int reward = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
+        int configured = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
+        int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
+        if (reward <= 0) return;
         wallet.add(killer.getUniqueId(), reward);
         killer.sendActionBar(Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
     }
