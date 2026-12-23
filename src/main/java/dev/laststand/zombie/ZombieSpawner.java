@@ -42,11 +42,15 @@ public final class ZombieSpawner implements Listener {
     private BukkitTask emergeTask;
     private final int emergeTicks;
     private boolean warnedNoGround;
+    private boolean sunburn;
     private double bossScale = 1.4;
     private final Plugin plugin;
     private final List<AreaEffectCloud> clouds = new ArrayList<>();
 
     public void bossScale(double scale) { this.bossScale = scale; }
+
+    /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
+    public void sunburn(boolean sunburn) { this.sunburn = sunburn; }
 
     public ZombieSpawner(Plugin plugin, Arena arena) {
         this.arena = arena;
@@ -424,7 +428,7 @@ public final class ZombieSpawner implements Listener {
     public void onCombust(EntityCombustEvent e) {
         // Paper 26.3 has no SUNBURN damage cause; sunlight ignition is the plain combust event.
         if (e instanceof EntityCombustByBlockEvent || e instanceof EntityCombustByEntityEvent) return;
-        if (arena.world().isDayTime() && alive.containsKey(e.getEntity().getUniqueId())) {
+        if (!sunburn && arena.world().isDayTime() && alive.containsKey(e.getEntity().getUniqueId())) {
             e.setCancelled(true);
         }
     }
