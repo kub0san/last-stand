@@ -285,6 +285,10 @@ public final class Game implements ZombieHooks {
             case NIGHT_STARTED -> startNight();
             case DAY_STARTED -> startDay();
             case WON -> {
+                // The winning night ends here, not in DAY_STARTED, so credit it explicitly.
+                advancements.recordAll(players.values().stream()
+                        .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
+                        Criterion.NIGHTS_SURVIVED, 1);
                 advancements.recordAll(players.values().stream()
                         .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
                         Criterion.WINS, 1);

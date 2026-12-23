@@ -46,6 +46,8 @@ public final class AdvancementLockout implements Listener {
     @SuppressWarnings("removal") // the gamerule is deprecated in 26.3; the filter pack is the real lockout
     public void install() {
         if (!disableVanilla) {
+            // Our original value is not known after a restart, so revert to the vanilla default.
+            world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, true);
             removeLockout();
             return;
         }
@@ -82,10 +84,14 @@ public final class AdvancementLockout implements Listener {
     @EventHandler
     public void onAdvancementDone(PlayerAdvancementDoneEvent event) {
         if (!disableVanilla) return;
-        event.message(null);
+        // The pack and gamerule are per world; this listener is server-wide.
+        if (!event.getPlayer().getWorld().equals(world)) return;
         Advancement advancement = event.getAdvancement();
         // Only vanilla: our own or another pack's advancement must not be revoked.
         if (!"minecraft".equals(advancement.getKey().getNamespace())) return;
+        // The full filter keeps the recipe book out too; do not churn its ~1750 entries here.
+        if (advancement.getKey().getKey().startsWith("recipes/")) return;
+        event.message(null);
         AdvancementProgress progress = event.getPlayer().getAdvancementProgress(advancement);
         for (String criterion : List.copyOf(progress.getAwardedCriteria())) {
             progress.revokeCriteria(criterion);
