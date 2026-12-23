@@ -597,6 +597,7 @@ public final class Game implements ZombieHooks {
         title(p.player, "OUT", NamedTextColor.RED);
         at.getWorld().playSound(at, Sound.ENTITY_WITHER_AMBIENT, 0.8f, 0.6f);
         p.out();
+        refreshHud();
     }
 
     /** One heartbeat per second at most, driven by whoever is closest to bleeding out. */
@@ -623,6 +624,12 @@ public final class Game implements ZombieHooks {
         p.down(bleedSeconds);
         players.values().forEach(o -> o.player.sendMessage(Component.text(
                 p.player.getName() + " is down. Sneak next to them to revive.")));
+        refreshHud();
+    }
+
+    /** Pushes the current state to every HUD surface now instead of waiting for the next second. */
+    void refreshHud() {
+        hud.update(state());
     }
 
     private HudLines.HudState state() {

@@ -56,6 +56,7 @@ public final class GameListener implements Listener {
             e.setCancelled(true);
             player.teleport(game.playerSpawn());
             p.out();
+            game.refreshHud();
         } else if (!game.match().running() || p.state != Participant.State.STANDING) {
             e.setCancelled(true);
         } else if (e.getFinalDamage() >= player.getHealth()) {

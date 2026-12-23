@@ -79,4 +79,11 @@ class HudLinesTest {
             assertFalse(HudLines.tabFooter(s).isBlank(), phase.name());
         }
     }
+
+    @Test
+    void duplicateLinesGetAnInvisibleSuffix() {
+        List<String> entries = HudLines.unique(List.of("Ready 1/2", "Ready 1/2", "Ready 1/2"));
+        assertEquals(List.of("Ready 1/2", "Ready 1/2\u00a7r", "Ready 1/2\u00a7r\u00a7r"), entries);
+        assertEquals(3, entries.stream().distinct().count());
+    }
 }

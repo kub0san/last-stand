@@ -2,7 +2,9 @@ package dev.laststand.core;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Pure text layout for each HUD surface. No Bukkit types. */
 public final class HudLines {
@@ -56,5 +58,17 @@ public final class HudLines {
 
     public static String tabFooter(HudState s) {
         return "Shop " + s.shop() + " | Ready " + s.ready() + "/" + s.standing();
+    }
+
+    /** Scoreboard entries must be unique; an invisible reset code tells equal lines apart. */
+    public static List<String> unique(List<String> lines) {
+        Set<String> seen = new HashSet<>();
+        List<String> unique = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            String entry = line;
+            while (!seen.add(entry)) entry += "\u00a7r";
+            unique.add(entry);
+        }
+        return unique;
     }
 }
