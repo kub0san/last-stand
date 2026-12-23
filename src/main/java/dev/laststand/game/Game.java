@@ -515,6 +515,12 @@ public final class Game implements ZombieHooks {
         return p != null && p.state == Participant.State.STANDING && match.phase() == Match.Phase.DAY;
     }
 
+    /** Standing participant in a running match - the only player state allowed to fire weapons. */
+    public boolean canFire(Player player) {
+        Participant p = participant(player);
+        return p != null && p.state == Participant.State.STANDING && match.running();
+    }
+
     @Override
     public boolean canTarget(Player player) {
         if (match.phase() == Match.Phase.LOBBY) return true;

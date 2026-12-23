@@ -209,6 +209,12 @@ public final class ZombieSpawner implements Listener {
 
     public ZombieType type(Zombie zombie) { return types.get(zombie.getUniqueId()); }
 
+    /** True for zombies this spawner manages, so weapons only damage the horde. */
+    public boolean isManaged(Zombie zombie) {
+        UUID id = zombie.getUniqueId();
+        return alive.containsKey(id) || types.containsKey(id);
+    }
+
     /** Sends a stuck boss back to a spawn instead of deleting it. */
     public void relocate(Zombie zombie) {
         zombie.teleport(arena.center(arena.spawns().get(0)));
