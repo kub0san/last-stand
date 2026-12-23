@@ -40,7 +40,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         Objects.requireNonNull(getCommand("laststand"))
-                .setExecutor(new DevCommand(arena, zombies, game, getConfig().getBoolean("map-presets", false)));
+                .setExecutor(new DevCommand(arena, zombies, game, getConfig().getBoolean("map-presets", true)));
     }
 
     @Override
