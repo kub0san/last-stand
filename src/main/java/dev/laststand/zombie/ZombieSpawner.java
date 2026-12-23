@@ -107,6 +107,7 @@ public final class ZombieSpawner implements Listener {
             set(z, Attribute.MAX_HEALTH, health);
             set(z, Attribute.MOVEMENT_SPEED, type.speed);
             set(z, Attribute.FOLLOW_RANGE, 64);
+            set(z, Attribute.STEP_HEIGHT, plugin.getConfig().getDouble("zombies.step-height", 1.0));
             set(z, Attribute.SPAWN_REINFORCEMENTS, 0);
             z.setHealth(health);
             z.setInvisible(true);

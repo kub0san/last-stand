@@ -37,6 +37,7 @@ modifiers:
 zombies:
   disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian
   spawn-animation-ticks: 20   # 0 = spawn instantly (old behaviour)
+  step-height: 1.0           # walk up 1-block steps instead of jump-churning
 resource-pack:
   enabled: true
   port: 34367
