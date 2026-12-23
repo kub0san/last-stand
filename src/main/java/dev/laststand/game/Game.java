@@ -233,8 +233,8 @@ public final class Game implements ZombieHooks {
                     if (idle >= removeSeconds * 20L) {
                         if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
                         else z.remove(); // only the straggler, not a zombie still breaking a wall
-                    } else if (idle >= glowSeconds * 20L) {
-                        z.setGlowing(true);
+                    } else {
+                        z.setGlowing(idle >= glowSeconds * 20L); // clears again once it makes progress
                     }
                 }
                 if (sinceAllSpawned >= backstopSeconds) {
