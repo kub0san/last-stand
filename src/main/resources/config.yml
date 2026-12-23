@@ -19,15 +19,17 @@ player-spawn: [0, 100, 8]
 match:
   nights: 15
   day-seconds: 60
+  night-base-seconds: 60    # night 1 length
+  night-growth-seconds: 24  # added per night
+  night-max-seconds: 400    # cap (~6.6 min)
   shop-health: 1000
   shop-hit: 5
   max-alive: 30
   revive-seconds: 5
   bleed-seconds: 30
-stragglers:        # seconds idle, or seconds after the last spawn for the backstop
+stragglers:        # seconds idle before a zombie glows, then is removed
   glow-seconds: 45
   remove-seconds: 90
-  backstop-seconds: 480
 map-presets: true   # testmap/firstmap/subwaymap overwrite the whole arena
 instructions:
   first-join: true   # welcome essentials on a player's first join

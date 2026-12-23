@@ -19,7 +19,10 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Changed
 
-- Straggler removal is per zombie by idle time: glow at 45 s, remove at 90 s, with a 480 s backstop after the last spawn. Real climbs and other progress keep a zombie alive.
+- Nights now end at sunrise on a countdown instead of when a wave dies; each night is longer than the last (`match.night-base-seconds`, `night-growth-seconds`, `night-max-seconds`, defaults 60/24/400), and the last sunrise wins the match.
+- Zombies spawn continuously all night (a per-second drip that grows with night, team size and time toward sunrise, capped by `match.max-alive`) instead of one fixed wave; the type mix still follows the night's walker/climber/runner/bomber ratios with specials, and the Brute appears at the midpoint of every fifth night.
+- The day/night switch fades the world clock (sunset and sunrise) instead of jumping; at sunrise the remaining zombies burn in the daylight and are cleared a few seconds later.
+- Straggler removal is per zombie by idle time: glow at 45 s, remove at 90 s. Real climbs and other progress keep a zombie alive. The wave backstop is gone.
 - Saved inventories and placed blocks persist to `state.yml`, written atomically, so a crash no longer loses items or leaves unbreakable blocks. Leftover state is restored on join or reconnect.
 - `subwaymap` spawn is 70 blocks from the core.
 - Starting kit is gear only; dawn gives arrows instead of a refill kit, and everything else is bought.

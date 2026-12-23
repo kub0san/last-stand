@@ -9,16 +9,16 @@ A Paper zombie-defense minigame plugin. Players build defenses during the day, s
 
 ## Overview
 
-Last Stand runs a single match on one configured arena. A match alternates between a build phase and a zombie wave: during the day players place defenses and prepare, at night zombies spawn and path toward the shop core. The match ends when the configured nights are survived, the shop is destroyed, or no player is left standing.
+Last Stand runs a single match on one configured arena. A match alternates between a build phase and a zombie night: during the day players place defenses and prepare, at night zombies keep spawning and path toward the shop core until sunrise. The match ends when the configured nights are survived, the shop is destroyed, or no player is left standing.
 
 The plugin is unreleased (version `0.1.0`). Everything is configured through `config.yml`; there is no database, and placed blocks and saved inventories persist to `plugins/LastStand/state.yml` so they survive a crash.
 
 ## Features
 
-- **Day/night match loop** — build by day, fight by night; configurable night count and day length.
+- **Day/night match loop** — build by day, fight by night; nights end at sunrise on a countdown that grows longer each night, and the day/night switch fades the sky instead of jumping.
 - **Ready vote** — during the day, players can ready up to skip the remaining day.
 - **Zombie types** — Walkers (melee), Climbers (scale walls), Runners (fast, night 3+), Bombers (2 s fuse, night 7+) and the Brute boss (nights 5, 10 and 15), plus ten specials that replace walkers from night 2 on: Crawler, Armored, Spitter, Boomer, Toxic, Long Arm, Riot, Flamer, Electric and Guardian (see `config.yml` `zombies.disabled`).
-- **Wave scaling** — wave size scales with night number and player count, and zombie health increases each night; every fifth night brings a Brute.
+- **Continuous horde** — zombies drip in every second all night, faster toward sunrise and with more players, capped by `match.max-alive`; the type mix scales with night number and zombie health increases each night; every fifth night brings a Brute at the midpoint.
 - **Shop core** — has its own health pool; zombies damage it when they reach it.
 - **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
 - **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
@@ -106,12 +106,15 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `player-spawn` | `[0, 100, 8]` | Player spawn/spectate position |
 | `match.nights` | `15` | Nights to survive |
 | `match.day-seconds` | `60` | Length of each build phase |
+| `match.night-base-seconds` | `60` | Night 1 length |
+| `match.night-growth-seconds` | `24` | Seconds added to each following night |
+| `match.night-max-seconds` | `400` | Night length cap (~6.6 min) |
 | `match.shop-health` | `1000` | Shop core health |
 | `match.shop-hit` | `5` | Damage a zombie deals to the shop |
 | `match.max-alive` | `30` | Maximum simultaneous zombies |
 | `match.revive-seconds` | `5` | Time needed to revive a downed player |
 | `match.bleed-seconds` | `30` | Bleed-out time before a downed player is out |
-| `stragglers` | see file | Seconds idle before a straggler glows (`45`) and is removed (`90`), and the wave backstop after the last spawn (`480`) |
+| `stragglers` | see file | Seconds idle before a straggler glows (`45`) and is removed (`90`) |
 | `map-presets` | `true` | Allow `testmap`/`firstmap`/`subwaymap` to overwrite the arena |
 | `boss.scale` | `1.4` | Brute size; lower it (`1.0`) on maps with low ceilings |
 | `shop.range` | `12` | Maximum distance from the core to use the shop |
