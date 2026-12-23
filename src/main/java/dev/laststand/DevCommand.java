@@ -5,11 +5,13 @@ import dev.laststand.arena.ArenaWorld;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.CommandArgs;
 import dev.laststand.core.BuildRules.Verdict;
+import dev.laststand.core.HelpTopic;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
 import dev.laststand.game.Game;
 import dev.laststand.zombie.ZombieSpawner;
 import dev.laststand.zombie.ZombieType;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -235,24 +237,42 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 false, false,
                 this::help,
                 (sender, args) -> args.length == 2
-                        ? CommandArgs.matching(visibleNames(sender), args[1]) : List.of()));
+                        ? CommandArgs.matching(helpNames(sender), args[1]) : List.of()));
     }
 
-    /** Lists the subcommands the sender can use, or one topic's usage and summary. #19 adds guide topics. */
+    /** Guide topics plus the subcommands the sender can use, for help completion. */
+    private List<String> helpNames(CommandSender sender) {
+        boolean admin = sender.hasPermission(ADMIN);
+        List<String> names = new ArrayList<>(HelpTopic.visible(admin).stream().map(HelpTopic::id).toList());
+        names.addAll(visibleNames(sender));
+        return names;
+    }
+
+    /** Lists the guide topics (and, for admins, the subcommands), or prints one topic. */
     private void help(CommandSender sender, String[] args) {
+        boolean admin = sender.hasPermission(ADMIN);
         if (args.length < 2) {
-            visibleNames(sender).forEach(name -> {
-                Subcommand sub = subs.get(name);
-                sender.sendMessage(sub.usage() + " - " + sub.summary());
-            });
+            HelpTopic.visible(admin).forEach(t -> sender.sendMessage(t.id() + " - " + t.title()));
+            sender.sendMessage("Use /laststand help <topic>");
+            if (admin) {
+                visibleNames(sender).forEach(name -> {
+                    Subcommand sub = subs.get(name);
+                    sender.sendMessage(sub.usage() + " - " + sub.summary());
+                });
+            }
             return;
         }
-        Subcommand topic = subs.get(args[1].toLowerCase(Locale.ROOT));
-        if (topic == null || !visibleNames(sender).contains(topic.name())) {
-            sender.sendMessage("No help for " + args[1]);
+        HelpTopic topic = HelpTopic.byName(args[1]);
+        if (topic != null && (admin || !topic.admin())) {
+            topic.lines().forEach(sender::sendMessage);
             return;
         }
-        sender.sendMessage(topic.usage() + " - " + topic.summary());
+        Subcommand sub = subs.get(args[1].toLowerCase(Locale.ROOT));
+        if (sub != null && visibleNames(sender).contains(sub.name())) {
+            sender.sendMessage(sub.usage() + " - " + sub.summary());
+            return;
+        }
+        sender.sendMessage("No help for " + args[1]);
     }
 
     /** A wall across the whole arena, tracked as if players had built it. */
