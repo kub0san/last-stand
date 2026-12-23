@@ -102,7 +102,7 @@ public final class Flamethrower {
         meta.displayName(Component.text("Flamethrower"));
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, "flamethrower");
         meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuelCapacity);
-        meta.lore(List.of(fuelLore(fuelCapacity)));
+        meta.lore(fuelLore(fuelCapacity));
         rod.setItemMeta(meta);
         return rod;
     }
@@ -111,6 +111,7 @@ public final class Flamethrower {
         ItemStack canister = new ItemStack(Material.BLAZE_POWDER);
         ItemMeta meta = canister.getItemMeta();
         meta.displayName(Component.text("Fuel Canister"));
+        meta.lore(List.of(Component.text("Hold the Flamethrower and press F to refuel")));
         meta.getPersistentDataContainer().set(canisterKey, PersistentDataType.BYTE, (byte) 1);
         canister.setItemMeta(meta);
         return canister;
@@ -315,11 +316,12 @@ public final class Flamethrower {
     private void setFuel(ItemStack item, int fuel) {
         ItemMeta meta = item.getItemMeta();
         meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuel);
-        meta.lore(List.of(fuelLore(fuel)));
+        meta.lore(fuelLore(fuel));
         item.setItemMeta(meta);
     }
 
-    private Component fuelLore(int fuel) {
-        return Component.text("Fuel: " + fuel + "/" + fuelCapacity);
+    private List<Component> fuelLore(int fuel) {
+        return List.of(Component.text("Fuel: " + fuel + "/" + fuelCapacity),
+                Component.text("Hold right-click to spray"));
     }
 }

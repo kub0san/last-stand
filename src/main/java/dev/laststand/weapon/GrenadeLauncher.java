@@ -179,7 +179,7 @@ public final class GrenadeLauncher {
     private void setAmmo(ItemStack item, int ammo) {
         item.editMeta(meta -> {
             meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, ammo);
-            meta.lore(List.of(Component.text("Ammo: " + ammo)));
+            meta.lore(List.of(Component.text("Ammo: " + ammo), Component.text("Right-click to fire")));
         });
     }
 }
