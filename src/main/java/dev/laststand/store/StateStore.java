@@ -4,6 +4,9 @@ import dev.laststand.core.BlockPos;
 import dev.laststand.core.PlacedBlocks;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,13 +54,22 @@ public final class StateStore {
         }
     }
 
-    private void write() {
+    private boolean write() {
+        File folder = plugin.getDataFolder();
+        File tmp = new File(folder, "state.yml.tmp");
         try {
-            File folder = plugin.getDataFolder();
             if (!folder.exists() && !folder.mkdirs()) throw new IOException("cannot create " + folder);
-            yaml.save(file);
+            yaml.save(tmp);
+            try {
+                Files.move(tmp.toPath(), file.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
         } catch (IOException e) {
             plugin.getLogger().severe("Could not write state.yml: " + e.getMessage());
+            return false;
         }
     }
 
@@ -116,18 +128,20 @@ public final class StateStore {
         write();
     }
 
-    /** Puts a saved inventory back by slot, with its location and game mode. */
-    public static void apply(Player player, SavedPlayer saved) {
+    /** Puts a saved inventory back by slot, with its location and game mode. @return false if nothing was applied */
+    public static boolean apply(Player player, SavedPlayer saved) {
+        World world = saved.world() == null ? null : Bukkit.getWorld(saved.world());
+        // Unknown or unloaded world: the entry is incomplete, so leave the player untouched.
+        if (world == null) return false;
         // Slot by slot: never rely on getSize(), which could leave armour or offhand behind.
         player.getInventory().clear();
+        int size = player.getInventory().getSize();
         saved.items().forEach((slot, item) -> {
-            if (slot >= 0) player.getInventory().setItem(slot, item);
+            if (slot >= 0 && slot < size) player.getInventory().setItem(slot, item);
         });
-        World world = saved.world() == null ? null : Bukkit.getWorld(saved.world());
-        if (world != null) {
-            player.teleport(new Location(world, saved.x(), saved.y(), saved.z(), saved.yaw(), saved.pitch()));
-        }
+        player.teleport(new Location(world, saved.x(), saved.y(), saved.z(), saved.yaw(), saved.pitch()));
         player.setGameMode(saved.mode());
+        return true;
     }
 
     // ---- placed blocks ----
@@ -138,13 +152,13 @@ public final class StateStore {
         if (raw == null) return;
         for (Object entry : raw) {
             if (!(entry instanceof List<?> l) || l.size() != 3) continue;
-            world.getBlockAt(number(l.get(0)), number(l.get(1)), number(l.get(2))).setType(Material.AIR);
+            if (!(l.get(0) instanceof Number x) || !(l.get(1) instanceof Number y)
+                    || !(l.get(2) instanceof Number z)) continue;
+            world.getBlockAt(x.intValue(), y.intValue(), z.intValue()).setType(Material.AIR);
         }
         yaml.set("blocks", null);
         write();
     }
-
-    private static int number(Object o) { return ((Number) o).intValue(); }
 
     /** Writes placed blocks every 5 s, but only when they changed. */
     public void startFlush(Plugin owner, PlacedBlocks placed) {
@@ -153,11 +167,11 @@ public final class StateStore {
 
     public void flush(PlacedBlocks placed) {
         if (placed.version() == flushedVersion) return;
-        flushedVersion = placed.version();
         List<List<Integer>> positions = placed.all().stream()
                 .map(p -> List.of(p.x(), p.y(), p.z())).toList();
         yaml.set("blocks", positions.isEmpty() ? null : positions);
-        write();
+        // Only advance the marker once the file is really on disk, so a failed write is retried.
+        if (write()) flushedVersion = placed.version();
     }
 
     public void cancelFlush() {
