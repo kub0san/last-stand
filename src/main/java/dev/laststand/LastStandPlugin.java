@@ -7,6 +7,7 @@ import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
 import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
+import dev.laststand.packet.PacketSupport;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.FlameListener;
 import dev.laststand.weapon.Flamethrower;
@@ -54,6 +55,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
+        PacketSupport.install(this, flame::sawUse, game::inMatch);
         DevCommand dev = new DevCommand(arena, zombies, game, getConfig().getBoolean("map-presets", true));
         var command = Objects.requireNonNull(getCommand("laststand"));
         command.setExecutor(dev);
@@ -62,6 +64,7 @@ public final class LastStandPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        PacketSupport.uninstall();
         if (store != null) store.cancelFlush();
         if (game != null) game.stop();
         if (zombies != null) zombies.clear();

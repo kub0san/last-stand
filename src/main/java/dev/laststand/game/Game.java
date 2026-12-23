@@ -13,6 +13,7 @@ import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.zombie.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -36,6 +37,8 @@ public final class Game implements ZombieHooks {
     private final Match match;
     private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
+    /** Mirrors players for netty threads: packet listeners must not read the main-thread map. */
+    private final Set<UUID> participantIds = ConcurrentHashMap.newKeySet();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> granted = new HashSet<>();
     private final Deque<ZombieType> queue = new ArrayDeque<>();
@@ -85,6 +88,9 @@ public final class Game implements ZombieHooks {
 
     public Match match() { return match; }
     Participant participant(Player p) { return players.get(p.getUniqueId()); }
+
+    /** Thread-safe: true while this player is a participant. Callable from packet threads. */
+    public boolean inMatch(UUID id) { return participantIds.contains(id); }
     Location playerSpawn() { return playerSpawn.clone(); }
 
     // ---- lobby ----
@@ -95,6 +101,7 @@ public final class Game implements ZombieHooks {
         restoreLeftover(player);
         Participant p = new Participant(player, store);
         players.put(player.getUniqueId(), p);
+        participantIds.add(player.getUniqueId());
         if (match.running()) {
             enter(p);
             // The kit is safe to repeat: it only leaves with the restored pre-match inventory.
@@ -117,6 +124,7 @@ public final class Game implements ZombieHooks {
     public boolean leave(Player player) {
         closeShop(player);
         Participant p = players.remove(player.getUniqueId());
+        participantIds.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
         player.hideBossBar(bar);
@@ -192,6 +200,7 @@ public final class Game implements ZombieHooks {
             });
         }
         players.clear();
+        participantIds.clear();
         arena.removePlaced();
         match.reset();
         endingIn = 0;
