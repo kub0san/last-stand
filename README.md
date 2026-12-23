@@ -57,7 +57,7 @@ The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a loc
 
 ## Commands
 
-All commands are under `/laststand` (alias `/lstand`). `join`, `leave` and `ready` are available to players; every other subcommand requires `laststand.admin`.
+All commands are under `/laststand` (alias `/lstand`). `join`, `leave`, `ready` and `help` are available to players; every other subcommand requires `laststand.admin`. Tab completion suggests the subcommands you can use and their arguments (zombie types, modifiers, materials, numbers).
 
 | Command | Description |
 |---------|-------------|
@@ -76,6 +76,7 @@ All commands are under `/laststand` (alias `/lstand`). `join`, `leave` and `read
 | `/laststand testmap` | Build the flat test arena (lobby only) |
 | `/laststand firstmap` | Build the first map preset (lobby only) |
 | `/laststand subwaymap` | Build the subway map preset (lobby only) |
+| `/laststand help [topic]` | List the subcommands you can use, or show one topic |
 
 The map presets overwrite blocks inside the configured arena. Run them in the lobby before starting a match, and only when `map-presets: true` (they are refused otherwise).
 
