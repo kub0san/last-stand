@@ -34,6 +34,11 @@ shop:
 modifiers:
   enabled: true
   from-night: 3
+hud:
+  boss-bar: shop    # shop | off (shop health; "night" from the plan is not implemented)
+  sidebar: true     # night/day countdown, ready count, modifier, downed players
+  tab: true         # match summary header/footer and downed/out names
+  notices: true     # transient action-bar events
 zombies:
   disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian
   spawn-animation-ticks: 20   # 0 = spawn instantly (old behaviour)

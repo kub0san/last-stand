@@ -104,6 +104,7 @@ public final class ZombieSpawner implements Listener {
             z.getEquipment().clear();
             shape(z, type);
             z.customName(Component.text(type.label));
+            if (type == ZombieType.BOSS) z.setCustomNameVisible(true); // HP lives on the nameplate
             set(z, Attribute.MAX_HEALTH, health);
             set(z, Attribute.MOVEMENT_SPEED, type.speed);
             set(z, Attribute.FOLLOW_RANGE, 64);
