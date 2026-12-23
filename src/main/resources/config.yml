@@ -34,6 +34,9 @@ shop:
 modifiers:
   enabled: true
   from-night: 3
+advancements:
+  enabled: true
+  vanilla: disable   # disable | allow
 hud:
   boss-bar: shop    # shop | off (shop health; "night" from the plan is not implemented)
   sidebar: true     # night/day countdown, ready count, modifier, downed players

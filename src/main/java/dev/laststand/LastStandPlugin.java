@@ -2,6 +2,7 @@ package dev.laststand;
 
 import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildListener;
+import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
@@ -37,6 +38,12 @@ public final class LastStandPlugin extends JavaPlugin {
         // Never throws: a pack failure logs and disables distribution only.
         pack = new PackManager(this, PackBootstrap.init(this));
         pack.enable();
+        // Chat line, filter data pack and revoke listener; the screen itself stays openable.
+        boolean disableVanilla = !getConfig().getString("advancements.vanilla", "disable")
+                .equalsIgnoreCase("allow");
+        AdvancementLockout lockout = new AdvancementLockout(this, world, disableVanilla);
+        lockout.install();
+        getServer().getPluginManager().registerEvents(lockout, this);
         arena = new Arena(world, getConfig());
         arena.holdChunks(this);
         // After holdChunks, so leftover blocks from a crash are in loaded chunks.
