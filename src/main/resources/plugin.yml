@@ -2,10 +2,11 @@ name: LastStand
 version: '${version}'
 main: dev.laststand.LastStandPlugin
 api-version: '26.3'
+softdepend: [packetevents]
 commands:
   laststand:
     aliases: [lstand]
-    usage: /laststand <join|leave|ready|start|stop|skip|modifier|testmap|firstmap|subwaymap|wall|spawn|status|clear|reset>
+    usage: /laststand help
 permissions:
   laststand.admin:
     default: op

@@ -3,16 +3,22 @@ package dev.laststand.zombie;
 import com.destroystokyo.paper.entity.ai.GoalKey;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.IdleTracker;
+import dev.laststand.core.SpawnAnimation;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.IntPredicate;
 import net.kyori.adventure.text.Component;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.AreaEffectCloud;
+import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Snowball;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -24,6 +30,7 @@ import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitTask;
 
 public final class ZombieSpawner implements Listener {
     private final Arena arena;
@@ -31,16 +38,48 @@ public final class ZombieSpawner implements Listener {
     private final Map<UUID, Zombie> alive = new LinkedHashMap<>();
     private final IdleTracker idle = new IdleTracker();
     private final Map<UUID, ZombieType> types = new HashMap<>();
+    private final Map<UUID, Emerge> emerging = new HashMap<>();
+    private BukkitTask emergeTask;
+    private final int emergeTicks;
+    private boolean warnedNoGround;
+    private boolean sunburn;
     private double bossScale = 1.4;
     private final Plugin plugin;
     private final List<AreaEffectCloud> clouds = new ArrayList<>();
 
     public void bossScale(double scale) { this.bossScale = scale; }
 
+    /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
+    public void sunburn(boolean sunburn) { this.sunburn = sunburn; }
+
     public ZombieSpawner(Plugin plugin, Arena arena) {
         this.arena = arena;
         this.plugin = plugin;
+        this.emergeTicks = plugin.getConfig().getInt("zombies.spawn-animation-ticks", 20);
         this.goalKey = GoalKey.of(Zombie.class, new NamespacedKey(plugin, "zombie_ai"));
+    }
+
+    /** One zombie mid-emerge: where it must surface and what the floor looks like. */
+    private static final class Emerge {
+        final Zombie zombie;
+        final ZombieType type;
+        final int groundY;
+        final double depth;
+        final long start;
+        final BlockData groundData;
+        final Sound breakSound;
+        boolean revealed;
+
+        Emerge(Zombie zombie, ZombieType type, int groundY, double depth, long start,
+               BlockData groundData, Sound breakSound) {
+            this.zombie = zombie;
+            this.type = type;
+            this.groundY = groundY;
+            this.depth = depth;
+            this.start = start;
+            this.groundData = groundData;
+            this.breakSound = breakSound;
+        }
     }
 
     private ZombieHooks hooks = new ZombieHooks() {
@@ -67,25 +106,22 @@ public final class ZombieSpawner implements Listener {
             z.addScoreboardTag("laststand");
             if (z.getVehicle() != null) z.getVehicle().remove();
             z.getEquipment().clear();
-            if (type == ZombieType.CLIMBER) {
-                z.getEquipment().setHelmet(new ItemStack(Material.LEATHER_HELMET));
-            }
-            if (type == ZombieType.BOMBER) {
-                z.getEquipment().setHelmet(new ItemStack(Material.CREEPER_HEAD));
-            }
-            if (type == ZombieType.BOSS) {
-                z.getEquipment().setHelmet(new ItemStack(Material.IRON_HELMET));
-                z.getEquipment().setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
-                set(z, Attribute.SCALE, bossScale);
-                set(z, Attribute.KNOCKBACK_RESISTANCE, 0.8);
-            }
-            dress(z, type);
+            shape(z, type);
             z.customName(Component.text(type.label));
+            if (type == ZombieType.BOSS) z.setCustomNameVisible(true); // HP lives on the nameplate
             set(z, Attribute.MAX_HEALTH, health);
             set(z, Attribute.MOVEMENT_SPEED, type.speed);
             set(z, Attribute.FOLLOW_RANGE, 64);
+            set(z, Attribute.STEP_HEIGHT, plugin.getConfig().getDouble("zombies.step-height", 1.0));
             set(z, Attribute.SPAWN_REINFORCEMENTS, 0);
             z.setHealth(health);
+            z.setInvisible(true);
+            z.setSilent(true);
+            z.setInvulnerable(true);
+            z.setAI(false);
+            z.setGravity(false);
+            z.setCollidable(false);
+            z.setArmsRaised(true);
         });
         if (zombie == null) {
             Bukkit.getLogger().warning("Could not spawn zombie at " + at + " (world unloaded or peaceful?)");
@@ -93,9 +129,134 @@ public final class ZombieSpawner implements Listener {
         }
         Bukkit.getMobGoals().removeAllGoals(zombie);
         idle.track(zombie.getUniqueId(), Bukkit.getCurrentTick());
-        Bukkit.getMobGoals().addGoal(zombie, 1, new ZombieGoal(goalKey, zombie, type, arena, hooks, idle));
         alive.put(zombie.getUniqueId(), zombie);
         types.put(zombie.getUniqueId(), type);
+
+        int groundY = emergeTicks > 0
+                ? groundAt(at, (int) Math.ceil(zombie.getHeight()))
+                : SpawnAnimation.NO_GROUND;
+        if (groundY == SpawnAnimation.NO_GROUND) {
+            finish(zombie, type, at.getY());
+            return;
+        }
+        beginEmerge(zombie, type, groundY);
+    }
+
+    /** Surfaces the zombie and hands it to its goal. The old spawn tail, shared by instant spawns. */
+    private void finish(Zombie zombie, ZombieType type, double surfaceY) {
+        if (!zombie.isValid()) return;
+        zombie.teleport(atY(zombie.getLocation(), surfaceY));
+        zombie.setAI(true);
+        zombie.setGravity(true);
+        zombie.setCollidable(true);
+        zombie.setSilent(false);
+        zombie.setInvisible(false);
+        zombie.setInvulnerable(false);
+        zombie.setFallDistance(0);
+        zombie.setFireTicks(0);
+        zombie.setArmsRaised(false);
+        dress(zombie, type);
+        Bukkit.getMobGoals().addGoal(zombie, 1, new ZombieGoal(goalKey, zombie, type, arena, hooks, idle));
+        idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
+    }
+
+    private void beginEmerge(Zombie zombie, ZombieType type, int groundY) {
+        int lower = Math.max(arena.rules().arena().min().y(), arena.world().getMinHeight()) + 1;
+        double depth = SpawnAnimation.depth(zombie.getHeight(), groundY - lower);
+        if (depth < 0.25) {
+            finish(zombie, type, groundY);
+            return;
+        }
+        Block ground = arena.world().getBlockAt(zombie.getLocation().getBlockX(), groundY - 1,
+                zombie.getLocation().getBlockZ());
+        Emerge e = new Emerge(zombie, type, groundY, depth, Bukkit.getCurrentTick(),
+                ground.getBlockData(), ground.getBlockData().getSoundGroup().getBreakSound());
+        emerging.put(zombie.getUniqueId(), e);
+        zombie.teleport(atY(zombie.getLocation(), groundY - depth)); // hidden already: no visible frame
+        emergeParticles(e, 0);
+        if (emergeTask == null) emergeTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickEmerge, 1, 1);
+    }
+
+    private void tickEmerge() {
+        long now = Bukkit.getCurrentTick();
+        Iterator<Map.Entry<UUID, Emerge>> it = emerging.entrySet().iterator();
+        while (it.hasNext()) {
+            Emerge e = it.next().getValue();
+            Zombie z = e.zombie;
+            if (!z.isValid() || z.isDead() || !z.getWorld().equals(arena.world())) {
+                it.remove();
+                continue;
+            }
+            int elapsed = (int) (now - e.start);
+            if (elapsed >= emergeTicks || elapsed > emergeTicks + 20) {
+                it.remove();
+                finish(z, e.type, e.groundY);
+                continue;
+            }
+            z.teleport(atY(z.getLocation(),
+                    e.groundY + SpawnAnimation.offsetY(elapsed, emergeTicks, e.depth)));
+            if (!e.revealed && SpawnAnimation.revealed(elapsed, emergeTicks)) {
+                e.revealed = true;
+                z.setInvisible(false);
+            }
+            emergeParticles(e, elapsed);
+            idle.progress(z.getUniqueId(), now);
+        }
+        if (emerging.isEmpty() && emergeTask != null) {
+            emergeTask.cancel();
+            emergeTask = null;
+        }
+    }
+
+    private void emergeParticles(Emerge e, int elapsed) {
+        Location at = atY(e.zombie.getLocation(), e.groundY + 0.05);
+        if (!nearPlayers(at, 32)) return;
+        arena.world().spawnParticle(Particle.BLOCK, at, 8, 0.3, 0.05, 0.3, e.groundData);
+        if (elapsed == 0 || elapsed == emergeTicks / 2 || elapsed == emergeTicks - 1) {
+            arena.world().playSound(at, e.breakSound, 0.8f,
+                    0.6f + 0.2f * elapsed / Math.max(1, emergeTicks));
+        }
+    }
+
+    /** Feet Y of the nearest standable spot, or NO_GROUND when it is too far from the configured Y. */
+    private int groundAt(Location at, int headroom) {
+        World world = at.getWorld();
+        int x = at.getBlockX();
+        int z = at.getBlockZ();
+        IntPredicate solid = y -> {
+            Block b = world.getBlockAt(x, y, z);
+            return b.getType().isSolid() && !b.isLiquid();
+        };
+        IntPredicate clear = y -> {
+            Block b = world.getBlockAt(x, y, z);
+            return b.isPassable() && !b.isLiquid();
+        };
+        int start = at.getBlockY();
+        int lower = Math.max(arena.rules().arena().min().y(), world.getMinHeight()) + 1;
+        int groundY = SpawnAnimation.ground(start, start - lower, 2, headroom, solid, clear);
+        if (groundY != SpawnAnimation.NO_GROUND && Math.abs(groundY - start) > 2) {
+            if (!warnedNoGround) {
+                warnedNoGround = true;
+                Bukkit.getLogger().warning("A zombie spawn at " + at
+                        + " has no usable ground within 2 blocks; spawning it instantly.");
+            }
+            return SpawnAnimation.NO_GROUND;
+        }
+        return groundY;
+    }
+
+    private boolean nearPlayers(Location at, double range) {
+        double squared = range * range;
+        for (Player p : at.getWorld().getPlayers()) {
+            if (p.getLocation().distanceSquared(at) <= squared) return true;
+        }
+        return false;
+    }
+
+    private static Location atY(Location from, double y) {
+        Location l = from.clone();
+        l.setY(y);
+        return l;
     }
 
     private static void set(Zombie z, Attribute attribute, double value) {
@@ -106,6 +267,7 @@ public final class ZombieSpawner implements Listener {
     public Collection<Zombie> alive() {
         alive.values().removeIf(z -> {
             if (z.isValid()) return false;
+            emerging.remove(z.getUniqueId());
             idle.remove(z.getUniqueId());
             types.remove(z.getUniqueId());
             return true;
@@ -116,6 +278,7 @@ public final class ZombieSpawner implements Listener {
     /** Drops a zombie the game removed itself: Entity#remove() fires no death event. */
     public void forget(Zombie zombie) {
         UUID id = zombie.getUniqueId();
+        emerging.remove(id);
         alive.remove(id);
         idle.remove(id);
         types.remove(id);
@@ -125,23 +288,21 @@ public final class ZombieSpawner implements Listener {
     private void dress(Zombie z, ZombieType type) {
         var gear = z.getEquipment();
         switch (type) {
-            case CRAWLER -> set(z, Attribute.SCALE, 0.6);
+            case CLIMBER -> gear.setHelmet(new ItemStack(Material.LEATHER_HELMET));
+            case BOMBER -> gear.setHelmet(new ItemStack(Material.CREEPER_HEAD));
+            case BOSS -> {
+                gear.setHelmet(new ItemStack(Material.IRON_HELMET));
+                gear.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
+            }
             case ARMORED -> {
                 gear.setHelmet(new ItemStack(Material.IRON_HELMET));
                 gear.setLeggings(new ItemStack(Material.IRON_LEGGINGS));
                 gear.setBoots(new ItemStack(Material.IRON_BOOTS));
-                set(z, Attribute.ARMOR, 14);
             }
             case SPITTER -> gear.setHelmet(new ItemStack(Material.SLIME_BLOCK));
-            case BOOMER -> {
-                gear.setHelmet(new ItemStack(Material.TNT));
-                set(z, Attribute.SCALE, 1.25);
-            }
+            case BOOMER -> gear.setHelmet(new ItemStack(Material.TNT));
             case TOXIC -> gear.setHelmet(new ItemStack(Material.LIME_STAINED_GLASS));
-            case LONGARM -> {
-                gear.setItemInMainHand(new ItemStack(Material.BONE));
-                set(z, Attribute.SCALE, 1.15);
-            }
+            case LONGARM -> gear.setItemInMainHand(new ItemStack(Material.BONE));
             case RIOT -> {
                 gear.setHelmet(new ItemStack(Material.CHAINMAIL_HELMET));
                 gear.setItemInOffHand(new ItemStack(Material.SHIELD));
@@ -151,6 +312,21 @@ public final class ZombieSpawner implements Listener {
             case GUARDIAN -> {
                 gear.setHelmet(new ItemStack(Material.GOLDEN_HELMET));
                 gear.setChestplate(new ItemStack(Material.GOLDEN_CHESTPLATE));
+            }
+            default -> {}
+        }
+    }
+
+    /** Attributes set at spawn: they do not render but the ground search reads the resulting height. */
+    private void shape(Zombie z, ZombieType type) {
+        switch (type) {
+            case CRAWLER -> set(z, Attribute.SCALE, 0.6);
+            case ARMORED -> set(z, Attribute.ARMOR, 14);
+            case BOOMER -> set(z, Attribute.SCALE, 1.25);
+            case LONGARM -> set(z, Attribute.SCALE, 1.15);
+            case BOSS -> {
+                set(z, Attribute.SCALE, bossScale);
+                set(z, Attribute.KNOCKBACK_RESISTANCE, 0.8);
             }
             default -> {}
         }
@@ -217,6 +393,8 @@ public final class ZombieSpawner implements Listener {
 
     /** Sends a stuck boss back to a spawn instead of deleting it. */
     public void relocate(Zombie zombie) {
+        Emerge e = emerging.remove(zombie.getUniqueId());
+        if (e != null) finish(zombie, e.type, e.groundY);
         zombie.teleport(arena.center(arena.spawns().get(0)));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
     }
@@ -227,6 +405,11 @@ public final class ZombieSpawner implements Listener {
     }
 
     public void clear() {
+        if (emergeTask != null) {
+            emergeTask.cancel();
+            emergeTask = null;
+        }
+        emerging.clear();
         alive.values().forEach(Zombie::remove);
         clouds.forEach(AreaEffectCloud::remove);
         clouds.clear();
@@ -235,11 +418,17 @@ public final class ZombieSpawner implements Listener {
         types.clear();
     }
 
+    /** Emerging zombies cannot be hurt: they are buried and defenceless. */
+    @EventHandler
+    public void onEmergeDamage(EntityDamageEvent e) {
+        if (emerging.containsKey(e.getEntity().getUniqueId())) e.setCancelled(true);
+    }
+
     @EventHandler
     public void onCombust(EntityCombustEvent e) {
         // Paper 26.3 has no SUNBURN damage cause; sunlight ignition is the plain combust event.
         if (e instanceof EntityCombustByBlockEvent || e instanceof EntityCombustByEntityEvent) return;
-        if (arena.world().isDayTime() && alive.containsKey(e.getEntity().getUniqueId())) {
+        if (!sunburn && arena.world().isDayTime() && alive.containsKey(e.getEntity().getUniqueId())) {
             e.setCancelled(true);
         }
     }
@@ -262,6 +451,7 @@ public final class ZombieSpawner implements Listener {
     @EventHandler
     public void onDeath(EntityDeathEvent e) {
         if (alive.remove(e.getEntity().getUniqueId()) != null) {
+            emerging.remove(e.getEntity().getUniqueId());
             idle.remove(e.getEntity().getUniqueId());
             e.getDrops().clear();
             e.setDroppedExp(0);

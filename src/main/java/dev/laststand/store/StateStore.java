@@ -2,6 +2,7 @@ package dev.laststand.store;
 
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.PlacedBlocks;
+import dev.laststand.core.WorldPolicy;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -148,6 +149,12 @@ public final class StateStore {
 
     /** Sets blocks left over from a crash to air. Call once chunks are loaded. */
     public void clearLeftoverBlocks(World world) {
+        String stored = yaml.getString("blocks-world");
+        if (!WorldPolicy.leftoversBelongTo(stored, world.getName())) {
+            plugin.getLogger().warning("Leftover blocks belong to world " + stored + ", not "
+                    + world.getName() + ": not clearing them here");
+            return;
+        }
         List<?> raw = yaml.getList("blocks");
         if (raw == null) return;
         for (Object entry : raw) {
@@ -157,19 +164,28 @@ public final class StateStore {
             world.getBlockAt(x.intValue(), y.intValue(), z.intValue()).setType(Material.AIR);
         }
         yaml.set("blocks", null);
+        yaml.set("blocks-world", null);
         write();
     }
 
     /** Writes placed blocks every 5 s, but only when they changed. */
-    public void startFlush(Plugin owner, PlacedBlocks placed) {
-        flush = Bukkit.getScheduler().runTaskTimer(owner, () -> flush(placed), 100, 100);
+    public void startFlush(Plugin owner, World world, PlacedBlocks placed) {
+        flush = Bukkit.getScheduler().runTaskTimer(owner, () -> flush(world, placed), 100, 100);
     }
 
-    public void flush(PlacedBlocks placed) {
+    public void flush(World world, PlacedBlocks placed) {
         if (placed.version() == flushedVersion) return;
         List<List<Integer>> positions = placed.all().stream()
                 .map(p -> List.of(p.x(), p.y(), p.z())).toList();
+        String stored = yaml.getString("blocks-world");
+        if (positions.isEmpty() && !WorldPolicy.leftoversBelongTo(stored, world.getName())) {
+            // Keep another world's leftovers for when it is configured again.
+            flushedVersion = placed.version();
+            return;
+        }
         yaml.set("blocks", positions.isEmpty() ? null : positions);
+        // Which world these coordinates belong to, so another world's blocks are never cleared.
+        yaml.set("blocks-world", positions.isEmpty() ? null : world.getName());
         // Only advance the marker once the file is really on disk, so a failed write is retried.
         if (write()) flushedVersion = placed.version();
     }

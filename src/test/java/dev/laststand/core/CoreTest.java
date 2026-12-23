@@ -155,4 +155,13 @@ class CoreTest {
             assertFalse(d.progress(100 - 0.2 * tick, tick), "stuck at tick " + tick);
         }
     }
+
+    @Test
+    void stepProgressCountsOnlyGroundedNetGain() {
+        assertFalse(StepProgress.advanced(Double.NaN, 100, true), "no baseline yet");
+        assertFalse(StepProgress.advanced(100, 100.4, true), "less than half a block");
+        assertTrue(StepProgress.advanced(100, 100.5, true), "half block step");
+        assertFalse(StepProgress.advanced(100, 101, false), "mid-jump is not progress");
+        assertFalse(StepProgress.advanced(101, 100.2, true), "stepping down is not progress");
+    }
 }

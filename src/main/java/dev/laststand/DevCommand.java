@@ -1,113 +1,276 @@
 package dev.laststand;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.arena.ArenaWorld;
 import dev.laststand.core.BlockPos;
+import dev.laststand.core.CommandArgs;
 import dev.laststand.core.BuildRules.Verdict;
+import dev.laststand.core.HelpTopic;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
 import dev.laststand.game.Game;
-import java.util.Set;
-import org.bukkit.entity.Player;
 import dev.laststand.zombie.ZombieSpawner;
 import dev.laststand.zombie.ZombieType;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
 
 /** Development tools; everything works from the console. */
-final class DevCommand implements CommandExecutor {
+final class DevCommand implements CommandExecutor, TabCompleter {
+    private static final String ADMIN = "laststand.admin";
+    private static final List<String> BLOCK_NAMES = Arrays.stream(Material.values())
+            .filter(Material::isBlock)
+            .map(m -> m.name().toLowerCase(Locale.ROOT))
+            .toList();
+
     private final Arena arena;
     private final ZombieSpawner zombies;
     private final Game game;
     private final boolean mapPresets;
+    private final Map<String, Subcommand> subs = new LinkedHashMap<>();
 
     DevCommand(Arena arena, ZombieSpawner zombies, Game game, boolean mapPresets) {
         this.mapPresets = mapPresets;
         this.game = game;
         this.arena = arena;
         this.zombies = zombies;
+        registerSubcommands();
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) return false;
-        String sub = args[0].toLowerCase(Locale.ROOT);
-        if (!Set.of("join", "leave", "ready").contains(sub) && !sender.hasPermission("laststand.admin")) {
+        Subcommand sub = subs.get(args[0].toLowerCase(Locale.ROOT));
+        if (sub == null) {
+            // Unknown subcommand: keep the old behavior (non-admins heard "No permission", admins got the usage line).
+            if (!sender.hasPermission(ADMIN)) {
+                sender.sendMessage("No permission");
+                return true;
+            }
+            return false;
+        }
+        if (sub.permission() != null && !sender.hasPermission(sub.permission())) {
             sender.sendMessage("No permission");
             return true;
         }
-        if (Set.of("testmap", "firstmap", "subwaymap", "reset").contains(sub) && game.match().phase() != Match.Phase.LOBBY) {
+        if (sub.lobbyOnly() && game.match().phase() != Match.Phase.LOBBY) {
             sender.sendMessage("Stop the match first");
             return true;
         }
-        if (!mapPresets && Set.of("testmap", "firstmap", "subwaymap").contains(sub)) {
+        if (sub.mapPresets() && !mapPresets) {
             sender.sendMessage("Map presets overwrite the world and are off. Set map-presets: true to allow them.");
             return true;
         }
         try {
-            switch (sub) {
-                case "join", "leave" -> {
+            sub.handler().run(sender, args);
+        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException e) {
+            sender.sendMessage("usage: " + sub.usage());
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) return CommandArgs.matching(visibleNames(sender), args[0]);
+        Subcommand sub = subs.get(args[0].toLowerCase(Locale.ROOT));
+        if (sub == null || (sub.permission() != null && !sender.hasPermission(sub.permission()))) return List.of();
+        return sub.completer().complete(sender, args);
+    }
+
+    /** Subcommand names the sender may use, in registry order. */
+    private List<String> visibleNames(CommandSender sender) {
+        return subs.values().stream()
+                .filter(s -> s.permission() == null || sender.hasPermission(s.permission()))
+                .filter(s -> mapPresets || !s.mapPresets())
+                .map(Subcommand::name)
+                .toList();
+    }
+
+    /** z anchors worth trying for /laststand wall: spawn, core and the arena edges. */
+    private List<String> arenaZValues() {
+        var bounds = arena.rules().arena();
+        return List.of(
+                String.valueOf(arena.spawns().get(0).z()),
+                String.valueOf(arena.core().getBlockZ()),
+                String.valueOf(bounds.min().z()),
+                String.valueOf(bounds.max().z()));
+    }
+
+    private void register(Subcommand sub) {
+        subs.put(sub.name(), sub);
+    }
+
+    private void registerSubcommands() {
+        register(new Subcommand("join", null, "/laststand join", "Join the match", false, false,
+                (sender, args) -> {
                     if (!(sender instanceof Player player)) sender.sendMessage("Players only");
-                    else {
-                        boolean ok = sub.equals("join") ? game.join(player) : game.leave(player);
-                        sender.sendMessage(ok ? "Done: " + sub : "Nothing to do");
-                    }
-                }
-                case "ready" -> {
+                    else sender.sendMessage(game.join(player) ? "Done: join" : "Nothing to do");
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("leave", null, "/laststand leave", "Leave the match", false, false,
+                (sender, args) -> {
+                    if (!(sender instanceof Player player)) sender.sendMessage("Players only");
+                    else sender.sendMessage(game.leave(player) ? "Done: leave" : "Nothing to do");
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("ready", null, "/laststand ready", "Toggle ready to skip the rest of the day",
+                false, false,
+                (sender, args) -> {
                     if (!(sender instanceof Player player)) sender.sendMessage("Players only");
                     else sender.sendMessage(game.ready(player));
-                }
-                case "start" -> sender.sendMessage(game.start(args.length > 1 && args[1].equalsIgnoreCase("dry")));
-                case "stop" -> game.stop();
-                case "skip" -> game.match().skipDay();
-                case "testmap" -> {
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("advancements", null, "/laststand advancements",
+                "Open your advancement progress", false, false,
+                (sender, args) -> {
+                    if (sender instanceof Player player) game.openAdvancements(player);
+                    else sender.sendMessage("Players only");
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("start", ADMIN, "/laststand start [dry]",
+                "Start a match; dry runs without players", false, false,
+                (sender, args) -> sender.sendMessage(game.start(args.length > 1 && args[1].equalsIgnoreCase("dry"))),
+                (sender, args) -> args.length == 2 ? CommandArgs.matching(List.of("dry"), args[1]) : List.of()));
+        register(new Subcommand("stop", ADMIN, "/laststand stop", "Stop the current match", false, false,
+                (sender, args) -> game.stop(), Subcommand.NO_COMPLETION));
+        register(new Subcommand("skip", ADMIN, "/laststand skip", "Skip the current day", false, false,
+                (sender, args) -> game.match().skipDay(), Subcommand.NO_COMPLETION));
+        register(new Subcommand("testmap", ADMIN, "/laststand testmap", "Build the flat test arena",
+                true, true,
+                (sender, args) -> {
                     testMap();
                     sender.sendMessage("Test map built");
-                }
-                case "firstmap" -> {
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("firstmap", ADMIN, "/laststand firstmap", "Build the first map preset",
+                true, true,
+                (sender, args) -> {
                     firstMap();
                     sender.sendMessage("First map built");
-                }
-                case "subwaymap" -> {
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("subwaymap", ADMIN, "/laststand subwaymap", "Build the subway map preset",
+                true, true,
+                (sender, args) -> {
                     subwayMap();
                     sender.sendMessage("Subway map built");
-                }
-                case "wall" -> { // /laststand wall <z> <height> [material]
-                    int z = Integer.parseInt(args[1]);
-                    int height = Integer.parseInt(args[2]);
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("setup", ADMIN, "/laststand setup [testmap|firstmap|subwaymap]",
+                "Lock the world down and build a map preset", true, true,
+                (sender, args) -> {
+                    String preset = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "subwaymap";
+                    ArenaWorld.lockDown(arena.world());
+                    switch (preset) {
+                        case "testmap" -> testMap();
+                        case "firstmap" -> firstMap();
+                        case "subwaymap" -> subwayMap();
+                        default -> throw new IllegalArgumentException();
+                    }
+                    sender.sendMessage("Arena set up: " + preset);
+                },
+                (sender, args) -> args.length == 2
+                        ? CommandArgs.matching(List.of("testmap", "firstmap", "subwaymap"), args[1])
+                        : List.of()));
+        register(new Subcommand("wall", ADMIN, "/laststand wall <z> <height> [material]",
+                "Place a wall across the arena at z", false, false,
+                (sender, args) -> {
+                    int z = CommandArgs.intAt(args, 1);
+                    int height = CommandArgs.intAt(args, 2);
                     Material m = args.length > 3 ? Material.valueOf(args[3].toUpperCase(Locale.ROOT))
                             : Material.OAK_PLANKS;
                     sender.sendMessage("Placed " + wall(z, height, m) + " blocks");
-                }
-                case "spawn" -> {
-                    ZombieType type = ZombieType.valueOf(args[1].toUpperCase(Locale.ROOT));
-                    int count = args.length > 2 ? Math.clamp(Integer.parseInt(args[2]), 1, 50) : 1;
+                },
+                (sender, args) -> switch (args.length) {
+                    case 2 -> CommandArgs.matching(arenaZValues(), args[1]);
+                    case 3 -> CommandArgs.matching(CommandArgs.ints(1, 8), args[2]);
+                    case 4 -> CommandArgs.matching(BLOCK_NAMES, args[3]);
+                    default -> List.of();
+                }));
+        register(new Subcommand("spawn", ADMIN, "/laststand spawn <type> [count]", "Spawn zombies",
+                false, false,
+                (sender, args) -> {
+                    ZombieType type = CommandArgs.enumAt(ZombieType.class, args, 1);
+                    int count = args.length > 2 ? Math.clamp(CommandArgs.intAt(args, 2), 1, 50) : 1;
                     for (int i = 0; i < count; i++) zombies.spawn(type, 1);
                     sender.sendMessage("Spawned " + count + " " + type);
-                }
-                case "modifier" -> sender.sendMessage(
-                        game.forceModifier(Modifier.valueOf(args[1].toUpperCase(Locale.ROOT))));
-                case "status" -> {
+                },
+                (sender, args) -> switch (args.length) {
+                    case 2 -> CommandArgs.matching(CommandArgs.names(ZombieType.values()), args[1]);
+                    case 3 -> CommandArgs.matching(List.of("1", "5", "10", "25", "50"), args[2]);
+                    default -> List.of();
+                }));
+        register(new Subcommand("modifier", ADMIN, "/laststand modifier <none|fog|swarm|climbers>",
+                "Force tonight's night modifier", false, false,
+                (sender, args) -> sender.sendMessage(game.forceModifier(CommandArgs.enumAt(Modifier.class, args, 1))),
+                (sender, args) -> args.length == 2
+                        ? CommandArgs.matching(CommandArgs.names(Modifier.values()), args[1]) : List.of()));
+        register(new Subcommand("status", ADMIN, "/laststand status", "Show match and world state",
+                false, false,
+                (sender, args) -> {
                     var m = game.match();
                     sender.sendMessage("phase=" + m.phase() + " night=" + m.night() + " shop=" + m.shop());
                     sender.sendMessage("placed=" + arena.placed().size() + " zombies=" + zombies.alive().size());
                     zombies.alive().forEach(z -> sender.sendMessage(String.format(Locale.ROOT, "%s %.1f %.1f %.1f",
                             z.getName(), z.getX(), z.getY(), z.getZ())));
-                }
-                case "clear" -> zombies.clear();
-                case "reset" -> {
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("clear", ADMIN, "/laststand clear", "Remove all live zombies", false, false,
+                (sender, args) -> zombies.clear(), Subcommand.NO_COMPLETION));
+        register(new Subcommand("reset", ADMIN, "/laststand reset", "Remove zombies and placed blocks",
+                true, false,
+                (sender, args) -> {
                     zombies.clear();
                     arena.removePlaced();
-                }
-                default -> { return false; }
-            }
-        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException e) {
-            sender.sendMessage("Bad arguments for /laststand " + sub + " - " + command.getUsage());
-            return true;
+                },
+                Subcommand.NO_COMPLETION));
+        register(new Subcommand("help", null, "/laststand help [topic]", "List what you can do",
+                false, false,
+                this::help,
+                (sender, args) -> args.length == 2
+                        ? CommandArgs.matching(helpNames(sender), args[1]) : List.of()));
+    }
+
+    /** Guide topics plus the subcommands the sender can use, for help completion. */
+    private List<String> helpNames(CommandSender sender) {
+        boolean admin = sender.hasPermission(ADMIN);
+        List<String> names = new ArrayList<>(HelpTopic.visible(admin).stream().map(HelpTopic::id).toList());
+        names.addAll(visibleNames(sender));
+        return names;
+    }
+
+    /** Lists the guide topics and the subcommands the sender can use, or prints one topic. */
+    private void help(CommandSender sender, String[] args) {
+        boolean admin = sender.hasPermission(ADMIN);
+        if (args.length < 2) {
+            HelpTopic.visible(admin).forEach(t -> sender.sendMessage(t.id() + " - " + t.title()));
+            sender.sendMessage("Use /laststand help <topic>");
+            visibleNames(sender).forEach(name -> {
+                Subcommand sub = subs.get(name);
+                sender.sendMessage(sub.usage() + " - " + sub.summary());
+            });
+            return;
         }
-        return true;
+        HelpTopic topic = HelpTopic.byName(args[1]);
+        if (topic != null && (admin || !topic.admin())) {
+            topic.lines().forEach(sender::sendMessage);
+            return;
+        }
+        Subcommand sub = subs.get(args[1].toLowerCase(Locale.ROOT));
+        if (sub != null && visibleNames(sender).contains(sub.name())) {
+            sender.sendMessage(sub.usage() + " - " + sub.summary());
+            return;
+        }
+        sender.sendMessage("No help for " + args[1]);
     }
 
     /** A wall across the whole arena, tracked as if players had built it. */

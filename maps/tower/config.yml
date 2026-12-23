@@ -10,9 +10,9 @@ no-build:          # the watchtower interior stays clear
   - { min: [0, -56, 44], max: [10, -26, 54] }
 spawns:            # four approaches around the tower (start: 40 blocks out)
   - { at: [5, -53, 9], radius: 6 }
-  - { at: [5, -42, 89], radius: 6 }
+  - { at: [5, -60, 79], radius: 6 }
   - { at: [-35, -60, 49], radius: 6 }
-  - { at: [45, -45, 49], radius: 6 }
+  - { at: [37, -60, 49], radius: 6 }
 blocks:
   OAK_PLANKS: 10
   COBBLESTONE: 18
@@ -39,6 +39,5 @@ shop:
 modifiers:
   enabled: true
   from-night: 3
-  fog-effect: blindness   # or darkness, which is milder and pulses
 zombies:
   disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian

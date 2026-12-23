@@ -5,48 +5,72 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class MatchTest {
+    private static Match match(int nights, int day, int shop) {
+        return new Match(nights, day, shop, 60, 24, 400);
+    }
+
+    private static Match.Event tick(Match m, int seconds) {
+        Match.Event event = Match.Event.NONE;
+        for (int i = 0; i < seconds; i++) event = m.second(1);
+        return event;
+    }
+
     @Test
-    void fullRunIsWon() {
-        Match m = new Match(2, 1, 100);
+    void fullRunIsWonAfterTheLastSunrise() {
+        Match m = match(2, 1, 100);
         m.start();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(1, false));
-        assertEquals(Match.Event.NONE, m.second(1, false));
-        assertEquals(Match.Event.DAY_STARTED, m.second(1, true));
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(1, false));
-        assertEquals(Match.Event.WON, m.second(1, true));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(1));
+        assertEquals(Match.Phase.NIGHT, m.phase());
+        assertEquals(60, m.nightLeft());
+        assertEquals(Match.Event.DAY_STARTED, tick(m, 60));
+        assertEquals(2, m.night());
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(1));
+        assertEquals(84, m.nightLeft());
+        assertEquals(Match.Event.WON, tick(m, 84));
         assertFalse(m.running());
     }
 
     @Test
     void teamDownOrShopDestroyedLoses() {
-        Match team = new Match(15, 1, 100);
+        Match team = match(15, 1, 100);
         team.start();
-        assertEquals(Match.Event.LOST, team.second(0, false));
+        assertEquals(Match.Event.LOST, team.second(0));
 
-        Match shop = new Match(15, 1, 10);
+        Match shop = match(15, 1, 10);
         shop.start();
         shop.damageShop(50); // ignored by day
         assertEquals(10, shop.shop());
-        shop.second(1, false);
+        assertEquals(Match.Event.NIGHT_STARTED, shop.second(1));
         shop.damageShop(50);
-        assertEquals(Match.Event.LOST, shop.second(1, true)); // loss beats clearing the night
+        assertEquals(0, shop.shop());
+        assertEquals(Match.Event.LOST, shop.second(1)); // loss beats the night running on
     }
 
     @Test
     void skipDayStartsNightImmediately() {
-        Match m = new Match(15, 60, 100);
+        Match m = match(15, 60, 100);
         m.start();
         m.skipDay();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(1, false));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(1));
         assertEquals(Match.Phase.NIGHT, m.phase());
+        assertEquals(60, m.nightLeft());
         m.skipDay(); // ignored at night
         assertEquals(1, m.night());
-        assertEquals(Match.Event.NONE, m.second(1, false));
+        assertEquals(Match.Event.NONE, m.second(1));
+    }
+
+    @Test
+    void nightLengthGrowsAndCaps() {
+        Match m = match(15, 60, 100);
+        assertEquals(60, m.nightSeconds(1));
+        assertEquals(84, m.nightSeconds(2));
+        assertEquals(396, m.nightSeconds(15));
+        assertEquals(400, m.nightSeconds(20));
     }
 
     @Test
     void resetClearsMatchStateAndAllowsNewMatch() {
-        Match m = new Match(15, 60, 100);
+        Match m = match(15, 60, 100);
         m.start();
         assertEquals(1, m.night());
         assertEquals(60, m.dayLeft());
@@ -55,6 +79,7 @@ class MatchTest {
         assertEquals(Match.Phase.LOBBY, m.phase());
         assertEquals(0, m.night());
         assertEquals(0, m.dayLeft());
+        assertEquals(0, m.nightLeft());
         assertEquals(0, m.shop());
         assertFalse(m.running());
 
@@ -64,31 +89,31 @@ class MatchTest {
         assertEquals(60, m.dayLeft());
         assertEquals(100, m.shop());
         m.skipDay();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(1, false));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(1));
     }
 
     @Test
     void startTwiceThrows() {
-        Match m = new Match(15, 60, 100);
+        Match m = match(15, 60, 100);
         m.start();
         assertThrows(IllegalStateException.class, m::start);
     }
 
     @Test
     void noEventsAfterWonOrLost() {
-        Match won = new Match(1, 1, 100);
+        Match won = match(1, 1, 100);
         won.start();
-        won.second(1, false);
-        assertEquals(Match.Event.WON, won.second(1, true));
-        assertEquals(Match.Event.NONE, won.second(1, true));
-        assertEquals(Match.Event.NONE, won.second(0, false));
+        assertEquals(Match.Event.NIGHT_STARTED, won.second(1));
+        assertEquals(Match.Event.WON, tick(won, 60));
+        assertEquals(Match.Event.NONE, won.second(1));
+        assertEquals(Match.Event.NONE, won.second(0));
         assertEquals(Match.Phase.WON, won.phase());
 
-        Match lost = new Match(15, 1, 100);
+        Match lost = match(15, 1, 100);
         lost.start();
-        assertEquals(Match.Event.LOST, lost.second(0, false));
-        assertEquals(Match.Event.NONE, lost.second(0, false));
-        assertEquals(Match.Event.NONE, lost.second(1, true));
+        assertEquals(Match.Event.LOST, lost.second(0));
+        assertEquals(Match.Event.NONE, lost.second(0));
+        assertEquals(Match.Event.NONE, lost.second(1));
         assertEquals(Match.Phase.LOST, lost.phase());
     }
 

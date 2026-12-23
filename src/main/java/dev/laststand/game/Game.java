@@ -1,20 +1,29 @@
 package dev.laststand.game;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.core.BindRules;
+import dev.laststand.core.Criterion;
 import dev.laststand.core.FogRule;
+import dev.laststand.core.HudLines;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
+import dev.laststand.core.ReviveRule;
 import dev.laststand.core.Rewards;
 import dev.laststand.core.ShopRules;
+import dev.laststand.core.SkyTime;
+import dev.laststand.core.SpawnCurve;
+import dev.laststand.core.Tips;
 import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
+import dev.laststand.store.ProfileStore;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.zombie.*;
 import java.util.*;
-import net.kyori.adventure.bossbar.BossBar;
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
@@ -24,12 +33,11 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 /** Runs one match on the one arena. Main thread only. */
 public final class Game implements ZombieHooks {
+    private static final int WEATHER_TICKS = 20 * 60 * 60;
     private final Plugin plugin;
     private final Arena arena;
     private final ZombieSpawner zombies;
@@ -37,19 +45,26 @@ public final class Game implements ZombieHooks {
     private final Match match;
     private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
+    /** Mirrors players for netty threads: packet listeners must not read the main-thread map. */
+    private final Set<UUID> participantIds = ConcurrentHashMap.newKeySet();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> granted = new HashSet<>();
-    private final Deque<ZombieType> queue = new ArrayDeque<>();
-    private final BossBar bar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
+    private List<ZombieType> mix = List.of();
+    private final Hud hud;
+    private final Advancements advancements;
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
-    private final int glowSeconds, removeSeconds, backstopSeconds;
-    private BukkitTask task;
+    private final int glowSeconds, removeSeconds;
+    private final Random random = new Random();
+    private BukkitTask task, skyTask, dawnClearTask;
     private double healthMultiplier = 1;
-    private int sinceAllSpawned, endingIn;
+    private int bossesLeft, endingIn, heartbeatWait;
     private boolean dryRun;
+    private boolean fogStorm;
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
     private final NamespacedKey shopKey;
+    private final ProfileStore profiles;
+    private final boolean firstJoinTips, dawnTips;
     private final int nightBonus, shopRange;
     private GrenadeLauncher grenade;
     private Flamethrower flame;
@@ -59,20 +74,27 @@ public final class Game implements ZombieHooks {
         this.arena = arena;
         this.zombies = zombies;
         this.store = store;
+        this.hud = new Hud(plugin);
         var cfg = plugin.getConfig();
+        this.profiles = new ProfileStore(plugin);
+        this.advancements = new Advancements(profiles,
+                cfg.getBoolean("advancements.enabled", true));
         shopKey = new NamespacedKey(plugin, "shop_token");
+        firstJoinTips = cfg.getBoolean("instructions.first-join", true);
+        dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
         shopRange = cfg.getInt("shop.range", 12);
         zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
         match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 60),
-                cfg.getInt("match.shop-health", 1000));
+                cfg.getInt("match.shop-health", 1000),
+                cfg.getInt("match.night-base-seconds", 60), cfg.getInt("match.night-growth-seconds", 24),
+                cfg.getInt("match.night-max-seconds", 400));
         shopHit = cfg.getInt("match.shop-hit", 5);
         maxAlive = cfg.getInt("match.max-alive", 30);
         reviveSeconds = cfg.getInt("match.revive-seconds", 5);
         bleedSeconds = cfg.getInt("match.bleed-seconds", 30);
         glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
         removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
-        backstopSeconds = cfg.getInt("stragglers.backstop-seconds", 480);
         List<Integer> p = cfg.getIntegerList("player-spawn");
         if (p.size() != 3) throw new IllegalStateException("config: player-spawn needs [x, y, z]");
         playerSpawn = new Location(arena.world(), p.get(0) + 0.5, p.get(1), p.get(2) + 0.5);
@@ -83,8 +105,18 @@ public final class Game implements ZombieHooks {
         this.flame = flame;
     }
 
+    /** A normal-priority action-bar notice; the weapons use it for ammo and fuel feedback. */
+    public void notify(Player player, Component message) {
+        hud.notice(player, Notices.Priority.NORMAL, message);
+    }
+
     public Match match() { return match; }
     Participant participant(Player p) { return players.get(p.getUniqueId()); }
+
+    public void openAdvancements(Player player) { advancements.open(player); }
+
+    /** Thread-safe: true while this player is a participant. Callable from packet threads. */
+    public boolean inMatch(UUID id) { return participantIds.contains(id); }
     Location playerSpawn() { return playerSpawn.clone(); }
 
     // ---- lobby ----
@@ -95,6 +127,7 @@ public final class Game implements ZombieHooks {
         restoreLeftover(player);
         Participant p = new Participant(player, store);
         players.put(player.getUniqueId(), p);
+        participantIds.add(player.getUniqueId());
         if (match.running()) {
             enter(p);
             // The kit is safe to repeat: it only leaves with the restored pre-match inventory.
@@ -103,6 +136,7 @@ public final class Game implements ZombieHooks {
                 wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
             }
             if (match.phase() == Match.Phase.NIGHT) p.out();
+            hud.update(state());
         }
         return true;
     }
@@ -114,19 +148,33 @@ public final class Game implements ZombieHooks {
         if (StateStore.apply(player, leftover)) store.removePlayer(player.getUniqueId());
     }
 
+    /** The essentials, once per player. */
+    public void welcome(Player player) {
+        if (!firstJoinTips) return;
+        if (profiles.seen(player.getUniqueId(), "welcomed")) return;
+        profiles.markSeen(player.getUniqueId(), "welcomed");
+        player.sendMessage(Component.text("Welcome to Last Stand!", NamedTextColor.GOLD));
+        player.sendMessage(Component.text("- /laststand join, then /laststand ready to skip the day"));
+        player.sendMessage(Component.text("- Right-click your emerald by day near the core to shop"));
+        player.sendMessage(Component.text("- Survive the night: build, shoot and revive downed teammates"));
+        player.sendMessage(Component.text("- /laststand help lists every topic"));
+    }
+
     public boolean leave(Player player) {
         closeShop(player);
-        if (players.containsKey(player.getUniqueId())) clearFog(player);
+        advancements.save(player);
         Participant p = players.remove(player.getUniqueId());
+        participantIds.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
-        player.hideBossBar(bar);
+        hud.leave(player);
         if (match.phase() != Match.Phase.LOBBY) p.restore();
         // The only unready player left: skip the day instead of waiting out the clock.
         if (match.phase() == Match.Phase.DAY && standingCount() > 0 && readyCount() >= standingCount()) {
             announce("Everyone is ready", "Skipping to night");
             match.skipDay();
         }
+        hud.update(state());
         return true;
     }
 
@@ -138,12 +186,12 @@ public final class Game implements ZombieHooks {
         if (p.state != Participant.State.STANDING) return "Only standing players can ready";
         if (!ready.add(player.getUniqueId())) ready.remove(player.getUniqueId());
         int total = standingCount(), count = readyCount();
-        player.sendActionBar(Component.text("Ready " + count + "/" + total));
+        hud.notice(player, Notices.Priority.NORMAL, Component.text("Ready " + count + "/" + total));
         if (total > 0 && count >= total) {
             announce("Everyone is ready", "Skipping to night");
             match.skipDay();
         }
-        updateBar();
+        hud.update(state());
         return "Ready " + count + "/" + total;
     }
 
@@ -166,33 +214,38 @@ public final class Game implements ZombieHooks {
         arena.world().setTime(1000);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::second, 20, 20);
         announce("Night 1 is coming", "Build your defenses");
+        hud.update(state());
         return "Match started";
     }
 
     private void enter(Participant p) {
         p.save();
         p.stand(playerSpawn, 20);
-        p.player.showBossBar(bar);
+        hud.enter(p.player);
     }
 
     public void stop() {
         if (task != null) task.cancel();
         task = null;
+        cancelFades();
         zombies.clear();
+        zombies.sunburn(false);
         if (grenade != null) grenade.clear();
         if (flame != null) flame.clear();
-        queue.clear();
+        mix = List.of();
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
-        clearFog();
+        advancements.saveAll();
+        clearStorm();
         modifier = Modifier.NONE;
         if (match.phase() != Match.Phase.LOBBY) {
             players.values().forEach(p -> {
-                p.player.hideBossBar(bar);
+                hud.leave(p.player);
                 p.restore();
             });
         }
         players.clear();
+        participantIds.clear();
         arena.removePlaced();
         match.reset();
         endingIn = 0;
@@ -206,69 +259,106 @@ public final class Game implements ZombieHooks {
             return;
         }
         tickDowned();
+        players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
-        int alive = zombies.alive().size();
         if (match.phase() == Match.Phase.NIGHT) {
-            if (!queue.isEmpty()) {
-                // Spawn faster for bigger teams so nights stay about as long.
-                for (int i = 0; i < 1 + players.size() / 4 && !queue.isEmpty() && alive < maxAlive; i++, alive++) {
-                    ZombieType type = queue.poll();
-                    double scale = type == ZombieType.BOSS ? 0.5 + 0.25 * Math.max(1, players.size()) : 1;
-                    zombies.spawn(type, healthMultiplier * scale);
-                }
-            } else {
-                sinceAllSpawned++;
-                for (Zombie z : zombies.alive()) {
-                    long idle = zombies.idleTicks(z);
-                    if (idle >= removeSeconds * 20L) {
-                        if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
-                        else z.remove(); // only the straggler, not a zombie still breaking a wall
-                    } else if (idle >= glowSeconds * 20L) {
-                        z.setGlowing(true);
-                    }
-                }
-                if (sinceAllSpawned >= backstopSeconds) {
-                    zombies.clear(); // backstop for a whole wave that can never finish
-                }
-                alive = zombies.alive().size();
-            }
+            spawnDrip();
+            cullStragglers();
         }
         int standing = dryRun ? 1
                 : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
 
-        switch (match.second(standing, queue.isEmpty() && alive == 0)) {
+        switch (match.second(standing)) {
             case NIGHT_STARTED -> startNight();
             case DAY_STARTED -> startDay();
-            case WON -> end("You survived", "All nights cleared");
+            case WON -> {
+                // The winning night ends here, not in DAY_STARTED, so credit it explicitly.
+                advancements.recordAll(players.values().stream()
+                        .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
+                        Criterion.NIGHTS_SURVIVED, 1);
+                advancements.recordAll(players.values().stream()
+                        .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
+                        Criterion.WINS, 1);
+                end("You survived", "All nights cleared");
+            }
             case LOST -> end("Game over", match.shop() <= 0 ? "The shop was destroyed" : "The team went down");
             case NONE -> {}
         }
-        updateBar();
+        nameBosses();
+        hud.update(state());
+    }
+
+    /** The per-second drip: a pure count from the curve, capped by max-alive, drawn from the night's mix. */
+    private void spawnDrip() {
+        int total = match.nightSeconds(match.night());
+        int left = match.nightLeft();
+        int alive = zombies.alive().size();
+        int drip = SpawnCurve.count(match.night(), players.size(), left, total);
+        for (int i = 0; i < drip && alive < maxAlive && !mix.isEmpty(); i++, alive++) {
+            zombies.spawn(mix.get(random.nextInt(mix.size())), healthMultiplier);
+        }
+        if (bossesLeft > 0 && total - left >= total / 2) {
+            zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, players.size())));
+            bossesLeft--;
+        }
+    }
+
+    /** Glow then remove zombies that stopped making progress; a boss is relocated instead. */
+    private void cullStragglers() {
+        for (Zombie z : zombies.alive()) {
+            long idle = zombies.idleTicks(z);
+            if (idle >= removeSeconds * 20L) {
+                if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
+                else z.remove();
+            } else {
+                z.setGlowing(idle >= glowSeconds * 20L); // clears again once it makes progress
+            }
+        }
     }
 
     private void startNight() {
+        if (dawnClearTask != null) { // a very short day: clear the leftovers before the next night
+            dawnClearTask.cancel();
+            dawnClearTask = null;
+            zombies.clear();
+            zombies.sunburn(false);
+        }
         Wave wave = modifier.apply(Wave.of(match.night(), players.size()));
         List<ZombieType> list = new ArrayList<>(
-                SpecialMix.apply(match.night(), wave.walkers(), disabledTypes(), new Random()));
+                SpecialMix.apply(match.night(), wave.walkers(), disabledTypes(), random));
         list.addAll(Collections.nCopies(wave.climbers(), ZombieType.CLIMBER));
         list.addAll(Collections.nCopies(wave.runners(), ZombieType.RUNNER));
         list.addAll(Collections.nCopies(wave.bombers(), ZombieType.BOMBER));
-        Collections.shuffle(list);
-        for (int i = 0; i < wave.bosses(); i++) list.add(list.size() / 2, ZombieType.BOSS);
-        players.values().forEach(p -> closeShop(p.player));
-        queue.clear();
-        queue.addAll(list);
+        mix = list;
+        bossesLeft = wave.bosses();
         healthMultiplier = wave.healthMultiplier();
-        sinceAllSpawned = 0;
+        players.values().forEach(p -> closeShop(p.player));
         ready.clear();
-        arena.world().setTime(18000);
+        fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> arena.world().setTime(SkyTime.NIGHT));
+        if (modifier == Modifier.FOG) {
+            fogStorm = true;
+            arena.world().setStorm(true);
+            arena.world().setThundering(false);
+            arena.world().setWeatherDuration(WEATHER_TICKS);
+        }
         announce("Night " + match.night(), modifier == Modifier.NONE ? wave.total() + " zombies"
                 : modifier.title + ": " + wave.total() + " zombies");
     }
 
     private void startDay() {
-        arena.world().setTime(1000);
+        zombies.sunburn(true);
+        fadeTime(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> arena.world().setTime(SkyTime.DAY));
+        // Six seconds of fade, then three more of burning before the leftovers are cleared.
+        dawnClearTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            zombies.clear();
+            zombies.sunburn(false);
+            dawnClearTask = null;
+        }, 9 * 20L);
         ready.clear();
+        advancements.recordAll(players.values().stream()
+                .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
+                Criterion.NIGHTS_SURVIVED, 1);
+        advancements.saveAll();
         for (Participant p : players.values()) {
             if (p.state != Participant.State.STANDING) p.stand(playerSpawn, 20);
             p.heal();
@@ -281,16 +371,46 @@ public final class Game implements ZombieHooks {
             p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
-        clearFog();
+        clearStorm();
         var cfg = plugin.getConfig();
         modifier = cfg.getBoolean("modifiers.enabled", true)
                 ? Modifier.roll(match.night(), cfg.getInt("modifiers.from-night", 3), modifier, new Random())
                 : Modifier.NONE;
-        announce("Dawn", "Night " + match.night() + " is next");
+        announce("Sunrise", "Night " + match.night() + " is over");
         warn();
+        if (dawnTips) {
+            Component tip = Component.text("Tip: " + Tips.hint(match.night()), NamedTextColor.GRAY);
+            players.values().forEach(p -> p.player.sendMessage(tip));
+        }
         for (ZombieType debut : SpecialMix.debuts(match.night(), disabledTypes())) {
             Component notice = Component.text("New tonight: " + debut.label());
             players.values().forEach(p -> p.player.sendMessage(notice));
+        }
+    }
+
+    /** Fades the world clock from one time to another, then runs the completion step. */
+    private void fadeTime(int from, int to, int ticks, Runnable done) {
+        cancelFades();
+        int[] elapsed = {0};
+        skyTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            elapsed[0]++;
+            arena.world().setTime(SkyTime.at(elapsed[0], ticks, from, to));
+            if (elapsed[0] >= ticks) {
+                skyTask.cancel();
+                skyTask = null;
+                done.run();
+            }
+        }, 1, 1);
+    }
+
+    private void cancelFades() {
+        if (skyTask != null) {
+            skyTask.cancel();
+            skyTask = null;
+        }
+        if (dawnClearTask != null) {
+            dawnClearTask.cancel();
+            dawnClearTask = null;
         }
     }
 
@@ -307,9 +427,9 @@ public final class Game implements ZombieHooks {
     }
 
     private void end(String title, String subtitle) {
-        clearFog();
+        clearStorm();
         zombies.clear();
-        queue.clear();
+        mix = List.of();
         announce(title, subtitle);
         endingIn = 10;
     }
@@ -331,37 +451,43 @@ public final class Game implements ZombieHooks {
         return "Tonight: " + forced.name();
     }
 
-    private PotionEffectType fogType() {
-        return "darkness".equalsIgnoreCase(plugin.getConfig().getString("modifiers.fog-effect"))
-                ? PotionEffectType.DARKNESS : PotionEffectType.BLINDNESS;
-    }
-
-    /** Short effects refreshed every second, so nothing lingers if the game stops. */
+    /** White mist around a fogged player, a few clusters so it reads as haze rather than a blackout. */
     private void applyFog() {
-        PotionEffect fog = new PotionEffect(fogType(), 100, 0, false, false, false);
+        boolean night = match.phase() == Match.Phase.NIGHT;
         for (Participant p : players.values()) {
-            switch (FogRule.eachSecond(modifier == Modifier.FOG, match.phase() == Match.Phase.NIGHT,
-                    p.state == Participant.State.OUT)) {
-                case APPLY -> p.player.addPotionEffect(fog);
-                case CLEAR -> clearFog(p.player);
-                case NONE -> { }
+            if (FogRule.eachSecond(modifier == Modifier.FOG, night, p.state == Participant.State.OUT)
+                    == FogRule.Action.APPLY) {
+                haze(p.player);
             }
         }
     }
 
-    private void clearFog() {
-        if (modifier == Modifier.FOG) players.values().forEach(p -> clearFog(p.player));
+    private void haze(Player player) {
+        World world = player.getWorld();
+        Location eye = player.getEyeLocation();
+        Random random = new Random();
+        for (int i = 0; i < 3; i++) {
+            Location at = eye.clone().add(random.nextDouble() * 8 - 4, random.nextDouble() * 3 - 1.5,
+                    random.nextDouble() * 8 - 4);
+            world.spawnParticle(Particle.CLOUD, at, 6, 0.4, 0.3, 0.4, 0.01);
+        }
+        world.spawnParticle(Particle.SMOKE, eye, 8, 2.5, 1.2, 2.5, 0.01);
     }
 
-    private void clearFog(Player player) {
-        if (modifier == Modifier.FOG) player.removePotionEffect(fogType());
+    /** Only touches the weather when this match started the storm, so natural weather is never stomped. */
+    private void clearStorm() {
+        if (!fogStorm) return;
+        fogStorm = false;
+        arena.world().setStorm(false);
+        arena.world().setWeatherDuration(WEATHER_TICKS);
     }
 
     /** Starting gear. Everything after this is bought. */
     private List<ItemStack> kit() {
         ItemStack token = new ItemStack(Material.EMERALD);
         token.editMeta(meta -> {
-            meta.displayName(Component.text("Shop (right-click by day)"));
+            meta.displayName(Component.text("Shop (right-click or F by day)"));
+            meta.lore(List.of(Component.text("Right-click by day near the core")));
             meta.getPersistentDataContainer().set(shopKey, PersistentDataType.BYTE, (byte) 1);
         });
         List<ItemStack> kit = new ArrayList<>(List.of(new ItemStack(Material.STONE_SWORD),
@@ -400,7 +526,7 @@ public final class Game implements ZombieHooks {
 
     void openShop(Player player) {
         String refusal = shopRefusal(player);
-        if (refusal != null) player.sendActionBar(Component.text(refusal));
+        if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
         else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), this::price).getInventory());
     }
 
@@ -408,7 +534,7 @@ public final class Game implements ZombieHooks {
         String refusal = shopRefusal(player);
         if (refusal == null) refusal = purchase(player, item);
         if (refusal != null) {
-            player.sendActionBar(Component.text(refusal));
+            hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
             return;
         }
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
@@ -468,25 +594,109 @@ public final class Game implements ZombieHooks {
     }
 
     private void tickDowned() {
+        List<Participant> downed = new ArrayList<>();
         for (Participant p : players.values()) {
             if (p.state != Participant.State.DOWNED) continue;
+            downed.add(p);
             Participant helper = players.values().stream()
                     .filter(o -> o.state == Participant.State.STANDING && o.player.isSneaking()
                             && o.player.getWorld().equals(p.player.getWorld())
                             && o.player.getLocation().distanceSquared(p.player.getLocation()) <= 4)
                     .findFirst().orElse(null);
+            int wasProgress = p.reviveProgress;
+            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, reviveSeconds, p.bleedLeft);
+            p.reviveProgress = outcome.progress();
+            p.bleedLeft = outcome.bleedLeft();
+            bleedRing(p);
             if (helper != null) {
-                p.reviveProgress++;
                 Component msg = Component.text("Reviving " + p.reviveProgress + "/" + reviveSeconds);
-                helper.player.sendActionBar(msg);
-                p.player.sendActionBar(msg);
-                if (p.reviveProgress >= reviveSeconds) p.stand(p.player.getLocation(), 8);
+                hud.notice(helper.player, Notices.Priority.HIGH, msg);
+                hud.notice(p.player, Notices.Priority.HIGH, msg);
+                reviveLine(helper.player, p.player);
+                p.player.getWorld().playSound(p.player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f,
+                        1f + 0.1f * p.reviveProgress);
+                if (outcome.revived()) {
+                    p.stand(p.player.getLocation(), 8);
+                    revived(p, helper);
+                }
             } else {
-                p.reviveProgress = 0;
-                p.player.sendActionBar(Component.text("Down! " + p.bleedLeft + "s"));
-                if (--p.bleedLeft <= 0) p.out();
+                if (wasProgress > 0) interrupted(p);
+                hud.notice(p.player, Notices.Priority.HIGH, Component.text("Down! " + p.bleedLeft + "s"));
+                if (outcome.out()) bleedOut(p);
             }
         }
+        heartbeat(downed);
+    }
+
+    /** A shrinking red ring at the feet: the closer to bleed-out, the tighter it gets. */
+    private void bleedRing(Participant p) {
+        double fraction = bleedSeconds <= 0 ? 0 : Math.clamp(p.bleedLeft / (double) bleedSeconds, 0, 1);
+        double radius = 0.4 + 1.2 * fraction;
+        Location at = p.player.getLocation();
+        World world = at.getWorld();
+        for (int i = 0; i < 10; i++) {
+            double angle = Math.PI * 2 * i / 10;
+            Location point = at.clone().add(Math.cos(angle) * radius, 0.15, Math.sin(angle) * radius);
+            world.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, new Particle.DustOptions(Color.RED, 1f));
+        }
+    }
+
+    /** Dots from the helper to the downed player, a heart at the end. */
+    private void reviveLine(Player helper, Player downed) {
+        Location from = helper.getLocation().add(0, 1, 0);
+        Location to = downed.getLocation().add(0, 1, 0);
+        World world = to.getWorld();
+        for (int i = 1; i <= 4; i++) {
+            double t = i / 5.0;
+            Location point = from.clone().add((to.getX() - from.getX()) * t,
+                    (to.getY() - from.getY()) * t, (to.getZ() - from.getZ()) * t);
+            world.spawnParticle(Particle.END_ROD, point, 1, 0.05, 0.05, 0.05, 0);
+        }
+        world.spawnParticle(Particle.HEART, to, 1, 0.2, 0.2, 0.2, 0);
+    }
+
+    private void revived(Participant p, Participant helper) {
+        advancements.record(helper.player, Criterion.REVIVES, 1);
+        Location at = p.player.getLocation().add(0, 1, 0);
+        World world = at.getWorld();
+        world.spawnParticle(Particle.TOTEM_OF_UNDYING, at, 30, 0.4, 0.5, 0.4, 0.2);
+        world.playSound(at, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.2f);
+        world.playSound(at, Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1.4f);
+        title(p.player, "Revived", NamedTextColor.GREEN);
+        title(helper.player, "Revived", NamedTextColor.GREEN);
+    }
+
+    private void interrupted(Participant p) {
+        Location at = p.player.getLocation().add(0, 1, 0);
+        at.getWorld().spawnParticle(Particle.SMOKE, at, 8, 0.3, 0.3, 0.3, 0.02);
+        at.getWorld().playSound(at, Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.6f);
+    }
+
+    private void bleedOut(Participant p) {
+        Location at = p.player.getLocation();
+        title(p.player, "OUT", NamedTextColor.RED);
+        at.getWorld().playSound(at, Sound.ENTITY_WITHER_AMBIENT, 0.8f, 0.6f);
+        p.out();
+        refreshHud();
+    }
+
+    /** One heartbeat per second at most, driven by whoever is closest to bleeding out. */
+    private void heartbeat(List<Participant> downed) {
+        List<Participant> stillDown = downed.stream().filter(p -> p.state == Participant.State.DOWNED).toList();
+        if (stillDown.isEmpty()) {
+            heartbeatWait = 0;
+            return;
+        }
+        if (--heartbeatWait > 0) return;
+        Participant weakest = stillDown.stream().min(Comparator.comparingInt(p -> p.bleedLeft)).orElseThrow();
+        int ticks = ReviveRule.heartbeatTicks(weakest.bleedLeft, bleedSeconds);
+        weakest.player.getWorld().playSound(weakest.player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.6f,
+                ReviveRule.heartbeatPitch(weakest.bleedLeft, bleedSeconds));
+        heartbeatWait = Math.max(1, (ticks + 19) / 20);
+    }
+
+    private static void title(Player player, String text, NamedTextColor color) {
+        player.showTitle(Title.title(Component.text(text, color), Component.empty()));
     }
 
     void down(Participant p) {
@@ -494,23 +704,35 @@ public final class Game implements ZombieHooks {
         p.down(bleedSeconds);
         players.values().forEach(o -> o.player.sendMessage(Component.text(
                 p.player.getName() + " is down. Sneak next to them to revive.")));
+        refreshHud();
     }
 
-    private void updateBar() {
-        String text = switch (match.phase()) {
-            case DAY -> "Day: night " + match.night() + "/" + match.nights() + " in " + match.dayLeft() + "s"
-                    + " | Ready " + readyCount() + "/" + standingCount();
-            case NIGHT -> "Night " + match.night() + ": " + (queue.size() + zombies.alive().size()) + " zombies";
-            default -> "Match over";
-        };
+    /** Pushes the current state to every HUD surface now instead of waiting for the next second. */
+    void refreshHud() {
+        hud.update(state());
+    }
+
+    private HudLines.HudState state() {
+        List<HudLines.Downed> downed = new ArrayList<>();
+        for (Participant p : players.values()) {
+            switch (p.state) {
+                case DOWNED -> downed.add(new HudLines.Downed(p.player.getName(), p.bleedLeft));
+                case OUT -> downed.add(new HudLines.Downed(p.player.getName(), 0, true));
+                default -> {}
+            }
+        }
+        return new HudLines.HudState(match.phase(), match.night(), match.nights(), match.dayLeft(),
+                match.nightLeft(), readyCount(), standingCount(),
+                modifier == Modifier.NONE ? "" : modifier.title,
+                zombies.alive().size(), match.shop(), match.shopMax(), downed);
+    }
+
+    /** Boss HP lives on each boss's nameplate, never on the shared bar. */
+    private void nameBosses() {
         for (Zombie z : zombies.alive()) {
-            if (zombies.type(z) == ZombieType.BOSS) text += " | Brute " + (int) Math.ceil(z.getHealth()) + " HP";
+            if (zombies.type(z) != ZombieType.BOSS) continue;
+            z.customName(Component.text("Brute " + (int) Math.ceil(z.getHealth()) + " HP"));
         }
-        if (modifier != Modifier.NONE && match.running()) {
-            text += (match.phase() == Match.Phase.DAY ? " | Tonight: " : " | ") + modifier.title;
-        }
-        bar.name(Component.text(text + " | Shop " + match.shop()));
-        bar.progress(Math.clamp((float) match.shop() / match.shopMax(), 0f, 1f));
     }
 
     private int standingCount() {
@@ -541,6 +763,67 @@ public final class Game implements ZombieHooks {
         return p != null && p.state == Participant.State.STANDING && match.running();
     }
 
+    /** The offhand is a bind surface, not a hand, for participants from match start until they leave or it stops. */
+    public boolean offhandLocked(Player player) {
+        return match.phase() != Match.Phase.LOBBY && participant(player) != null;
+    }
+
+    /** F: reload the held flamethrower or open the shop, decided by the held item. */
+    void bind(Player player) {
+        if (!match.running()) return;
+        BindRules.Decision decision = bindDecision(player);
+        switch (decision.action()) {
+            case RELOAD -> reload(player);
+            case SHOP -> openShop(player);
+            case NONE -> showHint(player, decision);
+        }
+    }
+
+    /** The held-item event fires before the slot changes, so the caller passes the slot being switched to. */
+    void hint(Player player, int slot) {
+        if (!match.running()) return;
+        showHint(player, bindDecision(player, player.getInventory().getItem(slot)));
+    }
+
+    private void showHint(Player player, BindRules.Decision decision) {
+        if (decision.hint() != null) hud.notice(player, Notices.Priority.LOW, Component.text(decision.hint()));
+    }
+
+    private BindRules.Decision bindDecision(Player player) {
+        return bindDecision(player, player.getInventory().getItemInMainHand());
+    }
+
+    private BindRules.Decision bindDecision(Player player, ItemStack held) {
+        Participant p = participant(player);
+        boolean standing = p != null && p.state == Participant.State.STANDING;
+        boolean rodHeld = flame.isFlamethrower(held);
+        return BindRules.decide(standing, rodHeld, rodHeld ? flame.fuel(held) : 0, flame.fuelCapacity(),
+                rodHeld ? flame.canisters(player) : 0, isShopToken(held));
+    }
+
+    private void reload(Player player) {
+        if (!flame.reload(player)) return;
+        ItemStack rod = player.getInventory().getItemInMainHand();
+        hud.notice(player, Notices.Priority.NORMAL, Component.text("Fuel " + flame.fuel(rod) + "/" + flame.fuelCapacity()
+                + " (" + flame.canisters(player) + " left)"));
+        player.playSound(player.getLocation(), Sound.ITEM_BUCKET_FILL_LAVA, 0.6f, 1.4f);
+    }
+
+    /** The offhand is a bind surface: anything that still reached it goes back to storage, or the floor. */
+    private void sweepOffhand(Player player) {
+        ItemStack off = player.getInventory().getItemInOffHand();
+        if (off == null || off.isEmpty()) return;
+        player.getInventory().setItemInOffHand(null);
+        player.getInventory().addItem(off).values()
+                .forEach(rest -> player.getWorld().dropItem(player.getLocation(), rest));
+        // addItem can target the offhand again when storage is full: never bounce it forever.
+        ItemStack bounced = player.getInventory().getItemInOffHand();
+        if (bounced != null && !bounced.isEmpty()) {
+            player.getInventory().setItemInOffHand(null);
+            player.getWorld().dropItem(player.getLocation(), bounced);
+        }
+    }
+
     @Override
     public boolean canTarget(Player player) {
         if (match.phase() == Match.Phase.LOBBY) return true;
@@ -556,11 +839,16 @@ public final class Game implements ZombieHooks {
 
     @Override
     public void onKill(Player killer, ZombieType type) {
+        if (match.running() && participant(killer) != null) {
+            advancements.record(killer, Criterion.FIRST_KILL, 1);
+            advancements.record(killer, Criterion.KILLS, 1);
+            if (type == ZombieType.BOSS) advancements.record(killer, Criterion.BOSS_KILLS, 1);
+        }
         int configured = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
         int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
         if (reward <= 0) return;
         wallet.add(killer.getUniqueId(), reward);
-        killer.sendActionBar(Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
+        hud.notice(killer, Notices.Priority.NORMAL, Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
     }
 
     static void setAttribute(Player player, Attribute attribute, double value) {

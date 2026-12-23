@@ -6,13 +6,23 @@ public final class Match {
     public enum Event { NONE, NIGHT_STARTED, DAY_STARTED, WON, LOST }
 
     private final int nights, daySeconds, shopMax;
+    private final int nightBase, nightGrowth, nightMax;
     private Phase phase = Phase.LOBBY;
-    private int night, dayLeft, shop;
+    private int night, dayLeft, nightLeft, shop;
 
-    public Match(int nights, int daySeconds, int shopMax) {
+    public Match(int nights, int daySeconds, int shopMax,
+                 int nightBase, int nightGrowth, int nightMax) {
         this.nights = nights;
         this.daySeconds = daySeconds;
         this.shopMax = shopMax;
+        this.nightBase = nightBase;
+        this.nightGrowth = nightGrowth;
+        this.nightMax = nightMax;
+    }
+
+    /** Night length grows every night, capped: fast in night 1, several minutes by the last ones. */
+    public int nightSeconds(int night) {
+        return Math.min(nightMax, nightBase + nightGrowth * (night - 1));
     }
 
     public void start() {
@@ -23,11 +33,8 @@ public final class Match {
         shop = shopMax;
     }
 
-    /**
-     * @param standing players on their feet
-     * @param nightCleared every zombie of this night has spawned and is gone
-     */
-    public Event second(int standing, boolean nightCleared) {
+    /** @param standing players on their feet */
+    public Event second(int standing) {
         if (!running()) return Event.NONE;
         if (standing <= 0 || shop <= 0) {
             phase = Phase.LOST;
@@ -36,9 +43,10 @@ public final class Match {
         if (phase == Phase.DAY) {
             if (--dayLeft > 0) return Event.NONE;
             phase = Phase.NIGHT;
+            nightLeft = nightSeconds(night);
             return Event.NIGHT_STARTED;
         }
-        if (!nightCleared) return Event.NONE;
+        if (--nightLeft > 0) return Event.NONE;
         if (night >= nights) {
             phase = Phase.WON;
             return Event.WON;
@@ -65,6 +73,7 @@ public final class Match {
         phase = Phase.LOBBY;
         night = 0;
         dayLeft = 0;
+        nightLeft = 0;
         shop = 0;
     }
     public boolean running() { return phase == Phase.DAY || phase == Phase.NIGHT; }
@@ -72,6 +81,7 @@ public final class Match {
     public int night() { return night; }
     public int nights() { return nights; }
     public int dayLeft() { return dayLeft; }
+    public int nightLeft() { return nightLeft; }
     public int shop() { return shop; }
     public int shopMax() { return shopMax; }
 }

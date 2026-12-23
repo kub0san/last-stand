@@ -49,3 +49,25 @@
 | G6.5 | G6 | PASS | `test-results/g6/g65.log` (TNT: map floor + core intact, placed wall block destroyed, placed 303->283) | - | - |
 | G7 | G7 | partial | `test-results/g7/g7-walkers100.log` (100 walkers + walls: avg mspt 1-7, max spike 67, TPS 20.0) and `test-results/g7/g7-night15.log` (night 15, 66 zombies, 4 clients: avg mspt 2.2-2.7, max 6.1, TPS 20.0). 6-player night 15 BLOCKED: 4-client cap, java bots incompatible with 26.3 | - | - |
 
+
+## Round: fixes (#4, #7-#13) + weapons (2026-12-23)
+
+| ID | gate | result | evidence path | defect | retest |
+|---|---|---|---|---|---|
+| T1 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#13 map-presets default true, false still refuses) | - | - |
+| T2 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#4 DevCommand usage lines) | - | - |
+| T3 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#4 subway overhang reset) | - | - |
+| T4 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#4 first map slab) | - | - |
+| T5 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#8 bomber bookkeeping) | - | - |
+| T6 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#9 modifier gate) | - | - |
+| T7 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#10 fog rule at night) | - | - |
+| T8 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#7 rejoin cash/kit) | - | - |
+| T9 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#11 armor slots) | - | - |
+| T10 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#12 shop reopen) | - | - |
+| T11 | FIX | PASS | 	est-results/round-fixes-weapons/REPORT.md (#10 rewards wired) | - | - |
+| T12 | WPN | PASS | 	est-results/round-fixes-weapons/REPORT.md (kit supplies both weapons) | - | - |
+| T13 | WPN | PASS | 	est-results/round-fixes-weapons/REPORT.md (grenade: blast, ammo, cooldown, no player/arena damage) | - | - |
+| T14 | WPN | PASS | 	est-results/round-fixes-weapons/REPORT.md (flame: cone damage, burn DoT, fuel, refuel clamp) | - | - |
+| T15 | WPN | PASS | 	est-results/round-fixes-weapons/REPORT.md (restrictions outside a match) | - | - |
+| T16 | WPN | PASS | 	est-results/round-fixes-weapons/REPORT.md (cleanup on stop) | - | - |
+| T17 | WPN | PASS | 	est-results/round-fixes-weapons/REPORT.md (no arena damage, no fire blocks) | - | - |

@@ -1,5 +1,8 @@
 # Big underground subway arena
-world: world
+# auto = the plugin-owned void world "laststand" (created on first boot), or a world name.
+world: auto
+world-settings:
+  lock-gamerules: true   # gamerule lockdown, only applied to the plugin-owned world
 arena:
   min: [-50, 95, -160]
   max: [50, 115, 30]
@@ -16,16 +19,21 @@ player-spawn: [0, 100, 8]
 match:
   nights: 15
   day-seconds: 60
+  night-base-seconds: 60    # night 1 length
+  night-growth-seconds: 24  # added per night
+  night-max-seconds: 400    # cap (~6.6 min)
   shop-health: 1000
   shop-hit: 5
   max-alive: 30
   revive-seconds: 5
   bleed-seconds: 30
-stragglers:        # seconds idle, or seconds after the last spawn for the backstop
+stragglers:        # seconds idle before a zombie glows, then is removed
   glow-seconds: 45
   remove-seconds: 90
-  backstop-seconds: 480
 map-presets: true   # testmap/firstmap/subwaymap overwrite the whole arena
+instructions:
+  first-join: true   # welcome essentials on a player's first join
+  dawn-tips: true    # one rotating hint each dawn
 boss:
   scale: 1.4       # 1.0 where ceilings are low
 shop:
@@ -34,9 +42,22 @@ shop:
 modifiers:
   enabled: true
   from-night: 3
-  fog-effect: blindness   # or darkness, which is milder and pulses
+advancements:
+  enabled: true
+  vanilla: disable   # disable | allow
+hud:
+  boss-bar: shop    # shop | off (shop health; "night" from the plan is not implemented)
+  sidebar: true     # night/day countdown, ready count, modifier, downed players
+  tab: true         # match summary header/footer and downed/out names
+  notices: true     # transient action-bar events
 zombies:
   disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian
+  spawn-animation-ticks: 20   # 0 = spawn instantly (old behaviour)
+  step-height: 1.0           # walk up 1-block steps instead of jump-churning
+resource-pack:
+  enabled: true
+  port: 34367
+  host: ""         # address CLIENTS can reach; empty = auto-detect; a set 127.0.0.1 is honored for local testing
 weapons:
   grenade-launcher:
     enabled: true

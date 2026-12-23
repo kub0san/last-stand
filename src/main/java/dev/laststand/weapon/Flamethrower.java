@@ -1,22 +1,26 @@
 package dev.laststand.weapon;
 
+import dev.laststand.core.BurnCurve;
 import dev.laststand.core.FlameRules;
+import dev.laststand.core.HoldRule;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
@@ -41,12 +45,24 @@ public final class Flamethrower {
         }
     }
 
+    /** One player's spray: the repeating task plus the interval counter that drives FX variation. */
+    private static final class Burst {
+        final BukkitTask task;
+        int step;
+
+        Burst(BukkitTask task) {
+            this.task = task;
+        }
+    }
+
     private final Plugin plugin;
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
+    private final BiConsumer<Player, Component> notice;
     private final NamespacedKey weaponKey;
     private final NamespacedKey fuelKey;
     private final NamespacedKey canisterKey;
+    private final NamespacedKey modelKey;
     private final boolean enabled;
     private final double range;
     private final double spread;
@@ -58,18 +74,24 @@ public final class Flamethrower {
     private final int refuelAmount;
     private final int interval;
     private final int consumptionPerSecond;
-    private final Map<UUID, BukkitTask> bursts = new HashMap<>();
+    private final Map<UUID, Burst> bursts = new HashMap<>();
     private final Map<UUID, Burn> burns = new HashMap<>();
+    /** Written from the packet thread too, so concurrent. */
+    private final Map<UUID, Long> lastUseNanos = new ConcurrentHashMap<>();
+    private final Random random = new Random();
     private BukkitTask burnTask;
 
-    public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire) {
+    public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
+                        BiConsumer<Player, Component> notice) {
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
+        this.notice = notice;
         var cfg = plugin.getConfig();
         weaponKey = new NamespacedKey(plugin, "weapon");
         fuelKey = new NamespacedKey(plugin, "fuel");
         canisterKey = new NamespacedKey(plugin, "fuel-canister");
+        modelKey = new NamespacedKey(plugin, "flamethrower");
         enabled = cfg.getBoolean("weapons.flamethrower.enabled", true);
         range = cfg.getDouble("weapons.flamethrower.range", 7.0);
         spread = cfg.getDouble("weapons.flamethrower.spread", 0.65);
@@ -87,13 +109,19 @@ public final class Flamethrower {
         return enabled;
     }
 
+    public int fuelCapacity() {
+        return fuelCapacity;
+    }
+
     public ItemStack item() {
         ItemStack rod = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = rod.getItemMeta();
         meta.displayName(Component.text("Flamethrower"));
+        meta.setEnchantmentGlintOverride(true);
+        meta.setItemModel(modelKey);
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, "flamethrower");
         meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuelCapacity);
-        meta.lore(List.of(fuelLore(fuelCapacity)));
+        meta.lore(fuelLore(fuelCapacity));
         rod.setItemMeta(meta);
         return rod;
     }
@@ -102,6 +130,7 @@ public final class Flamethrower {
         ItemStack canister = new ItemStack(Material.BLAZE_POWDER);
         ItemMeta meta = canister.getItemMeta();
         meta.displayName(Component.text("Fuel Canister"));
+        meta.lore(List.of(Component.text("Hold the Flamethrower and press F to refuel")));
         meta.getPersistentDataContainer().set(canisterKey, PersistentDataType.BYTE, (byte) 1);
         canister.setItemMeta(meta);
         return canister;
@@ -118,33 +147,64 @@ public final class Flamethrower {
                 && item.getItemMeta().getPersistentDataContainer().has(canisterKey, PersistentDataType.BYTE);
     }
 
+    /** A use was seen for this player, from a packet thread or the main thread. */
+    public void sawUse(UUID id) {
+        lastUseNanos.put(id, System.nanoTime());
+    }
+
     /** Starts a burst for the player if they may fire, hold a fueled rod and have no burst running. */
     public void trigger(Player player) {
+        sawUse(player.getUniqueId()); // before the guards: repeats refresh the hold
         if (!enabled || !canFire.test(player)) return;
         UUID id = player.getUniqueId();
         if (bursts.containsKey(id)) return;
         ItemStack rod = rod(player);
-        if (rod == null || fuel(rod) <= 0) return;
-        bursts.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player), 0, interval));
+        if (rod == null) return;
+        if (fuel(rod) <= 0) {
+            notice.accept(player, Component.text("No fuel"));
+            return;
+        }
+        bursts.put(id, new Burst(Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player), 0, interval)));
     }
 
-    /** Adds fuel from the canister to the rod, in whichever hand each one is. */
-    public void refuel(Player player, ItemStack canister) {
-        if (!isFuel(canister)) return;
+    /** Consumes one canister from the inventory and tops up the held flamethrower. @return true when a canister was used */
+    public boolean reload(Player player) {
         ItemStack rod = rod(player);
-        if (rod == null) return;
+        if (rod == null) return false;
         int fuel = fuel(rod);
-        if (fuel >= fuelCapacity) return;
-        setFuel(rod, FlameRules.refuel(fuel, refuelAmount, fuelCapacity));
+        if (fuel >= fuelCapacity) return false;
+        int slot = canisterSlot(player);
+        if (slot < 0) return false;
+        int after = FlameRules.refuel(fuel, refuelAmount, fuelCapacity);
+        if (after == fuel) return false; // refuel-amount 0: never eat a canister for nothing
+        setFuel(rod, after);
         player.getInventory().setItem(rodSlot(player), rod);
+        ItemStack canister = player.getInventory().getItem(slot);
         canister.setAmount(canister.getAmount() - 1);
+        player.getInventory().setItem(slot, canister.getAmount() <= 0 ? null : canister);
+        return true;
+    }
+
+    /** Fuel canisters in storage (hotbar + main), for the hint and tests. */
+    public int canisters(Player player) {
+        int count = 0;
+        for (ItemStack item : player.getInventory().getStorageContents()) if (isFuel(item)) count += item.getAmount();
+        return count;
+    }
+
+    private int canisterSlot(Player player) {
+        // Storage index == inventory slot 0-35 for a PlayerInventory; armor and offhand are not storage.
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        for (int slot = 0; slot < storage.length; slot++) if (isFuel(storage[slot])) return slot;
+        return -1;
     }
 
     /** Stops every burst and drops all burns, for a match end or disable. */
     public void clear() {
-        bursts.values().forEach(BukkitTask::cancel);
+        bursts.values().forEach(burst -> burst.task.cancel());
         bursts.clear();
         burns.clear();
+        lastUseNanos.clear();
         if (burnTask != null) {
             burnTask.cancel();
             burnTask = null;
@@ -158,17 +218,24 @@ public final class Flamethrower {
         }
         ItemStack rod = rod(player);
         int fuel = fuel(rod);
-        boolean stop = rod == null || fuel <= 0 || !canFire.test(player);
+        long grace = TimeUnit.MILLISECONDS.toNanos(50L * holdGraceTicks());
+        boolean stop = rod == null || fuel <= 0 || !canFire.test(player)
+                || !HoldRule.holding(lastUseNanos.getOrDefault(player.getUniqueId(), 0L),
+                        System.nanoTime(), grace);
         if (!stop) {
             fuel = FlameRules.fuelSpent(fuel, consumptionPerSecond, interval);
             setFuel(rod, fuel);
             player.getInventory().setItem(rodSlot(player), rod);
-            spit(player);
+            Burst burst = bursts.get(player.getUniqueId());
+            spit(player, burst == null ? 0 : burst.step++);
         } else if (rod != null) {
             setFuel(rod, fuel);
             player.getInventory().setItem(rodSlot(player), rod);
         }
-        if (stop || fuel <= 0) finish(player.getUniqueId());
+        if (stop || fuel <= 0) {
+            if (rod != null && fuel <= 0) notice.accept(player, Component.text("Flamethrower empty"));
+            finish(player.getUniqueId());
+        }
     }
 
     /** The flamethrower in either hand, main hand first, or null. */
@@ -185,12 +252,18 @@ public final class Flamethrower {
                 ? EquipmentSlot.HAND : EquipmentSlot.OFF_HAND;
     }
 
-    private void finish(UUID id) {
-        BukkitTask task = bursts.remove(id);
-        if (task != null) task.cancel();
+    /** The client repeats use every 4 ticks; one tick of jitter on top of the damage interval. */
+    private int holdGraceTicks() {
+        return Math.max(6, interval + 1);
     }
 
-    private void spit(Player player) {
+    private void finish(UUID id) {
+        Burst burst = bursts.remove(id);
+        if (burst != null) burst.task.cancel();
+        lastUseNanos.remove(id);
+    }
+
+    private void spit(Player player, int step) {
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
         World world = player.getWorld();
@@ -210,18 +283,8 @@ public final class Flamethrower {
             zombie.setVelocity(zombie.getVelocity().add(dir.clone().multiply(knockback)));
             refreshBurn(zombie, applier, now);
         }
-        particles(eye, dir, world);
-        world.playSound(eye, Sound.ENTITY_BLAZE_SHOOT, 0.6f, 1.4f);
-    }
-
-    private void particles(Location eye, Vector dir, World world) {
-        for (double step = 0.5; step <= range; step += 0.5) {
-            Location at = eye.clone().add(dir.clone().multiply(step));
-            world.spawnParticle(Particle.FLAME, at, 2, 0.08, 0.08, 0.08, 0.01);
-            if (((int) (step * 2)) % 2 == 0) {
-                world.spawnParticle(Particle.SMOKE, at, 1, 0.12, 0.12, 0.12, 0.01);
-            }
-        }
+        FlameFx.cone(world, eye, dir, range, spread, random);
+        FlameFx.loopSound(player, eye, step);
     }
 
     private void refreshBurn(Zombie zombie, UUID applier, long now) {
@@ -250,6 +313,7 @@ public final class Flamethrower {
             }
             if (!FlameRules.burnTickDue(burn.nextTick, now)) continue;
             burn.nextTick += interval;
+            FlameFx.burn(zombie, BurnCurve.fade(burn.expiry - now, burnDurationTicks));
             double damage = FlameRules.damagePerInterval(burnDamagePerSecond, interval);
             Player applier = Bukkit.getPlayer(burn.applier);
             if (applier != null && applier.isOnline()) zombie.damage(damage, applier);
@@ -261,7 +325,7 @@ public final class Flamethrower {
         }
     }
 
-    private int fuel(ItemStack item) {
+    public int fuel(ItemStack item) {
         if (item == null || !item.hasItemMeta()) return 0;
         Integer fuel = item.getItemMeta().getPersistentDataContainer().get(fuelKey, PersistentDataType.INTEGER);
         return fuel == null ? 0 : fuel;
@@ -270,11 +334,13 @@ public final class Flamethrower {
     private void setFuel(ItemStack item, int fuel) {
         ItemMeta meta = item.getItemMeta();
         meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuel);
-        meta.lore(List.of(fuelLore(fuel)));
+        meta.lore(fuelLore(fuel));
         item.setItemMeta(meta);
     }
 
-    private Component fuelLore(int fuel) {
-        return Component.text("Fuel: " + fuel + "/" + fuelCapacity);
+    private List<Component> fuelLore(int fuel) {
+        return List.of(Component.text("Fuel: " + fuel + "/" + fuelCapacity),
+                Component.text("Right-click to spray"),
+                Component.text("Refuel: hold canister, press F"));
     }
 }

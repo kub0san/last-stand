@@ -1,10 +1,15 @@
 package dev.laststand;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.arena.ArenaWorld;
 import dev.laststand.arena.BuildListener;
+import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
+import dev.laststand.pack.PackBootstrap;
+import dev.laststand.pack.PackManager;
+import dev.laststand.packet.PacketSupport;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.FlameListener;
 import dev.laststand.weapon.Flamethrower;
@@ -20,16 +25,26 @@ public final class LastStandPlugin extends JavaPlugin {
     private ZombieSpawner zombies;
     private Game game;
     private StateStore store;
+    private PackManager pack;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        World world = getServer().getWorld(getConfig().getString("world", "world"));
+        World world = ArenaWorld.ensure(this, getConfig());
         if (world == null) {
-            getLogger().severe("Configured world is not loaded");
+            getLogger().severe("Configured world is not loaded (set world: auto to let the plugin create one)");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // Never throws: a pack failure logs and disables distribution only.
+        pack = new PackManager(this, PackBootstrap.init(this));
+        pack.enable();
+        // Chat line, filter data pack and revoke listener; the screen itself stays openable.
+        boolean disableVanilla = !getConfig().getString("advancements.vanilla", "disable")
+                .equalsIgnoreCase("allow");
+        AdvancementLockout lockout = new AdvancementLockout(this, world, disableVanilla);
+        lockout.install();
+        getServer().getPluginManager().registerEvents(lockout, this);
         arena = new Arena(world, getConfig());
         arena.holdChunks(this);
         // After holdChunks, so leftover blocks from a crash are in loaded chunks.
@@ -37,10 +52,10 @@ public final class LastStandPlugin extends JavaPlugin {
         store.clearLeftoverBlocks(world);
         zombies = new ZombieSpawner(this, arena);
         game = new Game(this, arena, zombies, store);
-        store.startFlush(this, arena.placed());
+        store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
-        GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire);
-        Flamethrower flame = new Flamethrower(this, zombies, game::canFire);
+        GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify);
+        Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify);
         game.weapons(grenade, flame);
         getServer().getPluginManager().registerEvents(new GrenadeListener(grenade), this);
         getServer().getPluginManager().registerEvents(new FlameListener(flame), this);
@@ -48,17 +63,22 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
-        Objects.requireNonNull(getCommand("laststand"))
-                .setExecutor(new DevCommand(arena, zombies, game, getConfig().getBoolean("map-presets", true)));
+        PacketSupport.install(this, flame::sawUse, game::inMatch);
+        DevCommand dev = new DevCommand(arena, zombies, game, getConfig().getBoolean("map-presets", true));
+        var command = Objects.requireNonNull(getCommand("laststand"));
+        command.setExecutor(dev);
+        command.setTabCompleter(dev);
     }
 
     @Override
     public void onDisable() {
+        PacketSupport.uninstall();
         if (store != null) store.cancelFlush();
         if (game != null) game.stop();
         if (zombies != null) zombies.clear();
         if (arena != null) arena.removePlaced();
         // Leftover entries for players who never reconnect are kept on purpose, so their items are not lost.
-        if (store != null && arena != null) store.flush(arena.placed());
+        if (store != null && arena != null) store.flush(arena.world(), arena.placed());
+        if (pack != null) pack.disable();
     }
 }

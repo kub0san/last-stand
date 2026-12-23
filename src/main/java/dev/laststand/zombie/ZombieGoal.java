@@ -6,6 +6,8 @@ import com.destroystokyo.paper.entity.ai.GoalKey;
 import com.destroystokyo.paper.entity.ai.GoalType;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.IdleTracker;
+import dev.laststand.core.PathPolicy;
+import dev.laststand.core.StepProgress;
 import dev.laststand.core.StuckDetector;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -34,6 +36,10 @@ final class ZombieGoal implements Goal<Zombie> {
     private final Abilities abilities;
     private double sampleX, sampleZ;
     private boolean sampled;
+    private double lastGroundY = Double.NaN;
+    private Location lastGoal;
+    private long lastRepath = Long.MIN_VALUE / 2;
+    private boolean targetChanged = true;
 
     ZombieGoal(GoalKey<Zombie> key, Zombie zombie, ZombieType type, Arena arena,
                ZombieHooks hooks, IdleTracker idle) {
@@ -58,14 +64,20 @@ final class ZombieGoal implements Goal<Zombie> {
             if (now >= fuse) explode();
             return;
         }
-        boolean repath = now >= nextPath;
-        if (repath) {
+        boolean repathDue = now >= nextPath;
+        if (repathDue) {
             nextPath = now + 20;
             Player next = chooseTarget();
-            if (next != target) stuck.reset();
+            if (next != target) {
+                stuck.reset();
+                targetChanged = true;
+            }
             target = next;
         }
-        if (target != null && !attackable(target)) target = null;
+        if (target != null && !attackable(target)) {
+            target = null;
+            targetChanged = true;
+        }
 
         Location goal = target != null ? target.getLocation() : arena.core();
         Location here = zombie.getLocation();
@@ -107,25 +119,43 @@ final class ZombieGoal implements Goal<Zombie> {
         }
 
         Vector dir = distance > 0.01 ? toGoal.normalize() : new Vector(0, 0, 0);
-        if (type.climbs && distance > 0.01 && climb(here, dir, distance, repath, goal.getY())) {
+        if (type.climbs && distance > 0.01 && climb(here, dir, distance, repathDue, goal.getY())) {
             return;
         }
 
-        if (repath) zombie.getPathfinder().moveTo(goal, 1.0);
+        boolean goalMoved = lastGoal == null || lastGoal.distanceSquared(goal) > 4;
+        if (PathPolicy.shouldRepath(targetChanged, goalMoved, zombie.getPathfinder().hasPath(),
+                now - lastRepath)) {
+            zombie.getPathfinder().moveTo(goal, 1.0);
+            lastGoal = goal.clone();
+            lastRepath = now;
+            targetChanged = false;
+        }
         if (stuck.progress(distance, now) && now >= nextClaw) {
             nextClaw = now + 20;
-            if (type.explodes && obstacle(here, dir) != null) ignite(now);
-            else claw(here, dir);
+            Block obstacle = obstacle(here, dir);
+            if (obstacle == null) {
+                stuck.reset(); // map stairs are not a wall: let the path do its job
+            } else if (type.explodes) {
+                ignite(now);
+            } else {
+                claw(obstacle);
+            }
         }
     }
 
-    /** Horizontal movement since the last sample; small pacing back and forth does not count. */
+    /** Horizontal movement or a grounded net gain in Y since the last sample; jump-bobbing does not count. */
     private void markMovement(Location here, long now) {
-        if (sampled && Math.hypot(here.getX() - sampleX, here.getZ() - sampleZ) <= PROGRESS_DISTANCE) return;
-        idle.progress(zombie.getUniqueId(), now);
-        sampleX = here.getX();
-        sampleZ = here.getZ();
-        sampled = true;
+        boolean onGround = zombie.isOnGround();
+        boolean horizontal = sampled
+                && Math.hypot(here.getX() - sampleX, here.getZ() - sampleZ) > PROGRESS_DISTANCE;
+        if (!sampled || horizontal || StepProgress.advanced(lastGroundY, here.getY(), onGround)) {
+            idle.progress(zombie.getUniqueId(), now);
+            sampleX = here.getX();
+            sampleZ = here.getZ();
+            sampled = true;
+        }
+        if (onGround) lastGroundY = here.getY();
     }
 
     /** Non-climbers skip players they cannot path to, so pillaring up does not stall them. */
@@ -202,9 +232,7 @@ final class ZombieGoal implements Goal<Zombie> {
         zombie.remove();
     }
 
-    private void claw(Location here, Vector dir) {
-        Block block = obstacle(here, dir);
-        if (block == null) return;
+    private void claw(Block block) {
         zombie.swingMainHand();
         int needed = arena.toughness(block.getType());
         int hits = 0;
