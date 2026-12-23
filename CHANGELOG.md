@@ -8,6 +8,16 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 - Repository documentation: README, CONTRIBUTING, SECURITY, CHANGELOG, GPL-3.0 license, CI workflow, Dependabot config, issue templates and a pull request template.
 
+### Changed
+
+- Straggler removal is per zombie by idle time: glow at 45 s, remove at 90 s, with a 480 s backstop after the last spawn. Real climbs and other progress keep a zombie alive.
+- Saved inventories and placed blocks persist to `state.yml`, written atomically, so a crash no longer loses items or leaves unbreakable blocks. Leftover state is restored on join or reconnect.
+- `subwaymap` spawn is 70 blocks from the core.
+
+### Fixed
+
+- README: `blocks` values are the claw hits needed to break a block, not counts.
+
 ## [0.1.0] - Unreleased
 
 Initial version.

@@ -47,7 +47,7 @@ public final class LastStandPlugin extends JavaPlugin {
         if (game != null) game.stop();
         if (zombies != null) zombies.clear();
         if (arena != null) arena.removePlaced();
-        // A normal shutdown leaves no player or block entries behind for the next enable.
+        // Leftover entries for players who never reconnect are kept on purpose, so their items are not lost.
         if (store != null && arena != null) store.flush(arena.placed());
     }
 }

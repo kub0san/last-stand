@@ -11,7 +11,7 @@ A Paper zombie-defense minigame plugin. Players build defenses during the day, s
 
 Last Stand runs a single match on one configured arena. A match alternates between a build phase and a zombie wave: during the day players place defenses and prepare, at night zombies spawn and path toward the shop core. The match ends when the configured nights are survived, the shop is destroyed, or no player is left standing.
 
-The plugin is unreleased (version `0.1.0`). Everything is configured through `config.yml`; there is no database and placed blocks are tracked in memory only.
+The plugin is unreleased (version `0.1.0`). Everything is configured through `config.yml`; there is no database, and placed blocks and saved inventories persist to `plugins/LastStand/state.yml` so they survive a crash.
 
 ## Features
 
@@ -102,6 +102,7 @@ The map presets overwrite blocks inside the configured arena. Run them in the lo
 | `match.max-alive` | `30` | Maximum simultaneous zombies |
 | `match.revive-seconds` | `5` | Time needed to revive a downed player |
 | `match.bleed-seconds` | `30` | Bleed-out time before a downed player is out |
+| `stragglers` | see file | Seconds idle before a straggler glows (`45`) and is removed (`90`), and the wave backstop after the last spawn (`480`) |
 
 ## Development and testing
 
