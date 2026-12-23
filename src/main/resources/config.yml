@@ -7,7 +7,7 @@ core: [0, 100, 0]  # what zombies walk to
 no-build:          # shop interior plus doorway margin
   - { min: [-5, 95, -5], max: [5, 115, 5] }
 spawns:
-  - { at: [0, 100, -140], radius: 4 }
+  - { at: [0, 100, -70], radius: 4 }  # start: 70 blocks from the core, about 38 s walk
 blocks:
   OAK_PLANKS: 10
   COBBLESTONE: 18
