@@ -197,8 +197,8 @@ final class ZombieGoal implements Goal<Zombie> {
     /** BuildListener limits the block damage to player-placed blocks. */
     private void explode() {
         Location at = zombie.getLocation().add(0, 1, 0);
-        hooks.forget(zombie);
         arena.world().createExplosion(at, 2.5f, false, true, zombie);
+        hooks.forget(zombie);
         zombie.remove();
     }
 

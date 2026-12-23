@@ -88,10 +88,9 @@ public final class Game implements ZombieHooks {
         players.put(player.getUniqueId(), p);
         if (match.running()) {
             enter(p);
-            // Kit and catch-up cash once per match: leaving and rejoining must not repeat them.
+            // The kit is safe to repeat: it only leaves with the restored pre-match inventory.
+            p.give(kit());
             if (granted.add(player.getUniqueId())) {
-                // Late joiners wait for dawn so they cannot be used as a free revive.
-                p.give(kit());
                 wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
             }
             if (match.phase() == Match.Phase.NIGHT) p.out();
@@ -152,7 +151,7 @@ public final class Game implements ZombieHooks {
         players.values().forEach(this::enter);
         wallet.clear();
         granted.clear();
-        granted.addAll(players.keySet()); // the start kit below counts as their grant
+        granted.addAll(players.keySet()); // the start cash below counts as their grant
         modifier = Modifier.NONE;
         players.values().forEach(p -> p.give(kit()));
         arena.world().setTime(1000);
