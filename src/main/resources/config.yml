@@ -1,23 +1,12 @@
-# Big underground subway arena
-# auto = the plugin-owned void world "laststand" (created on first boot), or a world name.
-world: auto
-world-settings:
-  lock-gamerules: true   # gamerule lockdown, only applied to the plugin-owned world
-arena:
-  min: [-50, 95, -160]
-  max: [50, 115, 30]
-core: [0, 100, 0]  # what zombies walk to
-no-build:          # shop interior plus doorway margin
-  - { min: [-5, 95, -5], max: [5, 115, 5] }
-spawns:
-  - { at: [0, 100, -70], radius: 4 }  # start: 70 blocks from the core
-blocks:
-  OAK_PLANKS: 10
-  COBBLESTONE: 18
-  STONE_BRICKS: 24
-building:
-  pieces: true   # the Build Tool (wall/ramp/floor placed as one piece)
-player-spawn: [0, 100, 8]
+# Last Stand global config. Map data lives in plugins/LastStand/maps/<id>/map.yml
+active-map: subway
+
+hub:
+  world: world
+  x: 0
+  y: 64
+  z: 0
+
 match:
   nights: 15
   day-seconds: 60
@@ -32,7 +21,8 @@ match:
 stragglers:        # seconds idle before a zombie glows, then is removed
   glow-seconds: 45
   remove-seconds: 90
-map-presets: true   # testmap/firstmap/subwaymap overwrite the whole arena
+building:
+  pieces: true   # the Build Tool (wall/ramp/floor placed as one piece)
 instructions:
   first-join: true   # welcome essentials on a player's first join
   dawn-tips: true    # one rotating hint each dawn
@@ -61,6 +51,7 @@ resource-pack:
   port: 34367
   host: ""         # address CLIENTS can reach; empty = auto-detect; a set 127.0.0.1 is honored for local testing
 weapons:
+  model-effects: true   # animated BetterModel flame and blast; false = particles only
   grenade-launcher:
     enabled: true
     projectile-speed: 1.25

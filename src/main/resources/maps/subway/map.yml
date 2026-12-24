@@ -1,0 +1,36 @@
+schema: 1
+id: subway
+display-name: "Subway (default)"
+world:
+  name: laststand_subway
+bounds:
+  - min: [-50, 95, -160]
+    max: [50, 115, 30]
+objectives:
+  core:
+    at: [0, 100, 0]
+    reach: 1.8
+player-spawns:
+  - at: [0, 100, 8]
+    yaw: 0
+    surface: { mode: derive, headroom: 2, max-rise: 4, max-drop: 6 }
+spawn-groups:
+  - id: main
+    locations:
+      - [0, 100, -70]
+    radius: 4
+    weight: 1
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    surface: { mode: derive, headroom: 3, max-rise: 4, max-drop: 6, tolerance: 8 }
+no-build:
+  - min: [-5, 95, -5]
+    max: [5, 115, 5]
+build:
+  materials:
+    OAK_PLANKS: 10
+    COBBLESTONE: 18
+    STONE_BRICKS: 24
+  max-height: 115

@@ -1,13 +1,15 @@
 package dev.laststand;
 
 import dev.laststand.arena.Arena;
-import dev.laststand.arena.ArenaWorld;
 import dev.laststand.arena.BuildListener;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
+import dev.laststand.map.MapDefinition;
+import dev.laststand.map.MapRegistry;
+import dev.laststand.map.MapWorldManager;
 import dev.laststand.model.ModelManager;
 import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
@@ -30,31 +32,48 @@ public final class LastStandPlugin extends JavaPlugin {
     private PackManager pack;
     private ModelManager modelManager;
     private BuildPieces buildPieces;
+    private MapRegistry maps;
+    private MapWorldManager worlds;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        World world = ArenaWorld.ensure(this, getConfig());
-        if (world == null) {
-            getLogger().severe("Configured world is not loaded (set world: auto to let the plugin create one)");
+        maps = new MapRegistry(this);
+        maps.load(getConfig());
+        worlds = new MapWorldManager(this);
+
+        MapDefinition def;
+        try {
+            def = maps.active();
+        } catch (Exception e) {
+            getLogger().severe("No valid map found: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        // Never throws: a pack failure logs and disables distribution only.
+
+        World world;
+        try {
+            world = worlds.ensureWorld(def);
+        } catch (Exception e) {
+            getLogger().severe("Could not load map world for " + def.id() + ": " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
         PackBootstrap.Result packed = PackBootstrap.init(this);
         modelManager = packed.modelManager();
         pack = new PackManager(this, packed.artifact());
         pack.enable();
         modelManager.setRuntimeAvailable(pack.enabled());
-        // Chat line, filter data pack and revoke listener; the screen itself stays openable.
+
         boolean disableVanilla = !getConfig().getString("advancements.vanilla", "disable")
                 .equalsIgnoreCase("allow");
         AdvancementLockout lockout = new AdvancementLockout(this, world, disableVanilla);
         lockout.install();
         getServer().getPluginManager().registerEvents(lockout, this);
-        arena = new Arena(world, getConfig());
+
+        arena = new Arena(def, world);
         arena.holdChunks(this);
-        // After holdChunks, so leftover blocks from a crash are in loaded chunks.
         store = new StateStore(this);
         store.clearLeftoverBlocks(world);
         zombies = new ZombieSpawner(this, arena, modelManager);
@@ -75,10 +94,11 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         PacketSupport.install(this, flame::sawUse, game::inMatch);
-        DevCommand dev = new DevCommand(arena, zombies, game, getConfig().getBoolean("map-presets", true));
+        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, this);
         var command = Objects.requireNonNull(getCommand("laststand"));
         command.setExecutor(dev);
         command.setTabCompleter(dev);
+        getLogger().info("Active map: " + def.id() + " (" + def.displayName() + ") world=" + world.getName());
     }
 
     @Override
@@ -89,8 +109,10 @@ public final class LastStandPlugin extends JavaPlugin {
         if (game != null) game.stop();
         if (zombies != null) zombies.clear();
         if (modelManager != null) modelManager.shutdown();
-        if (arena != null) arena.removePlaced();
-        // Leftover entries for players who never reconnect are kept on purpose, so their items are not lost.
+        if (arena != null) {
+            arena.removePlaced();
+            arena.releaseChunks(this);
+        }
         if (store != null && arena != null) store.flush(arena.world(), arena.placed());
         if (pack != null) pack.disable();
     }

@@ -44,7 +44,6 @@ public final class Game implements ZombieHooks {
     private final ZombieSpawner zombies;
     private final StateStore store;
     private final Match match;
-    private final Location playerSpawn;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
     /** Mirrors players for netty threads: packet listeners must not read the main-thread map. */
     private final Set<UUID> participantIds = ConcurrentHashMap.newKeySet();
@@ -97,9 +96,7 @@ public final class Game implements ZombieHooks {
         bleedSeconds = cfg.getInt("match.bleed-seconds", 30);
         glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
         removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
-        List<Integer> p = cfg.getIntegerList("player-spawn");
-        if (p.size() != 3) throw new IllegalStateException("config: player-spawn needs [x, y, z]");
-        playerSpawn = new Location(arena.world(), p.get(0) + 0.5, p.get(1), p.get(2) + 0.5);
+        // player spawn is derived from the active map definition
     }
 
     public void weapons(GrenadeLauncher grenade, Flamethrower flame) {
@@ -123,7 +120,7 @@ public final class Game implements ZombieHooks {
 
     /** Thread-safe: true while this player is a participant. Callable from packet threads. */
     public boolean inMatch(UUID id) { return participantIds.contains(id); }
-    Location playerSpawn() { return playerSpawn.clone(); }
+    Location playerSpawn() { return arena.playerSpawn(); }
 
     // ---- lobby ----
 
@@ -226,7 +223,7 @@ public final class Game implements ZombieHooks {
 
     private void enter(Participant p) {
         p.save();
-        p.stand(playerSpawn, 20);
+        p.stand(arena.playerSpawn(), 20);
         hud.enter(p.player);
     }
 
@@ -329,6 +326,7 @@ public final class Game implements ZombieHooks {
             zombies.clear();
             zombies.sunburn(false);
         }
+        zombies.context(match.night(), modifier.name());
         Wave wave = modifier.apply(Wave.of(match.night(), players.size()));
         List<ZombieType> list = new ArrayList<>(
                 SpecialMix.apply(match.night(), wave.walkers(), disabledTypes(), random));
@@ -366,7 +364,7 @@ public final class Game implements ZombieHooks {
                 Criterion.NIGHTS_SURVIVED, 1);
         advancements.saveAll();
         for (Participant p : players.values()) {
-            if (p.state != Participant.State.STANDING) p.stand(playerSpawn, 20);
+            if (p.state != Participant.State.STANDING) p.stand(arena.playerSpawn(), 20);
             p.heal();
             wallet.add(p.player.getUniqueId(), nightBonus);
             grenade.refill(p.player);
