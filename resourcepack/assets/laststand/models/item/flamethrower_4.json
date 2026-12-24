@@ -1,0 +1,9 @@
+{
+ "parent": "laststand:item/flamethrower",
+ "textures": {
+  "l1": "laststand:item/lamp_green",
+  "l2": "laststand:item/lamp_green",
+  "l3": "laststand:item/lamp_green",
+  "l4": "laststand:item/lamp_green"
+ }
+}

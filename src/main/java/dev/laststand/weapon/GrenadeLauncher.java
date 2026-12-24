@@ -1,6 +1,8 @@
 package dev.laststand.weapon;
 
 import dev.laststand.core.GrenadeRules;
+import dev.laststand.core.WeaponVisuals;
+import dev.laststand.model.ModelManager;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,6 +12,7 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -36,8 +39,10 @@ public final class GrenadeLauncher {
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
     private final BiConsumer<Player, Component> notice;
-    private final NamespacedKey weaponKey, ammoKey, grenadeKey, shooterKey, modelKey;
+    private final NamespacedKey weaponKey, ammoKey, grenadeKey, shooterKey, modelKey, shellKey;
     private final Plugin plugin;
+    private final boolean usePack;
+    private final ModelEffects effects;
 
     private final boolean enabled;
     private final double projectileSpeed, damage, radius, knockback;
@@ -51,7 +56,8 @@ public final class GrenadeLauncher {
     private int fxGeneration;
 
     public GrenadeLauncher(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
-                           BiConsumer<Player, Component> notice) {
+                           BiConsumer<Player, Component> notice, ModelManager models) {
+        this.effects = new ModelEffects(plugin, models);
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
@@ -61,6 +67,8 @@ public final class GrenadeLauncher {
         grenadeKey = new NamespacedKey(plugin, "grenade");
         shooterKey = new NamespacedKey(plugin, "shooter");
         modelKey = new NamespacedKey(plugin, "grenade_launcher");
+        shellKey = new NamespacedKey(plugin, "grenade_shell");
+        usePack = WeaponItems.usesPack(plugin);
 
         var cfg = plugin.getConfig();
         String path = "weapons.grenade-launcher.";
@@ -79,13 +87,11 @@ public final class GrenadeLauncher {
     public ItemStack item() {
         ItemStack item = new ItemStack(Material.CROSSBOW);
         item.editMeta(meta -> {
-            meta.displayName(Component.text("Grenade Launcher"));
-            meta.setEnchantmentGlintOverride(true);
-            meta.setItemModel(modelKey);
+            meta.displayName(WeaponItems.title("Grenade Launcher", WeaponItems.ORDNANCE));
+            WeaponItems.model(meta, modelKey, usePack);
+            meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, WEAPON_ID);
         });
         setAmmo(item, initialAmmo);
-        item.editMeta(meta -> meta.getPersistentDataContainer()
-                .set(weaponKey, PersistentDataType.STRING, WEAPON_ID));
         return item;
     }
 
@@ -101,15 +107,18 @@ public final class GrenadeLauncher {
         if (!isLauncher(held)) return;
         int ammo = ammo(held);
         if (ammo <= 0) {
-            notice.accept(player, Component.text("Out of ammo"));
+            notice.accept(player, WeaponItems.line("Out of ammo  " + WeaponItems.meter(0, initialAmmo),
+                    NamedTextColor.RED));
+            GrenadeFx.dryFire(player);
             return;
         }
         long now = Bukkit.getCurrentTick();
         Long last = lastShot.get(player.getUniqueId());
-        // Same tick as the last shot is always refused: one right-click can arrive as two events
-        // and cooldown-ticks may be 0.
-        if (last != null && (last == now || !GrenadeRules.ready(last, now, cooldownTicks))) {
-            notice.accept(player, Component.text("Reloading..."));
+        // One right-click can arrive as two events: ignore the second silently, even at cooldown 0.
+        if (last != null && last == now) return;
+        if (last != null && !GrenadeRules.ready(last, now, cooldownTicks)) {
+            notice.accept(player, WeaponItems.line("Reloading " + WeaponVisuals.meter(
+                    (int) (now - last), cooldownTicks, 8, '|', '·'), WeaponItems.MUTED));
             return;
         }
         prune();
@@ -118,16 +127,28 @@ public final class GrenadeLauncher {
         Snowball grenade = player.getWorld().spawn(eye, Snowball.class);
         grenade.setShooter(player);
         grenade.setVelocity(eye.getDirection().multiply(projectileSpeed));
+        if (usePack) grenade.setItem(shell());
         var data = grenade.getPersistentDataContainer();
         data.set(grenadeKey, PersistentDataType.BYTE, (byte) 1);
         data.set(shooterKey, PersistentDataType.STRING, player.getUniqueId().toString());
         inFlight.put(grenade.getUniqueId(), new GrenadeProjectile(grenade, player.getUniqueId()));
 
-        setAmmo(held, GrenadeRules.ammoAfterShot(ammo));
+        int left = GrenadeRules.ammoAfterShot(ammo);
+        setAmmo(held, left);
         player.getInventory().setItemInMainHand(held);
         lastShot.put(player.getUniqueId(), now);
         GrenadeFx.muzzle(player.getWorld(), eye, eye.getDirection());
+        effects.burst("muzzle_flash", "flash", eye.clone().add(eye.getDirection().multiply(1.2))
+                .subtract(0, 0.2, 0), 1f, 4);
+        notice.accept(player, WeaponItems.line("Grenades " + WeaponItems.meter(left, initialAmmo),
+                WeaponItems.ORDNANCE));
         startTrail();
+    }
+
+    private ItemStack shell() {
+        ItemStack shell = new ItemStack(Material.SNOWBALL);
+        shell.editMeta(meta -> meta.setItemModel(shellKey));
+        return shell;
     }
 
     /** Tops up the launcher the player carries (main hand first) by {@code dawn-ammo}, never past full. */
@@ -177,17 +198,24 @@ public final class GrenadeLauncher {
             else zombie.damage(damage);
         }
 
+        if (shooter != null && !hit.isEmpty()) GrenadeFx.confirm(shooter);
+        hit.forEach(GrenadeFx::struck);
+
         // Debris reads as the ground the shell hit; air below the impact falls back to stone.
         Block ground = at.getBlock();
         if (ground.isEmpty()) ground = ground.getRelative(BlockFace.DOWN);
         BlockData debris = ground.isEmpty() ? Material.STONE.createBlockData() : ground.getBlockData();
-        // A short beat timeline (flash, ring 1 -> 4, debris, fade). The generation guard stops it
-        // at a match end; each beat is a one-shot, so nothing is left tracked.
+        // The generation guard stops the timeline at a match end; each beat is a one-shot.
         int generation = fxGeneration;
-        for (int beat = 0; beat <= 4; beat++) {
+        Location flat = at.clone();
+        flat.setYaw(0);
+        flat.setPitch(0);
+        // The model draws the shockwave; particles only do when it could not be spawned.
+        boolean modelled = effects.burst("grenade_blast", "burst", flat, (float) (radius / 4.0), 11);
+        for (int beat = 0; beat <= GrenadeFx.LAST_BEAT; beat++) {
             int step = beat;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (generation == fxGeneration) GrenadeFx.impactBeat(world, at, debris, step);
+                if (generation == fxGeneration) GrenadeFx.impactBeat(world, at, radius, debris, step, modelled);
             }, beat);
         }
     }
@@ -195,6 +223,7 @@ public final class GrenadeLauncher {
     /** Removes every grenade still in flight and forgets cooldowns (match end / plugin disable). */
     public void clear() {
         fxGeneration++;
+        effects.clear();
         if (trailTask != null) {
             trailTask.cancel();
             trailTask = null;
@@ -224,8 +253,7 @@ public final class GrenadeLauncher {
         int drawn = 0;
         for (GrenadeProjectile grenade : inFlight.values()) {
             if (drawn++ >= GrenadeFx.TRAIL_CAP) break;
-            Snowball snowball = grenade.snowball();
-            GrenadeFx.trail(snowball.getWorld(), snowball.getLocation().add(0, 0.1, 0));
+            GrenadeFx.trail(grenade.snowball());
         }
     }
 
@@ -244,7 +272,9 @@ public final class GrenadeLauncher {
     private void setAmmo(ItemStack item, int ammo) {
         item.editMeta(meta -> {
             meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, ammo);
-            meta.lore(List.of(Component.text("Ammo: " + ammo), Component.text("Right-click to fire")));
+            meta.lore(WeaponItems.lore("Ammo", ammo, initialAmmo, WeaponItems.ORDNANCE,
+                    "Right-click to lob a grenade", "Restocks at dawn"));
+            WeaponItems.stage(meta, ammo, initialAmmo);
         });
     }
 }

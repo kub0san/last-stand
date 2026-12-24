@@ -1,6 +1,49 @@
 {
-  "model": {
-    "type": "minecraft:model",
-    "model": "laststand:item/flamethrower"
+ "hand_animation_on_swap": false,
+ "model": {
+  "type": "minecraft:range_dispatch",
+  "property": "minecraft:custom_model_data",
+  "index": 0,
+  "entries": [
+   {
+    "threshold": 0,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/flamethrower_0"
+    }
+   },
+   {
+    "threshold": 1,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/flamethrower_1"
+    }
+   },
+   {
+    "threshold": 2,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/flamethrower_2"
+    }
+   },
+   {
+    "threshold": 3,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/flamethrower_3"
+    }
+   },
+   {
+    "threshold": 4,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/flamethrower_4"
+    }
+   }
+  ],
+  "fallback": {
+   "type": "minecraft:model",
+   "model": "laststand:item/flamethrower"
   }
+ }
 }

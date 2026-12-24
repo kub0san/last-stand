@@ -80,8 +80,10 @@ public final class LastStandPlugin extends JavaPlugin {
         game = new Game(this, arena, zombies, store);
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
-        GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify);
-        Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify);
+        GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
+                modelManager);
+        Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
+                modelManager);
         game.weapons(grenade, flame);
         buildPieces = new BuildPieces(this, arena, game::mayEdit);
         buildPieces.start();
