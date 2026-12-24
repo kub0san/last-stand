@@ -2,83 +2,129 @@ package dev.laststand.weapon;
 
 import java.util.Random;
 import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
-/**
- * Flamethrower cosmetics only: the cone spray, the loop sound and the per-zombie burn indicator.
- * No fire blocks are ever created and no damage is applied here.
- */
+/** Flamethrower cosmetics only: a moving jet (hot core, ember shell, smoke tip), sounds and burns. */
 final class FlameFx {
     private FlameFx() {}
 
-    // Cached dust stages: hot core -> ember -> ash as a burn runs out.
-    static final Particle.DustOptions YELLOW = new Particle.DustOptions(Color.fromRGB(255, 210, 80), 1.1f);
-    static final Particle.DustOptions EMBER = new Particle.DustOptions(Color.fromRGB(255, 120, 20), 1.2f);
-    static final Particle.DustOptions ASH = new Particle.DustOptions(Color.fromRGB(120, 40, 20), 0.9f);
+    private static final Particle.DustTransition HOT = new Particle.DustTransition(
+            Color.fromRGB(255, 225, 120), Color.fromRGB(255, 120, 20), 1.1f);
+    private static final Particle.DustTransition COOLING = new Particle.DustTransition(
+            Color.fromRGB(255, 110, 20), Color.fromRGB(80, 30, 20), 1.0f);
 
-    /** Spread here is a fraction of the damage cone, so the spray reads inside where it hurts. */
+    /** The spray reads inside the damage cone, not beyond it. */
     private static final double VISUAL_CONE = 0.6;
+    /** Vanilla flame drag makes a particle travel about 14x its start speed in its short life. */
+    private static final double TRAVEL = 14.0;
 
-    /**
-     * Samples the same cone the damage rule uses, with a lateral jitter that widens with
-     * distance, so the spray looks like the hit volume instead of a straight line.
-     */
-    static void cone(World world, Location eye, Vector dir, double range, double spread, Random random) {
+    /** Length in blocks of the flame_jet model at scale 1. */
+    static final double MODEL_LENGTH = 7.0;
+
+    /** Just ahead of the right hand, aimed like the player. */
+    static Location nozzle(Player player) {
+        Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection();
         Vector side = dir.clone().crossProduct(new Vector(0, 1, 0));
-        if (side.lengthSquared() < 1e-6) side = dir.clone().crossProduct(new Vector(1, 0, 0));
+        if (side.lengthSquared() < 1e-6) side = new Vector(1, 0, 0);
         side.normalize();
         Vector up = side.clone().crossProduct(dir).normalize();
+        return eye.clone().add(dir.clone().multiply(0.9)).add(side.multiply(0.25)).subtract(up.multiply(0.25));
+    }
 
-        for (double along = 0.5; along <= range; along += 0.5) {
-            double radius = Math.sqrt(random.nextDouble()) * spread * along * VISUAL_CONE;
-            double angle = random.nextDouble() * Math.PI * 2;
-            Location at = eye.clone()
-                    .add(dir.clone().multiply(along))
-                    .add(side.clone().multiply(Math.cos(angle) * radius))
-                    .add(up.clone().multiply(Math.sin(angle) * radius));
-            world.spawnParticle(Particle.FLAME, at, 2, 0.04, 0.04, 0.04, 0.01);
-            world.spawnParticle(Particle.DUST, at, 1, 0.04, 0.04, 0.04, 0, ember(along / range));
-            if (((int) (along * 2)) % 2 == 0) {
-                world.spawnParticle(Particle.SMOKE, at, 1, 0.08, 0.08, 0.08, 0.01);
-            }
-            // Ground scorch, never fire: one smoke puff where the jet meets a solid floor.
-            Block below = at.getBlock().getRelative(BlockFace.DOWN);
-            if (below.getType().isSolid()) {
-                world.spawnParticle(Particle.SMOKE,
-                        at.getX(), below.getY() + 1.02, at.getZ(), 1, 0.1, 0.01, 0.1, 0.01);
-            }
+    /** How far the jet reaches before the first block, at most {@code range}. */
+    static double reach(Player player, double range) {
+        Location eye = player.getEyeLocation();
+        RayTraceResult hit = player.getWorld().rayTraceBlocks(eye, eye.getDirection(), range,
+                FluidCollisionMode.NEVER, true);
+        return hit == null ? range : Math.max(1, hit.getHitPosition().distance(eye.toVector()));
+    }
+
+    /** Called every tick of a burst. With the model showing, particles are only accents. */
+    static void jet(Player player, double range, double spread, int age, Random random, boolean modelled) {
+        World world = player.getWorld();
+        Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection().normalize();
+        Vector side = dir.clone().crossProduct(new Vector(0, 1, 0));
+        if (side.lengthSquared() < 1e-6) side = new Vector(1, 0, 0);
+        side.normalize();
+        Vector up = side.clone().crossProduct(dir).normalize();
+        Location nozzle = nozzle(player);
+        double speed = range / TRAVEL;
+
+        for (int i = 0; i < (modelled ? 2 : 6); i++) {
+            double cone = spread * VISUAL_CONE * (i < 2 ? 0.25 : 1.0); // two core streaks, four outer
+            Vector v = direction(dir, side, up, cone, random);
+            world.spawnParticle(i < 2 ? Particle.SMALL_FLAME : Particle.FLAME, nozzle, 0,
+                    v.getX(), v.getY(), v.getZ(), speed * (0.75 + random.nextDouble() * 0.35));
         }
+        for (int i = 0; i < (modelled ? 1 : 3); i++) {
+            double along = 1 + random.nextDouble() * Math.max(0, range - 1);
+            Location at = eye.clone().add(direction(dir, side, up, spread * VISUAL_CONE, random).multiply(along));
+            world.spawnParticle(Particle.DUST_COLOR_TRANSITION, at, 1, 0, 0, 0, 0,
+                    along < range * 0.5 ? HOT : COOLING);
+        }
+        if (age % 3 == 0) {
+            Location tip = eye.clone().add(dir.clone().multiply(range * 0.85));
+            world.spawnParticle(Particle.SMOKE, tip, 3, 0.4, 0.3, 0.4, 0.02);
+        }
+        if (age % 4 == 0) scorch(world, eye, dir, range);
+        // Layered loop, staggered so it never machine-guns. world.playSound: teammates hear it too.
+        if (age % 4 == 0) world.playSound(nozzle, Sound.ENTITY_BLAZE_SHOOT, 0.35f, age % 8 == 0 ? 0.7f : 0.85f);
+        if (age % 10 == 3) world.playSound(nozzle, Sound.BLOCK_FIRE_AMBIENT, 0.9f, 0.7f);
+        if (age % 14 == 7) world.playSound(nozzle, Sound.BLOCK_CAMPFIRE_CRACKLE, 0.9f, 0.8f);
     }
 
-    /** Alternates pitch per interval and adds an ambient crackle every fourth, to the shooter only. */
-    static void loopSound(Player player, Location eye, int step) {
-        player.playSound(eye, Sound.ENTITY_BLAZE_SHOOT, 0.5f, step % 2 == 0 ? 1.2f : 1.5f);
-        if (step % 4 == 3) player.playSound(eye, Sound.BLOCK_FIRE_AMBIENT, 0.4f, 0.8f);
+    private static Vector direction(Vector dir, Vector side, Vector up, double cone, Random random) {
+        double radius = Math.sqrt(random.nextDouble()) * cone;
+        double angle = random.nextDouble() * Math.PI * 2;
+        return dir.clone().add(side.clone().multiply(Math.cos(angle) * radius))
+                .add(up.clone().multiply(Math.sin(angle) * radius));
     }
 
-    /** Embers above a burning zombie; density and colour follow the burn fade (1 fresh, 0 expiring). */
+    /** Embers and smoke where the jet meets the map. Never places fire. */
+    private static void scorch(World world, Location eye, Vector dir, double range) {
+        RayTraceResult hit = world.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
+        if (hit == null) return;
+        Location at = hit.getHitPosition().toLocation(world).subtract(dir.clone().multiply(0.15));
+        world.spawnParticle(Particle.SMOKE, at, 3, 0.25, 0.05, 0.25, 0.01);
+        world.spawnParticle(Particle.DUST_COLOR_TRANSITION, at, 4, 0.3, 0.1, 0.3, 0, COOLING);
+    }
+
+    static void ignite(Player player) {
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.8f, 0.8f);
+    }
+
+    static void sputter(Player player) {
+        Location eye = player.getEyeLocation();
+        player.getWorld().spawnParticle(Particle.SMOKE,
+                eye.add(eye.getDirection()).subtract(0, 0.25, 0), 4, 0.08, 0.08, 0.08, 0.01);
+        player.getWorld().playSound(eye, Sound.BLOCK_FIRE_EXTINGUISH, 0.35f, 1.4f);
+    }
+
+    static void refuel(Player player) {
+        player.getWorld().playSound(player.getLocation(), Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 0.7f, 0.8f);
+    }
+
+    static void struck(Zombie zombie) {
+        zombie.getWorld().spawnParticle(Particle.LAVA, zombie.getLocation().add(0, 1, 0), 1);
+    }
+
+    /** Burn indicator above the head, thinning from flame to smoke as fade goes 1 -> 0. */
     static void burn(Zombie zombie, double fade) {
         World world = zombie.getWorld();
-        Location at = zombie.getLocation().add(0, zombie.getBoundingBox().getHeight() + 0.1, 0);
-        int embers = 1 + (int) Math.round(3 * fade);
-        world.spawnParticle(Particle.SMALL_FLAME, at, embers, 0.22, 0.12, 0.22, 0.01);
-        world.spawnParticle(Particle.DUST, at, embers, 0.25, 0.15, 0.25, 0, stage(fade));
-    }
-
-    private static Particle.DustOptions ember(double heat) {
-        return heat > 0.5 ? YELLOW : EMBER;
-    }
-
-    private static Particle.DustOptions stage(double fade) {
-        if (fade > 0.66) return YELLOW;
-        return fade > 0.33 ? EMBER : ASH;
+        Location at = zombie.getLocation().add(0, zombie.getBoundingBox().getHeight() + 0.15, 0);
+        world.spawnParticle(Particle.SMALL_FLAME, at, 1 + (int) Math.round(3 * fade), 0.18, 0.1, 0.18, 0.01);
+        world.spawnParticle(Particle.DUST_COLOR_TRANSITION, at.clone().subtract(0, 0.7, 0),
+                2, 0.25, 0.4, 0.25, 0, fade > 0.5 ? HOT : COOLING);
+        if (fade <= 0.33) world.spawnParticle(Particle.SMOKE, at, 2, 0.15, 0.1, 0.15, 0.01);
     }
 }

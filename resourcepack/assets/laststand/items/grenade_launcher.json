@@ -1,6 +1,49 @@
 {
-  "model": {
-    "type": "minecraft:model",
-    "model": "laststand:item/grenade_launcher"
+ "hand_animation_on_swap": false,
+ "model": {
+  "type": "minecraft:range_dispatch",
+  "property": "minecraft:custom_model_data",
+  "index": 0,
+  "entries": [
+   {
+    "threshold": 0,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/grenade_launcher_0"
+    }
+   },
+   {
+    "threshold": 1,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/grenade_launcher_1"
+    }
+   },
+   {
+    "threshold": 2,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/grenade_launcher_2"
+    }
+   },
+   {
+    "threshold": 3,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/grenade_launcher_3"
+    }
+   },
+   {
+    "threshold": 4,
+    "model": {
+     "type": "minecraft:model",
+     "model": "laststand:item/grenade_launcher_4"
+    }
+   }
+  ],
+  "fallback": {
+   "type": "minecraft:model",
+   "model": "laststand:item/grenade_launcher"
   }
+ }
 }

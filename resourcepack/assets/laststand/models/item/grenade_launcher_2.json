@@ -1,0 +1,9 @@
+{
+ "parent": "laststand:item/grenade_launcher",
+ "textures": {
+  "l1": "laststand:item/lamp_orange",
+  "l2": "laststand:item/lamp_orange",
+  "l3": "laststand:item/lamp_off",
+  "l4": "laststand:item/lamp_off"
+ }
+}

@@ -28,7 +28,10 @@ public final class BetterModelAssetLoader {
     public static final List<String> BUNDLED =
             List.of(
                     "laststand/zombie.bbmodel",
-                    "laststand/boss.bbmodel");
+                    "laststand/boss.bbmodel",
+                    "laststand/flame_jet.bbmodel",
+                    "laststand/grenade_blast.bbmodel",
+                    "laststand/muzzle_flash.bbmodel");
 
     private static final String EXTENSION = ".bbmodel";
 
