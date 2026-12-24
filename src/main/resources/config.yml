@@ -61,6 +61,7 @@ resource-pack:
   port: 34367
   host: ""         # address CLIENTS can reach; empty = auto-detect; a set 127.0.0.1 is honored for local testing
 weapons:
+  model-effects: true   # animated BetterModel flame and blast; false = particles only
   grenade-launcher:
     enabled: true
     projectile-speed: 1.25

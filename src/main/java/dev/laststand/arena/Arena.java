@@ -67,7 +67,7 @@ public final class Arena {
     public int toughness(Material m) { return toughness.getOrDefault(m, 1); }
 
     public void removePlaced() {
-        placed.all().forEach(p -> block(p).setType(Material.AIR));
+        placed.all().forEach(p -> block(p).setType(Material.AIR, false));
         placed.clear();
     }
 

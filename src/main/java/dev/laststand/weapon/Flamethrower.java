@@ -3,6 +3,8 @@ package dev.laststand.weapon;
 import dev.laststand.core.BurnCurve;
 import dev.laststand.core.FlameRules;
 import dev.laststand.core.HoldRule;
+import dev.laststand.core.WeaponVisuals;
+import dev.laststand.model.ModelManager;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -45,14 +48,11 @@ public final class Flamethrower {
         }
     }
 
-    /** One player's spray: the repeating task plus the interval counter that drives FX variation. */
+    /** One player's spray: a per-tick task; damage and fuel still pulse every {@code interval} ticks. */
     private static final class Burst {
-        final BukkitTask task;
+        BukkitTask task;
+        int age;
         int step;
-
-        Burst(BukkitTask task) {
-            this.task = task;
-        }
     }
 
     private final Plugin plugin;
@@ -63,7 +63,10 @@ public final class Flamethrower {
     private final NamespacedKey fuelKey;
     private final NamespacedKey canisterKey;
     private final NamespacedKey modelKey;
+    private final NamespacedKey canisterModelKey;
     private final boolean enabled;
+    private final boolean usePack;
+    private final ModelEffects effects;
     private final double range;
     private final double spread;
     private final double damagePerSecond;
@@ -82,7 +85,8 @@ public final class Flamethrower {
     private BukkitTask burnTask;
 
     public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
-                        BiConsumer<Player, Component> notice) {
+                        BiConsumer<Player, Component> notice, ModelManager models) {
+        this.effects = new ModelEffects(plugin, models);
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
@@ -92,6 +96,8 @@ public final class Flamethrower {
         fuelKey = new NamespacedKey(plugin, "fuel");
         canisterKey = new NamespacedKey(plugin, "fuel-canister");
         modelKey = new NamespacedKey(plugin, "flamethrower");
+        canisterModelKey = new NamespacedKey(plugin, "fuel_canister");
+        usePack = WeaponItems.usesPack(plugin);
         enabled = cfg.getBoolean("weapons.flamethrower.enabled", true);
         range = cfg.getDouble("weapons.flamethrower.range", 7.0);
         spread = cfg.getDouble("weapons.flamethrower.spread", 0.65);
@@ -116,12 +122,12 @@ public final class Flamethrower {
     public ItemStack item() {
         ItemStack rod = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = rod.getItemMeta();
-        meta.displayName(Component.text("Flamethrower"));
-        meta.setEnchantmentGlintOverride(true);
-        meta.setItemModel(modelKey);
+        meta.displayName(WeaponItems.title("Flamethrower", WeaponItems.IGNITE));
+        WeaponItems.model(meta, modelKey, usePack);
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, "flamethrower");
         meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuelCapacity);
         meta.lore(fuelLore(fuelCapacity));
+        WeaponItems.stage(meta, fuelCapacity, fuelCapacity);
         rod.setItemMeta(meta);
         return rod;
     }
@@ -129,8 +135,9 @@ public final class Flamethrower {
     public ItemStack fuelItem() {
         ItemStack canister = new ItemStack(Material.BLAZE_POWDER);
         ItemMeta meta = canister.getItemMeta();
-        meta.displayName(Component.text("Fuel Canister"));
-        meta.lore(List.of(Component.text("Hold the Flamethrower and press F to refuel")));
+        meta.displayName(WeaponItems.title("Fuel Canister", WeaponItems.IGNITE));
+        meta.lore(List.of(WeaponItems.line("Hold the Flamethrower and press F to refuel", WeaponItems.MUTED)));
+        WeaponItems.model(meta, canisterModelKey, usePack);
         meta.getPersistentDataContainer().set(canisterKey, PersistentDataType.BYTE, (byte) 1);
         canister.setItemMeta(meta);
         return canister;
@@ -161,10 +168,14 @@ public final class Flamethrower {
         ItemStack rod = rod(player);
         if (rod == null) return;
         if (fuel(rod) <= 0) {
-            notice.accept(player, Component.text("No fuel"));
+            notice.accept(player, WeaponItems.line("No fuel", NamedTextColor.RED));
+            FlameFx.sputter(player);
             return;
         }
-        bursts.put(id, new Burst(Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player), 0, interval)));
+        Burst burst = new Burst();
+        bursts.put(id, burst);
+        burst.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player, burst), 0, 1);
+        FlameFx.ignite(player);
     }
 
     /** Consumes one canister from the inventory and tops up the held flamethrower. @return true when a canister was used */
@@ -179,6 +190,7 @@ public final class Flamethrower {
         if (after == fuel) return false; // refuel-amount 0: never eat a canister for nothing
         setFuel(rod, after);
         player.getInventory().setItem(rodSlot(player), rod);
+        FlameFx.refuel(player);
         ItemStack canister = player.getInventory().getItem(slot);
         canister.setAmount(canister.getAmount() - 1);
         player.getInventory().setItem(slot, canister.getAmount() <= 0 ? null : canister);
@@ -203,6 +215,7 @@ public final class Flamethrower {
     public void clear() {
         bursts.values().forEach(burst -> burst.task.cancel());
         bursts.clear();
+        effects.clear();
         burns.clear();
         lastUseNanos.clear();
         if (burnTask != null) {
@@ -211,11 +224,25 @@ public final class Flamethrower {
         }
     }
 
-    private void tick(Player player) {
+    private void tick(Player player, Burst burst) {
         if (!player.isOnline()) {
             finish(player.getUniqueId());
             return;
         }
+        if (burst.age % interval == 0 && !pulse(player, burst)) return;
+        if (rod(player) != null && canFire.test(player)) {
+            Location nozzle = FlameFx.nozzle(player);
+            double reach = FlameFx.reach(player, range); // the model stops at walls
+            boolean modelled = effects.jet(player.getUniqueId(), nozzle, (float) (reach / FlameFx.MODEL_LENGTH));
+            FlameFx.jet(player, range, spread, burst.age, random, modelled);
+        } else {
+            effects.stopJet(player.getUniqueId());
+        }
+        burst.age++;
+    }
+
+    /** The gameplay beat: stop checks, fuel, damage. @return false when the burst ended */
+    private boolean pulse(Player player, Burst burst) {
         ItemStack rod = rod(player);
         int fuel = fuel(rod);
         long grace = TimeUnit.MILLISECONDS.toNanos(50L * holdGraceTicks());
@@ -223,19 +250,30 @@ public final class Flamethrower {
                 || !HoldRule.holding(lastUseNanos.getOrDefault(player.getUniqueId(), 0L),
                         System.nanoTime(), grace);
         if (!stop) {
+            int before = fuel;
             fuel = FlameRules.fuelSpent(fuel, consumptionPerSecond, interval);
             setFuel(rod, fuel);
             player.getInventory().setItem(rodSlot(player), rod);
-            Burst burst = bursts.get(player.getUniqueId());
-            spit(player, burst == null ? 0 : burst.step++);
+            spit(player, burst.step++);
+            // Only on a segment change, so kill rewards are not buried on every pulse.
+            if (burst.step == 1 || WeaponVisuals.filled(before, fuelCapacity, 10)
+                    != WeaponVisuals.filled(fuel, fuelCapacity, 10)) {
+                notice.accept(player, WeaponItems.line("Fuel " + WeaponItems.meter(fuel, fuelCapacity),
+                        WeaponItems.IGNITE));
+            }
         } else if (rod != null) {
             setFuel(rod, fuel);
             player.getInventory().setItem(rodSlot(player), rod);
         }
         if (stop || fuel <= 0) {
-            if (rod != null && fuel <= 0) notice.accept(player, Component.text("Flamethrower empty"));
+            if (rod != null && fuel <= 0) {
+                notice.accept(player, WeaponItems.line("Flamethrower empty", NamedTextColor.RED));
+            }
+            FlameFx.sputter(player);
             finish(player.getUniqueId());
+            return false;
         }
+        return true;
     }
 
     /** The flamethrower in either hand, main hand first, or null. */
@@ -261,6 +299,7 @@ public final class Flamethrower {
         Burst burst = bursts.remove(id);
         if (burst != null) burst.task.cancel();
         lastUseNanos.remove(id);
+        effects.stopJet(id);
     }
 
     private void spit(Player player, int step) {
@@ -282,9 +321,8 @@ public final class Flamethrower {
             zombie.damage(damage, player);
             zombie.setVelocity(zombie.getVelocity().add(dir.clone().multiply(knockback)));
             refreshBurn(zombie, applier, now);
+            FlameFx.struck(zombie);
         }
-        FlameFx.cone(world, eye, dir, range, spread, random);
-        FlameFx.loopSound(player, eye, step);
     }
 
     private void refreshBurn(Zombie zombie, UUID applier, long now) {
@@ -335,12 +373,12 @@ public final class Flamethrower {
         ItemMeta meta = item.getItemMeta();
         meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuel);
         meta.lore(fuelLore(fuel));
+        WeaponItems.stage(meta, fuel, fuelCapacity);
         item.setItemMeta(meta);
     }
 
     private List<Component> fuelLore(int fuel) {
-        return List.of(Component.text("Fuel: " + fuel + "/" + fuelCapacity),
-                Component.text("Right-click to spray"),
-                Component.text("Refuel: hold canister, press F"));
+        return WeaponItems.lore("Fuel", fuel, fuelCapacity, WeaponItems.IGNITE,
+                "Hold right-click to spray", "Refuel: hold this and press F");
     }
 }

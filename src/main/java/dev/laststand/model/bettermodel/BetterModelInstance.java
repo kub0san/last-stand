@@ -52,6 +52,12 @@ public final class BetterModelInstance implements ModelInstance {
     }
 
     @Override
+    public void spawnFor(Player player) {
+        if (closed.get() || player == null) return;
+        if (tracker instanceof DummyTracker dummy) dummy.spawn(BukkitAdapter.adapt(player));
+    }
+
+    @Override
     public boolean playAnimation(String animation) {
         if (closed.get()) return false;
         return tracker.animate(animation);

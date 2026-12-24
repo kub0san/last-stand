@@ -173,6 +173,11 @@ public final class ModelManager {
         }
 
         @Override
+        public void spawnFor(org.bukkit.entity.Player player) {
+            if (!closed.get()) delegate.spawnFor(player);
+        }
+
+        @Override
         public boolean moveTo(Location location) {
             return !closed.get() && delegate.moveTo(location);
         }

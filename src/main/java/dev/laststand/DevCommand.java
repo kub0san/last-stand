@@ -1,6 +1,7 @@
 package dev.laststand;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.arena.ArenaReset;
 import dev.laststand.arena.ArenaWorld;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.CommandArgs;
@@ -231,6 +232,7 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 (sender, args) -> {
                     zombies.clear();
                     arena.removePlaced();
+                    ArenaReset.sweepEntities(arena);
                 },
                 Subcommand.NO_COMPLETION));
         register(new Subcommand("help", null, "/laststand help [topic]", "List what you can do",
@@ -282,7 +284,7 @@ final class DevCommand implements CommandExecutor, TabCompleter {
             for (int y = base; y < base + height; y++) {
                 BlockPos p = new BlockPos(x, y, z);
                 if (arena.rules().check(p, material.name()) != Verdict.OK) continue;
-                arena.block(p).setType(material);
+                arena.block(p).setType(material, false);
                 arena.placed().add(p);
                 count++;
             }
@@ -290,32 +292,12 @@ final class DevCommand implements CommandExecutor, TabCompleter {
         return count;
     }
 
-    /** Flat floor with a barrier border, matching the default config. Overwrites blocks. */
+    /** Flat floor with a barrier border, matching the default config. Fully clears the arena volume first. */
     private void testMap() {
         zombies.clear();
         arena.removePlaced();
-        var b = arena.rules().arena();
-        int floor = arena.core().getBlockY() - 1; // walk level is the core y (100), not arena min.y (95, the trench bed)
-        for (int x = b.min().x() - 1; x <= b.max().x() + 1; x++) {
-            for (int z = b.min().z() - 1; z <= b.max().z() + 1; z++) {
-                boolean edge = x < b.min().x() || x > b.max().x() || z < b.min().z() || z > b.max().z();
-                arena.world().getBlockAt(x, floor, z).setType(edge ? Material.BARRIER : Material.SMOOTH_STONE);
-                for (int y = floor + 1; y <= b.max().y(); y++) {
-                    arena.world().getBlockAt(x, y, z).setType(edge ? Material.BARRIER : Material.AIR);
-                }
-            }
-        }
-        // subwayMap decorates past the arena edge (north tunnels, south passage); reset that band too.
-        for (int z = b.min().z() - 4; z <= b.max().z() + 4; z++) {
-            if (z >= b.min().z() - 1 && z <= b.max().z() + 1) continue; // the main loop already covers this
-            for (int x = b.min().x(); x <= b.max().x(); x++) {
-                for (int yy = b.min().y(); yy <= b.max().y(); yy++) {
-                    arena.world().getBlockAt(x, yy, z).setType(
-                            yy < floor ? Material.STONE : yy == floor ? Material.SMOOTH_STONE : Material.AIR);
-                }
-            }
-        }
-        arena.core().getBlock().setType(Material.EMERALD_BLOCK);
+        ArenaReset.sweepEntities(arena);
+        ArenaReset.clearBlocks(arena);
     }
 
     /** A first arena on the testmap base: dressed floors, shop hall, spawn-to-core lane, cover and a back platform. */
@@ -868,7 +850,8 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 for (int z = Math.min(z1, z2); z <= Math.max(z1, z2); z++) {
                     BlockPos p = new BlockPos(x, y, z);
                     if (arena.rules().noBuild().stream().anyMatch(c -> c.contains(p))) continue;
-                    arena.world().getBlockAt(x, y, z).setType(material);
+                    var block = arena.world().getBlockAt(x, y, z);
+                    if (block.getType() != material) block.setType(material, false);
                 }
             }
         }
