@@ -27,7 +27,8 @@ public final class BetterModelAssetLoader {
     /** Bundled default models, relative to the plugin's {@code models/} folder. */
     public static final List<String> BUNDLED =
             List.of(
-                    "laststand/zombie.bbmodel");
+                    "laststand/zombie.bbmodel",
+                    "laststand/boss.bbmodel");
 
     private static final String EXTENSION = ".bbmodel";
 

@@ -53,6 +53,7 @@ public final class ZombieSpawner implements Listener {
     private final ModelManager modelManager;
     private final List<AreaEffectCloud> clouds = new ArrayList<>();
     private static final ModelId ZOMBIE_MODEL = new ModelId("laststand", "zombie");
+    private static final ModelId BOSS_MODEL = new ModelId("laststand", "boss");
 
     public void bossScale(double scale) { this.bossScale = scale; }
 
@@ -344,8 +345,13 @@ public final class ZombieSpawner implements Listener {
     }
 
     private ModelId modelId(ZombieType type) {
-        // Variant mapping lands after the live spike; every managed zombie uses the spike model.
-        return ZOMBIE_MODEL;
+        // Per-type variant mapping: each zombie type uses its own model when available.
+        // Only one variant model (boss) exists beyond the base; add more bbmodels here
+        // as they are authored.
+        return switch (type) {
+            case BOSS -> BOSS_MODEL;
+            default -> ZOMBIE_MODEL;
+        };
     }
 
     private void attachModel(Zombie zombie, ZombieType type) {
