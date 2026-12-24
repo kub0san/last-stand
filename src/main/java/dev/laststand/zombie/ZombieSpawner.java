@@ -4,6 +4,9 @@ import com.destroystokyo.paper.entity.ai.GoalKey;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.IdleTracker;
 import dev.laststand.core.SpawnAnimation;
+import dev.laststand.model.ModelId;
+import dev.laststand.model.ModelInstance;
+import dev.laststand.model.ModelManager;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntPredicate;
@@ -13,6 +16,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.AreaEffectCloud;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Snowball;
@@ -38,6 +42,7 @@ public final class ZombieSpawner implements Listener {
     private final Map<UUID, Zombie> alive = new LinkedHashMap<>();
     private final IdleTracker idle = new IdleTracker();
     private final Map<UUID, ZombieType> types = new HashMap<>();
+    private final Map<UUID, ModelInstance> models = new HashMap<>();
     private final Map<UUID, Emerge> emerging = new HashMap<>();
     private BukkitTask emergeTask;
     private final int emergeTicks;
@@ -45,16 +50,19 @@ public final class ZombieSpawner implements Listener {
     private boolean sunburn;
     private double bossScale = 1.4;
     private final Plugin plugin;
+    private final ModelManager modelManager;
     private final List<AreaEffectCloud> clouds = new ArrayList<>();
+    private static final ModelId ZOMBIE_MODEL = new ModelId("laststand", "zombie");
 
     public void bossScale(double scale) { this.bossScale = scale; }
 
     /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
     public void sunburn(boolean sunburn) { this.sunburn = sunburn; }
 
-    public ZombieSpawner(Plugin plugin, Arena arena) {
+    public ZombieSpawner(Plugin plugin, Arena arena, ModelManager modelManager) {
         this.arena = arena;
         this.plugin = plugin;
+        this.modelManager = modelManager;
         this.emergeTicks = plugin.getConfig().getInt("zombies.spawn-animation-ticks", 20);
         this.goalKey = GoalKey.of(Zombie.class, new NamespacedKey(plugin, "zombie_ai"));
     }
@@ -158,6 +166,7 @@ public final class ZombieSpawner implements Listener {
         dress(zombie, type);
         Bukkit.getMobGoals().addGoal(zombie, 1, new ZombieGoal(goalKey, zombie, type, arena, hooks, idle));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
+        attachModel(zombie, type);
     }
 
     private void beginEmerge(Zombie zombie, ZombieType type, int groundY) {
@@ -270,6 +279,7 @@ public final class ZombieSpawner implements Listener {
             emerging.remove(z.getUniqueId());
             idle.remove(z.getUniqueId());
             types.remove(z.getUniqueId());
+            detachModel(z);
             return true;
         });
         return alive.values();
@@ -282,6 +292,7 @@ public final class ZombieSpawner implements Listener {
         alive.remove(id);
         idle.remove(id);
         types.remove(id);
+        detachModel(zombie);
     }
 
     /** Vanilla looks that tell the specials apart. */
@@ -330,6 +341,32 @@ public final class ZombieSpawner implements Listener {
             }
             default -> {}
         }
+    }
+
+    private ModelId modelId(ZombieType type) {
+        // Variant mapping lands after the live spike; every managed zombie uses the spike model.
+        return ZOMBIE_MODEL;
+    }
+
+    private void attachModel(Zombie zombie, ZombieType type) {
+        if (!modelManager.isAvailable()) return;
+        UUID id = zombie.getUniqueId();
+        if (models.containsKey(id)) return;
+        try {
+            ModelInstance model = modelManager.attach(modelId(type), zombie);
+            models.put(id, model);
+            model.playAnimation("idle");
+            for (org.bukkit.entity.Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+                model.showTo(p);
+            }
+        } catch (RuntimeException e) {
+            plugin.getLogger().fine("[models] zombie model attach failed: " + e.getMessage());
+        }
+    }
+
+    private void detachModel(Entity entity) {
+        ModelInstance model = models.remove(entity.getUniqueId());
+        if (model != null) model.close();
     }
 
     /** What a zombie leaves behind when killed (not when the game removes it). */
@@ -416,6 +453,8 @@ public final class ZombieSpawner implements Listener {
         alive.clear();
         idle.clear();
         types.clear();
+        models.values().forEach(ModelInstance::close);
+        models.clear();
     }
 
     /** Emerging zombies cannot be hurt: they are buried and defenceless. */
@@ -449,8 +488,16 @@ public final class ZombieSpawner implements Listener {
     }
 
     @EventHandler
+    public void onPlayerJoin(org.bukkit.event.player.PlayerJoinEvent e) {
+        for (ModelInstance m : models.values()) {
+            m.showTo(e.getPlayer());
+        }
+    }
+
+    @EventHandler
     public void onDeath(EntityDeathEvent e) {
         if (alive.remove(e.getEntity().getUniqueId()) != null) {
+            detachModel(e.getEntity());
             emerging.remove(e.getEntity().getUniqueId());
             idle.remove(e.getEntity().getUniqueId());
             e.getDrops().clear();

@@ -8,6 +8,7 @@ import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
+import dev.laststand.model.ModelManager;
 import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
 import dev.laststand.packet.PacketSupport;
@@ -27,6 +28,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private Game game;
     private StateStore store;
     private PackManager pack;
+    private ModelManager modelManager;
     private BuildPieces buildPieces;
 
     @Override
@@ -39,8 +41,11 @@ public final class LastStandPlugin extends JavaPlugin {
             return;
         }
         // Never throws: a pack failure logs and disables distribution only.
-        pack = new PackManager(this, PackBootstrap.init(this));
+        PackBootstrap.Result packed = PackBootstrap.init(this);
+        modelManager = packed.modelManager();
+        pack = new PackManager(this, packed.artifact());
         pack.enable();
+        modelManager.setRuntimeAvailable(pack.enabled());
         // Chat line, filter data pack and revoke listener; the screen itself stays openable.
         boolean disableVanilla = !getConfig().getString("advancements.vanilla", "disable")
                 .equalsIgnoreCase("allow");
@@ -52,7 +57,7 @@ public final class LastStandPlugin extends JavaPlugin {
         // After holdChunks, so leftover blocks from a crash are in loaded chunks.
         store = new StateStore(this);
         store.clearLeftoverBlocks(world);
-        zombies = new ZombieSpawner(this, arena);
+        zombies = new ZombieSpawner(this, arena, modelManager);
         game = new Game(this, arena, zombies, store);
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
@@ -83,6 +88,7 @@ public final class LastStandPlugin extends JavaPlugin {
         if (store != null) store.cancelFlush();
         if (game != null) game.stop();
         if (zombies != null) zombies.clear();
+        if (modelManager != null) modelManager.shutdown();
         if (arena != null) arena.removePlaced();
         // Leftover entries for players who never reconnect are kept on purpose, so their items are not lost.
         if (store != null && arena != null) store.flush(arena.world(), arena.placed());
