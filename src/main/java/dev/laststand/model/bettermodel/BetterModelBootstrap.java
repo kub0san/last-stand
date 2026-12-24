@@ -106,6 +106,21 @@ public final class BetterModelBootstrap {
                     BetterModelAssetLoader.discover(modelsDir);
             installModelAssets(plugin, assets);
 
+            // Inject our bundled bbmodel assets into the generated pack so vanilla clients
+            // receive the custom model geometry. ModelAssetsEvent loads them into the engine
+            // at runtime; this handler puts them in the resource pack for client download.
+            BetterModelBukkit.platform().addReloadStartHandler(zipper -> {
+                for (var asset : assets) {
+                    var models = zipper.assets().bettermodel().models();
+                    if (asset.id().namespace().isEmpty()) {
+                        models.add(asset.id().value() + ".bbmodel", () -> asset.bytes().clone());
+                    } else {
+                        models.resolve(asset.id().namespace()).add(
+                                asset.id().value() + ".bbmodel", () -> asset.bytes().clone());
+                    }
+                }
+            });
+
             BetterModelPlatform.ReloadResult result = BetterModelBukkit.platform().reload();
             if (!(result instanceof BetterModelPlatform.ReloadResult.Success success)) {
                 plugin.getLogger().warning("[bettermodel] reload did not succeed: " + result);
