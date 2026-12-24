@@ -1,0 +1,131 @@
+package dev.laststand.map;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** Discovers map definitions under plugins/LastStand/maps/<id>/map.yml. */
+public final class MapRegistry {
+    private final JavaPlugin plugin;
+    private final File mapsDir;
+    private final Map<String, MapDefinition> maps = new LinkedHashMap<>();
+    private String activeId;
+
+    public MapRegistry(JavaPlugin plugin) {
+        this.plugin = plugin;
+        this.mapsDir = new File(plugin.getDataFolder(), "maps");
+    }
+
+    public void load(FileConfiguration cfg) {
+        maps.clear();
+        if (mapsDir.isDirectory()) {
+            File[] dirs = mapsDir.listFiles(File::isDirectory);
+            if (dirs != null) {
+                List<File> sorted = new ArrayList<>(List.of(dirs));
+                sorted.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                for (File dir : sorted) {
+                    File file = new File(dir, "map.yml");
+                    if (!file.isFile()) continue;
+                    try {
+                        MapDefinition def = MapDefinition.load(file);
+                        maps.put(def.id(), def);
+                    } catch (Exception e) {
+                        plugin.getLogger().warning("Invalid map " + dir.getName() + ": " + e.getMessage());
+                    }
+                }
+            }
+        }
+
+        // legacy fallback: synthesize from config.yml when no maps/ entries
+        if (maps.isEmpty() && cfg.get("arena.min") != null) {
+            try {
+                MapDefinition legacy = loadLegacy(cfg);
+                maps.put(legacy.id(), legacy);
+                plugin.getLogger().info("Loaded legacy config.yml as map '" + legacy.id() + "' (run /laststand map migrate-legacy to convert)");
+            } catch (Exception e) {
+                plugin.getLogger().severe("Invalid legacy map config: " + e.getMessage());
+            }
+        }
+
+        String configured = cfg.getString("active-map");
+        if (configured == null || configured.isBlank()) configured = cfg.getString("map", MapIds.DEFAULT);
+        activeId = MapIds.normalize(configured);
+        if (activeId == null || !maps.containsKey(activeId)) {
+            if (maps.containsKey(MapIds.DEFAULT)) activeId = MapIds.DEFAULT;
+            else if (!maps.isEmpty()) activeId = maps.keySet().iterator().next();
+        }
+    }
+
+    private MapDefinition loadLegacy(FileConfiguration cfg) {
+        // Build a synthetic map.yml-shaped config from the legacy flat config
+        YamlConfiguration y = new YamlConfiguration();
+        String worldName = cfg.getString("world", "world");
+        String id = "laststand".equalsIgnoreCase(MapIds.normalize(worldName)) ? "subway" : MapIds.normalize(worldName);
+        if (id == null || !MapIds.isValid(id)) id = "legacy";
+        // Avoid naming collision with main world "world" by making dedicated name
+        String dedicated = "world".equals(worldName) ? "laststand_" + id : worldName;
+        if ("auto".equalsIgnoreCase(worldName)) dedicated = "laststand_" + id;
+        y.set("id", id);
+        y.set("display-name", id);
+        y.set("world.name", dedicated);
+        y.set("bounds", List.of(Map.of("min", cfg.getIntegerList("arena.min"), "max", cfg.getIntegerList("arena.max"))));
+        y.set("objectives.core.at", cfg.getIntegerList("core"));
+        y.set("player-spawns", List.of(Map.of("at", cfg.getIntegerList("player-spawn"))));
+        // spawn groups
+        List<Map<String, Object>> groups = new ArrayList<>();
+        int i = 1;
+        for (Map<?, ?> m : cfg.getMapList("spawns")) {
+            groups.add(Map.of("id", "spawn_" + i++, "locations", List.of(m.get("at")), "radius", m.get("radius"),
+                    "weight", 1, "no-build", true, "from-night", 1, "to-night", 99,
+                    "surface", Map.of("mode", "derive", "headroom", 3, "max-rise", 4, "max-drop", 4, "tolerance", 6)));
+        }
+        y.set("spawn-groups", groups);
+        // no-build
+        List<Map<String, Object>> nb = new ArrayList<>();
+        for (Map<?, ?> m : cfg.getMapList("no-build")) nb.add(Map.of("min", m.get("min"), "max", m.get("max")));
+        y.set("no-build", nb);
+        // materials
+        var sec = cfg.getConfigurationSection("blocks");
+        if (sec != null) y.createSection("build.materials", sec.getValues(false));
+        y.set("build.max-height", cfg.getIntegerList("arena.max").size() == 3 ? cfg.getIntegerList("arena.max").get(1) : 320);
+        // write temp then load through normal path for validation consistency
+        try {
+            File tmp = File.createTempFile("laststand-legacy-", ".yml");
+            y.save(tmp);
+            MapDefinition def = MapDefinition.load(tmp);
+            tmp.delete();
+            return def;
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not synthesize legacy map: " + e.getMessage(), e);
+        }
+    }
+
+    public MapDefinition active() {
+        MapDefinition def = maps.get(activeId);
+        if (def == null) throw new IllegalStateException("No active map configured/found");
+        return def;
+    }
+
+    public String activeId() { return activeId; }
+
+    public void setActiveId(String id) {
+        String n = MapIds.normalize(id);
+        if (n == null || !maps.containsKey(n)) throw new IllegalArgumentException("Unknown map: " + id);
+        this.activeId = n;
+    }
+
+    public MapDefinition get(String id) {
+        String n = MapIds.normalize(id);
+        return n == null ? null : maps.get(n);
+    }
+
+    public List<MapDefinition> all() { return Collections.unmodifiableList(new ArrayList<>(maps.values())); }
+
+    public boolean has(String id) { String n = MapIds.normalize(id); return n != null && maps.containsKey(n); }
+}

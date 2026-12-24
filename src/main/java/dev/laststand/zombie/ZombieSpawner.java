@@ -38,6 +38,10 @@ import org.bukkit.scheduler.BukkitTask;
 
 public final class ZombieSpawner implements Listener {
     private final Arena arena;
+    private volatile int spawnNight = 1;
+    private volatile String spawnModifier = "NONE";
+
+    public void context(int night, String modifier) { this.spawnNight = Math.max(1, night); this.spawnModifier = modifier == null ? "NONE" : modifier; }
     private final GoalKey<Zombie> goalKey;
     private final Map<UUID, Zombie> alive = new LinkedHashMap<>();
     private final IdleTracker idle = new IdleTracker();
@@ -243,14 +247,12 @@ public final class ZombieSpawner implements Listener {
         };
         int start = at.getBlockY();
         int lower = Math.max(arena.rules().arena().min().y(), world.getMinHeight()) + 1;
-        int groundY = SpawnAnimation.ground(start, start - lower, 2, headroom, solid, clear);
-        if (groundY != SpawnAnimation.NO_GROUND && Math.abs(groundY - start) > 2) {
+        int groundY = SpawnAnimation.ground(start, Math.max(2, start - lower), 6, Math.max(headroom, 2), solid, clear);
+        if (groundY == SpawnAnimation.NO_GROUND) {
             if (!warnedNoGround) {
                 warnedNoGround = true;
-                Bukkit.getLogger().warning("A zombie spawn at " + at
-                        + " has no usable ground within 2 blocks; spawning it instantly.");
+                Bukkit.getLogger().warning("A zombie spawn at " + at + " has no usable ground; spawning instantly.");
             }
-            return SpawnAnimation.NO_GROUND;
         }
         return groundY;
     }
@@ -434,11 +436,27 @@ public final class ZombieSpawner implements Listener {
         return alive.containsKey(id) || types.containsKey(id);
     }
 
+    private int surfaceY(int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
+        World world = arena.world();
+        java.util.function.IntPredicate solid = yy -> {
+            Block b = world.getBlockAt(x, yy, z);
+            return b.getType().isSolid() && !b.isLiquid();
+        };
+        java.util.function.IntPredicate clear = yy -> {
+            Block b = world.getBlockAt(x, yy, z);
+            return b.isPassable() && !b.isLiquid();
+        };
+        return SpawnAnimation.ground(startY, Math.max(0, maxDrop), Math.max(0, maxRise), Math.max(1, headroom), solid, clear);
+    }
+
     /** Sends a stuck boss back to a spawn instead of deleting it. */
     public void relocate(Zombie zombie) {
-        Emerge e = emerging.remove(zombie.getUniqueId());
-        if (e != null) finish(zombie, e.type, e.groundY);
-        zombie.teleport(arena.center(arena.spawns().get(0)));
+        var def = arena.definition();
+        var g = def.spawnGroups().get(0);
+        var base = g.locations().get(0);
+        int y = surfaceY(base.x(), base.z(), base.y(), g.maxDrop(), g.maxRise(), Math.max(g.headroom(), 3));
+        if (y == Integer.MIN_VALUE) y = base.y();
+        zombie.teleport(new Location(arena.world(), base.x() + 0.5, y, base.z() + 0.5));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
     }
 
