@@ -22,9 +22,19 @@ public final class PristineRestore {
         void stage(Path staging) throws IOException;
     }
 
+    @FunctionalInterface
+    interface Copier {
+        void copy(Path src, Path dst) throws IOException;
+    }
+
     private Stage stage = Stage.NONE;
     private Path staging;
     private Path backup;
+    private final Copier copier;
+
+    public PristineRestore() { this(PristineRestore::copyTree); }
+
+    PristineRestore(Copier copier) { this.copier = copier; }
 
     public Stage stage() { return stage; }
 
@@ -78,7 +88,13 @@ public final class PristineRestore {
         try {
             if (!isUsableWorld(backup)) return;
             Path broken = live.resolveSibling(live.getFileName() + ".restore_failed");
-            deleteTree(broken);
+            if (Files.exists(broken)) {
+                if (isUsableWorld(broken)) {
+                    broken = live.resolveSibling(live.getFileName() + ".restore_failed." + System.currentTimeMillis());
+                } else {
+                    deleteTree(broken); // only remove clearly invalid leftover
+                }
+            }
             if (Files.exists(live)) {
                 try {
                     Files.move(live, broken, StandardCopyOption.ATOMIC_MOVE);
@@ -86,7 +102,7 @@ public final class PristineRestore {
                     deleteTree(live); // best effort; backup still intact
                 }
             }
-            copyTree(backup, live); // copy, not move: preserve backup if copy fails
+            copier.copy(backup, live); // copy, not move: preserve backup if copy fails
             if (!isUsableWorld(live)) throw new IOException("Rollback copy produced invalid world");
             deleteTree(broken);
             deleteTree(backup); // rollback completed successfully

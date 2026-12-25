@@ -75,15 +75,27 @@ public final class MapLifecycle {
             store.rebind(plugin, nextWorld, arena.placed());
             store.clearLeftoverBlocks(nextWorld);
             lockout.rebind(nextWorld);
+            String oldActive = plugin.getConfig().getString("active-map");
             registry.setActiveId(next.id());
             plugin.getConfig().set("active-map", next.id());
-            plugin.saveConfig();
-        } catch (Exception e) {
-            // Best-effort recovery: keep players on next world, restore runtime binding.
             try {
-                restoreOldRuntime(oldDef);
-            } catch (Exception ignored) {}
-            return "Map switch failed after evacuation: " + e.getMessage() + " (players moved to " + nextWorld.getName() + ")";
+                plugin.saveConfig();
+            } catch (Exception saveErr) {
+                registry.setActiveId(oldDef.id());
+                plugin.getConfig().set("active-map", oldActive);
+                throw saveErr;
+            }
+        } catch (Exception e) {
+            // Teardown already happened; full old runtime (match/zombies/placed blocks) cannot be restored.
+            String recovery = "";
+            try {
+                rebindRuntime(oldDef);
+                recovery = " Runtime rebound to old world " + oldDef.id() + " (match/placed state was reset).";
+            } catch (Exception rebindErr) {
+                recovery = " Runtime rebind also failed: " + rebindErr.getMessage();
+            }
+            return "Map switch failed after evacuation: " + e.getMessage()
+                    + ". Players were moved to " + nextWorld.getName() + "." + recovery;
         }
 
         if (oldWorld != null && !oldWorld.equals(nextWorld) && !worlds.isProtected(oldWorld.getName())) {
@@ -154,9 +166,22 @@ public final class MapLifecycle {
             worlds.commitRestore(def); // delete backup only after successful load/rebind
             return "Regenerated map " + def.id() + " from pristine source (players were evacuated to " + hub.getName() + ")";
         } catch (Exception e) {
-            worlds.rollbackRestore(def);
-            restoreOldRuntime(def);
-            return "Regeneration failed, rolled back: " + e.getMessage();
+            String detail = e.getMessage();
+            try {
+                worlds.rollbackRestore(def);
+            } catch (Exception rb) {
+                plugin.getLogger().severe("Regeneration rollback failed for " + def.id() + ": " + rb.getMessage());
+                return "Regeneration failed and filesystem rollback failed: " + detail
+                        + " / rollback: " + rb.getMessage() + " (backup kept at " + def.worldName() + ".restore_bak)";
+            }
+            try {
+                restoreOldRuntime(def);
+                return "Regeneration failed, rolled back to previous world: " + detail;
+            } catch (Exception restoreErr) {
+                plugin.getLogger().severe("Runtime restore failed after rollback for " + def.id() + ": " + restoreErr.getMessage());
+                return "Regeneration failed; filesystem rolled back but runtime restore failed: " + detail
+                        + " / runtime: " + restoreErr.getMessage();
+            }
         }
     }
 
@@ -185,16 +210,16 @@ public final class MapLifecycle {
         buildPieces.clearAll();
     }
 
+    private void rebindRuntime(MapDefinition def) {
+        World old = worlds.ensureWorld(def);
+        arena.bind(def, old);
+        arena.holdChunks(plugin);
+        store.rebind(plugin, old, arena.placed());
+        lockout.rebind(old);
+    }
+
     private void restoreOldRuntime(MapDefinition def) {
-        try {
-            World old = worlds.ensureWorld(def);
-            arena.bind(def, old);
-            arena.holdChunks(plugin);
-            store.rebind(plugin, old, arena.placed());
-            lockout.rebind(old);
-        } catch (Exception e) {
-            plugin.getLogger().severe("Could not restore old map runtime after failed regeneration: " + e.getMessage());
-        }
+        rebindRuntime(def);
     }
 
     /** Checks every teleport and verifies destination world; rolls back already-moved players on failure. */
@@ -203,33 +228,50 @@ public final class MapLifecycle {
         for (Player p : players) {
             Location before = p.getLocation().clone();
             boolean teleported = p.teleport(destination);
-            boolean arrived = teleported && p.getWorld().equals(destination.getWorld());
+            boolean arrived = p.getWorld().equals(destination.getWorld());
             if (!arrived) {
-                // Best effort: return player that may have partially moved, then previous ones.
-                if (teleported && !p.getWorld().equals(before.getWorld())) {
-                    p.teleport(before);
+                String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
+                // Best effort: return the current player if they ended up elsewhere.
+                if (!p.getWorld().equals(before.getWorld())) {
+                    boolean back = p.teleport(before);
+                    if (!back || !p.getWorld().equals(before.getWorld())) {
+                        plugin.getLogger().warning("Failed to return " + p.getName() + " to " + before.getWorld().getName() + " (actual=" + (p.getWorld() == null ? "null" : p.getWorld().getName()) + ")");
+                    }
                 }
-                rollbackEvac(moved);
-                return EvacResult.fail("could not evacuate player " + p.getName());
+                String rollbackDetail = rollbackEvac(moved);
+                return EvacResult.fail("could not evacuate player " + p.getName()
+                        + " (teleport=" + teleported + ", expected=" + destination.getWorld().getName()
+                        + ", actual=" + actual + ")" + rollbackDetail);
             }
             moved.put(p, before);
         }
         return EvacResult.success();
     }
 
-    private void rollbackEvac(Map<Player, Location> moved) {
-        // reverse order
+    private String rollbackEvac(Map<Player, Location> moved) {
         java.util.List<Map.Entry<Player, Location>> entries = new ArrayList<>(moved.entrySet());
         java.util.Collections.reverse(entries);
+        java.util.List<String> failures = new ArrayList<>();
         for (Map.Entry<Player, Location> e : entries) {
+            Player p = e.getKey();
+            Location target = e.getValue();
+            String expected = target.getWorld() == null ? "null" : target.getWorld().getName();
             try {
-                if (!e.getKey().teleport(e.getValue())) {
-                    plugin.getLogger().warning("Could not roll back evacuation for " + e.getKey().getName());
+                boolean ok = p.teleport(target);
+                if (!ok || !p.getWorld().equals(target.getWorld())) {
+                    String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
+                    String msg = p.getName() + " expected=" + expected + " actual=" + actual;
+                    plugin.getLogger().warning("Could not roll back evacuation for " + msg);
+                    failures.add(msg);
                 }
             } catch (Exception ex) {
-                plugin.getLogger().warning("Could not roll back evacuation for " + e.getKey().getName() + ": " + ex.getMessage());
+                String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
+                String msg = p.getName() + " expected=" + expected + " actual=" + actual + " err=" + ex.getMessage();
+                plugin.getLogger().warning("Could not roll back evacuation for " + msg);
+                failures.add(msg);
             }
         }
+        return failures.isEmpty() ? "" : "; rollback incomplete: " + String.join(", ", failures);
     }
 
     private void sweepEntities(World world, MapDefinition def) {

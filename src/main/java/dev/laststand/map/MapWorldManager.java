@@ -172,15 +172,16 @@ public final class MapWorldManager {
         }
     }
 
-    public void rollbackRestore(MapDefinition def) {
+    public void rollbackRestore(MapDefinition def) throws IOException {
         if (restore == null) return;
         Path container = Bukkit.getWorldContainer().toPath();
         try {
             restore.rollback(container.resolve(def.worldName()), container.resolve(def.worldName() + ".restore_bak"));
+            restore = null; // only clear on success
         } catch (IOException e) {
-            plugin.getLogger().severe("Restore rollback failed: " + e.getMessage());
+            plugin.getLogger().severe("Restore rollback failed (backup kept for retry): " + e.getMessage());
+            throw e;
         }
-        restore = null;
     }
 
     public void unloadWorld(String worldName, boolean save) {
