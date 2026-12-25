@@ -50,32 +50,56 @@ public final class MapWorldManager {
         }
         World existing = Bukkit.getWorld(name);
         if (existing != null) {
-            requireOwnership(def, new File(Bukkit.getWorldContainer(), name));
+            requireOwnership(def, existing.getWorldFolder());
             lockDown(existing);
             return existing;
         }
 
-        File worldFolder = new File(Bukkit.getWorldContainer(), name);
-        boolean preExisting = new File(worldFolder, "level.dat").isFile();
+        File worldFolder = resolveWorldFolder(name);
+        boolean preExisting = looksLikeWorld(worldFolder.toPath());
         if (preExisting) {
             requireOwnership(def, worldFolder);
         } else {
+            // no known world folder; install into preferred location
+            worldFolder = preferredWorldFolder(name);
             try {
                 installPristine(def, worldFolder.toPath());
             } catch (IOException e) {
                 throw new IllegalStateException("Failed to install pristine world for map " + def.id() + ": " + e.getMessage(), e);
             }
-            writeOwnershipMarker(def, worldFolder);
+            if (looksLikeWorld(worldFolder.toPath())) writeOwnershipMarker(def, worldFolder);
         }
         WorldCreator creator = new WorldCreator(name).keepSpawnLoaded(TriState.FALSE);
-        if (!new File(worldFolder, "level.dat").isFile()) {
+        boolean hasLevel = looksLikeWorld(worldFolder.toPath());
+        if (!hasLevel) {
             plugin.getLogger().warning("No prebuilt world found for map " + def.id() + "; creating an empty void world. Import a prebuilt world into maps/" + def.id() + "/world or pristine.zip");
             creator.environment(World.Environment.NORMAL).generator(new VoidGenerator());
         }
         World world = creator.createWorld();
         if (world == null) throw new IllegalStateException("Could not load world " + name);
+        // Marker must be on the actual folder Bukkit created/loaded.
+        writeOwnershipMarker(def, world.getWorldFolder());
         lockDown(world);
         return world;
+    }
+
+    File resolveWorldFolder(String worldName) {
+        World loaded = Bukkit.getWorld(worldName);
+        if (loaded != null) return loaded.getWorldFolder();
+        File preferred = preferredWorldFolder(worldName);
+        if (new File(preferred, "level.dat").isFile()) return preferred;
+        File root = new File(Bukkit.getWorldContainer(), worldName);
+        if (new File(root, "level.dat").isFile()) return root;
+        return preferred.exists() ? preferred : root;
+    }
+
+    private File preferredWorldFolder(String worldName) {
+        File container = Bukkit.getWorldContainer();
+        // Paper 1.21+ stores Bukkit-created worlds under <primary>/dimensions/minecraft/<name>
+        String primary = Bukkit.getWorlds().isEmpty() ? "world" : Bukkit.getWorlds().get(0).getName();
+        File dim = new File(container, primary + File.separator + "dimensions" + File.separator + "minecraft" + File.separator + worldName);
+        if (dim.isDirectory()) return dim;
+        return new File(container, worldName);
     }
 
     public boolean isProtected(String name) { return isProtectedWorld(name); }
@@ -85,13 +109,22 @@ public final class MapWorldManager {
         String hub = plugin.getConfig().getString("hub.world");
         if (hub != null && hub.equalsIgnoreCase(name)) return true;
         World loaded = Bukkit.getWorld(name);
-        if (loaded != null && !hasMarker(new File(Bukkit.getWorldContainer(), name))) return true;
+        if (loaded != null && !hasMarker(loaded.getWorldFolder())) return true;
         return false;
     }
 
     private boolean hasMarker(File worldFolder) {
         File marker = new File(worldFolder, MARKER);
-        if (!marker.isFile()) return false;
+        if (!marker.isFile()) {
+            // legacy: marker may have been written to container root
+            marker = new File(Bukkit.getWorldContainer(), worldFolder.getName() + File.separator + MARKER);
+            if (!marker.isFile()) {
+                // also check container root directly
+                File legacy = new File(Bukkit.getWorldContainer(), worldFolder.getName());
+                marker = new File(legacy, MARKER);
+                if (!marker.isFile()) return false;
+            }
+        }
         try {
             String id = Files.readString(marker.toPath()).trim();
             return MapIds.isValid(id);
@@ -129,14 +162,21 @@ public final class MapWorldManager {
 
     public boolean hasPristine(MapDefinition def) {
         File dir = mapDir(def.id());
-        return new File(dir, "world/level.dat").isFile() || new File(dir, "pristine.zip").isFile();
+        return looksLikeWorld(new File(dir, "world").toPath()) || new File(dir, "pristine.zip").isFile();
+    }
+
+    static boolean looksLikeWorld(Path dir) {
+        if (dir == null || !Files.isDirectory(dir)) return false;
+        return Files.isRegularFile(dir.resolve("level.dat"))
+                || Files.isDirectory(dir.resolve("region"))
+                || Files.isRegularFile(dir.resolve("paper-world.yml"));
     }
 
     private void installPristine(MapDefinition def, Path worldFolder) throws IOException {
         File dir = mapDir(def.id());
         File worldDir = new File(dir, "world");
         File pristineZip = new File(dir, "pristine.zip");
-        if (new File(worldDir, "level.dat").isFile()) {
+        if (looksLikeWorld(worldDir.toPath())) {
             PristineRestore.copyTree(worldDir.toPath(), worldFolder);
             plugin.getLogger().info("Installed pristine world folder for map " + def.id());
         } else if (pristineZip.isFile()) {
@@ -153,13 +193,12 @@ public final class MapWorldManager {
         File dir = mapDir(def.id());
         File worldDir = new File(dir, "world");
         File pristineZip = new File(dir, "pristine.zip");
-        Path container = Bukkit.getWorldContainer().toPath();
-        Path live = container.resolve(def.worldName());
-        Path staging = container.resolve(def.worldName() + ".restore_tmp");
-        Path backup = container.resolve(def.worldName() + ".restore_bak");
+        Path live = resolveWorldFolder(def.worldName()).toPath();
+        Path staging = live.resolveSibling(live.getFileName() + ".restore_tmp");
+        Path backup = live.resolveSibling(live.getFileName() + ".restore_bak");
         restore = new PristineRestore();
         restore.restore(live, staging, backup, stage -> {
-            if (new File(worldDir, "level.dat").isFile()) PristineRestore.copyTree(worldDir.toPath(), stage);
+            if (looksLikeWorld(worldDir.toPath())) PristineRestore.copyTree(worldDir.toPath(), stage);
             else unzip(pristineZip.toPath(), stage);
             writeOwnershipMarker(def, stage.toFile());
         });
@@ -167,16 +206,17 @@ public final class MapWorldManager {
 
     public void commitRestore(MapDefinition def) throws IOException {
         if (restore != null) {
-            restore.commit(Bukkit.getWorldContainer().toPath().resolve(def.worldName() + ".restore_bak"));
+            Path live = resolveWorldFolder(def.worldName()).toPath();
+            restore.commit(live.resolveSibling(live.getFileName() + ".restore_bak"));
             restore = null;
         }
     }
 
     public void rollbackRestore(MapDefinition def) throws IOException {
         if (restore == null) return;
-        Path container = Bukkit.getWorldContainer().toPath();
+        Path live = resolveWorldFolder(def.worldName()).toPath();
         try {
-            restore.rollback(container.resolve(def.worldName()), container.resolve(def.worldName() + ".restore_bak"));
+            restore.rollback(live, live.resolveSibling(live.getFileName() + ".restore_bak"));
             restore = null; // only clear on success
         } catch (IOException e) {
             plugin.getLogger().severe("Restore rollback failed (backup kept for retry): " + e.getMessage());
