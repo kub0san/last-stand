@@ -37,6 +37,7 @@ public final class PristineRestore {
     PristineRestore(Copier copier) { this.copier = copier; }
 
     public Stage stage() { return stage; }
+    void stage(Stage stage) { this.stage = stage; } // test seam
 
     /**
      * Restores live from pristine. Keeps a valid backup for rollback.
@@ -86,7 +87,12 @@ public final class PristineRestore {
     public void rollback(Path live, Path backup) throws IOException {
         this.backup = backup;
         try {
-            if (!isUsableWorld(backup)) return;
+            if (!isUsableWorld(backup)) {
+                if (stage == Stage.BACKED_UP || stage == Stage.PROMOTED) {
+                    throw new IOException("Cannot roll back: backup missing or invalid at " + backup);
+                }
+                return; // nothing was moved from live
+            }
             Path broken = live.resolveSibling(live.getFileName() + ".restore_failed");
             if (Files.exists(broken)) {
                 if (isUsableWorld(broken)) {

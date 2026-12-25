@@ -231,17 +231,21 @@ public final class MapLifecycle {
             boolean arrived = p.getWorld().equals(destination.getWorld());
             if (!arrived) {
                 String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
+                String currentDetail = "";
                 // Best effort: return the current player if they ended up elsewhere.
                 if (!p.getWorld().equals(before.getWorld())) {
                     boolean back = p.teleport(before);
-                    if (!back || !p.getWorld().equals(before.getWorld())) {
-                        plugin.getLogger().warning("Failed to return " + p.getName() + " to " + before.getWorld().getName() + " (actual=" + (p.getWorld() == null ? "null" : p.getWorld().getName()) + ")");
+                    boolean backArrived = p.getWorld().equals(before.getWorld());
+                    if (!backArrived) {
+                        String backActual = p.getWorld() == null ? "null" : p.getWorld().getName();
+                        currentDetail = "; failed to return " + p.getName() + " expected=" + before.getWorld().getName() + " actual=" + backActual + " teleport=" + back;
+                        plugin.getLogger().warning("Failed to return " + p.getName() + " to " + before.getWorld().getName() + " (actual=" + backActual + ", teleport=" + back + ")");
                     }
                 }
                 String rollbackDetail = rollbackEvac(moved);
                 return EvacResult.fail("could not evacuate player " + p.getName()
                         + " (teleport=" + teleported + ", expected=" + destination.getWorld().getName()
-                        + ", actual=" + actual + ")" + rollbackDetail);
+                        + ", actual=" + actual + ")" + currentDetail + rollbackDetail);
             }
             moved.put(p, before);
         }
@@ -258,9 +262,10 @@ public final class MapLifecycle {
             String expected = target.getWorld() == null ? "null" : target.getWorld().getName();
             try {
                 boolean ok = p.teleport(target);
-                if (!ok || !p.getWorld().equals(target.getWorld())) {
+                boolean arrived = p.getWorld().equals(target.getWorld());
+                if (!arrived) {
                     String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
-                    String msg = p.getName() + " expected=" + expected + " actual=" + actual;
+                    String msg = p.getName() + " expected=" + expected + " actual=" + actual + " teleport=" + ok;
                     plugin.getLogger().warning("Could not roll back evacuation for " + msg);
                     failures.add(msg);
                 }
