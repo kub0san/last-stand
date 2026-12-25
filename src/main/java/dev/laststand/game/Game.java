@@ -140,6 +140,7 @@ public final class Game implements ZombieHooks {
     }
 
     public Match match() { return match; }
+    Arena arena() { return arena; }
     Participant participant(Player p) { return players.get(p.getUniqueId()); }
 
     public void openAdvancements(Player player) { advancements.open(player); }

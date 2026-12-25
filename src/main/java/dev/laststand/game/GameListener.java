@@ -1,6 +1,8 @@
 package dev.laststand.game;
 
+import dev.laststand.core.CombatRules;
 import dev.laststand.core.OffhandRules;
+import org.bukkit.entity.Hanging;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -11,6 +13,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -33,17 +36,32 @@ public final class GameListener implements Listener {
 
     public GameListener(Game game) { this.game = game; }
 
-    /** Blocks friendly fire and attacks by downed players. */
+    /** Blocks friendly fire, attacks by downed players, damage to hanging decorations and
+     * damage to active players by non-participants. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onAttack(EntityDamageByEntityEvent e) {
-        if (!game.match().running()) return;
         var source = e.getDamager() instanceof Projectile shot && shot.getShooter() instanceof Player shooter
                 ? shooter : e.getDamager();
-        if (!(source instanceof Player attacker)) return;
-        Participant p = game.participant(attacker);
-        if (p != null && (p.state != Participant.State.STANDING || e.getEntity() instanceof Player)) {
+        boolean attackerIsPlayer = source instanceof Player;
+        Participant a = attackerIsPlayer ? game.participant((Player) source) : null;
+        boolean hanging = e.getEntity() instanceof Hanging
+                && e.getEntity().getWorld().equals(game.arena().world());
+        if (CombatRules.cancel(game.match().running(),
+                e.getEntity() instanceof Player,
+                e.getEntity() instanceof Player victim && game.participant(victim) != null,
+                attackerIsPlayer,
+                a != null,
+                a != null && a.state == Participant.State.STANDING,
+                hanging)) {
             e.setCancelled(true);
         }
+    }
+
+    /** Hanging map decorations are fixed during a match, including player breaks. */
+    @EventHandler(ignoreCancelled = true)
+    public void onHangingBreak(HangingBreakEvent e) {
+        if (!game.match().running()) return;
+        if (e.getEntity().getWorld().equals(game.arena().world())) e.setCancelled(true);
     }
 
     /** Turns lethal damage into being downed. */
