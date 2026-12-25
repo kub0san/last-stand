@@ -1,0 +1,2440 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index aa8604f..694eada 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -6,6 +6,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a
+ 
+ ### Added
+ 
++- Shared ammo system: magazine and reserve per gun, one team ammo box restocked in the shop. Fuel canisters and free dawn ammo are removed.
+ - Zombies emerge from the ground with block particles and a dig sound instead of popping in; `zombies.spawn-animation-ticks` sets the length (`0` disables).
+ - Grenade Launcher and Flamethrower kit weapons: a ballistic snowball-tossed charge with an area blast, and a short-range flame cone with burn over time. Ammo/fuel are carried on the item with dawn refills and every number is configurable under `weapons`. Both damage only managed zombies and never blocks, players or the arena.
+ - Repository documentation: README, CONTRIBUTING, SECURITY, CHANGELOG, GPL-3.0 license, CI workflow, Dependabot config, issue templates and a pull request template.
+diff --git a/README.md b/README.md
+index a5e565c..95a31db 100644
+--- a/README.md
++++ b/README.md
+@@ -22,8 +22,8 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
+ - **Shop core** — has its own health pool; zombies damage it when they reach it.
+ - **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
+ - **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
+-- **Weapons** — the kit supplies a Grenade Launcher (ballistic arc, area blast) and a Flamethrower (short-range cone with burn over time); both only hurt the horde, never blocks or players. Ammo and fuel live on the item, with dawn refills; tune them under `weapons` in `config.yml`.
+-- **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with the Flamethrower held it reloads from a Fuel Canister in your inventory, and with the Shop emerald held it opens the shop. The action bar says what F would do.
++- **Weapons** — the kit supplies a Grenade Launcher (ballistic arc, area blast) and a Flamethrower (short-range cone with burn over time); both only hurt the horde, never blocks or players. Guns reload from a carried reserve, which players refill from one shared ammo box; tune it under `weapons` and `ammo` in `config.yml`.
++- **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with a gun held it reloads (or refills when you are looking at the ammo box), and with the Shop emerald held it opens the shop. The action bar says what F would do.
+ - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
+ - **Build rules** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist.
+ - **Map presets** — `testmap` (flat default arena), `firstmap` (arena with shop hall, lanes and cover) and `subwaymap` (underground subway station).
+diff --git a/resourcepack/assets/laststand/items/fuel_canister.json b/resourcepack/assets/laststand/items/fuel_canister.json
+deleted file mode 100644
+index 15cee29..0000000
+--- a/resourcepack/assets/laststand/items/fuel_canister.json
++++ /dev/null
+@@ -1,7 +0,0 @@
+-{
+- "hand_animation_on_swap": false,
+- "model": {
+-  "type": "minecraft:model",
+-  "model": "laststand:item/fuel_canister"
+- }
+-}
+diff --git a/resourcepack/assets/laststand/models/item/fuel_canister.json b/resourcepack/assets/laststand/models/item/fuel_canister.json
+deleted file mode 100644
+index 47b50bb..0000000
+--- a/resourcepack/assets/laststand/models/item/fuel_canister.json
++++ /dev/null
+@@ -1,473 +0,0 @@
+-{
+- "texture_size": [
+-  32,
+-  32
+- ],
+- "textures": {
+-  "a": "laststand:item/weapon_atlas",
+-  "particle": "laststand:item/weapon_atlas"
+- },
+- "elements": [
+-  {
+-   "from": [
+-    5,
+-    1,
+-    5
+-   ],
+-   "to": [
+-    11,
+-    11,
+-    11
+-   ],
+-   "faces": {
+-    "north": {
+-     "uv": [
+-      8,
+-      4,
+-      12,
+-      8
+-     ],
+-     "texture": "#a"
+-    },
+-    "south": {
+-     "uv": [
+-      8,
+-      4,
+-      12,
+-      8
+-     ],
+-     "texture": "#a"
+-    },
+-    "east": {
+-     "uv": [
+-      8,
+-      4,
+-      12,
+-      8
+-     ],
+-     "texture": "#a"
+-    },
+-    "west": {
+-     "uv": [
+-      8,
+-      4,
+-      12,
+-      8
+-     ],
+-     "texture": "#a"
+-    },
+-    "up": {
+-     "uv": [
+-      8,
+-      4,
+-      12,
+-      8
+-     ],
+-     "texture": "#a"
+-    },
+-    "down": {
+-     "uv": [
+-      8,
+-      4,
+-      12,
+-      8
+-     ],
+-     "texture": "#a"
+-    }
+-   }
+-  },
+-  {
+-   "from": [
+-    4.8,
+-    3,
+-    4.8
+-   ],
+-   "to": [
+-    11.2,
+-    4,
+-    11.2
+-   ],
+-   "faces": {
+-    "north": {
+-     "uv": [
+-      8,
+-      0,
+-      12,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "south": {
+-     "uv": [
+-      8,
+-      0,
+-      12,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "east": {
+-     "uv": [
+-      8,
+-      0,
+-      12,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "west": {
+-     "uv": [
+-      8,
+-      0,
+-      12,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "up": {
+-     "uv": [
+-      8,
+-      0,
+-      12,
+-      4
+-     ],
+-     "texture": "#a"
+-    },
+-    "down": {
+-     "uv": [
+-      8,
+-      0,
+-      12,
+-      4
+-     ],
+-     "texture": "#a"
+-    }
+-   }
+-  },
+-  {
+-   "from": [
+-    4.8,
+-    8,
+-    4.8
+-   ],
+-   "to": [
+-    11.2,
+-    9,
+-    11.2
+-   ],
+-   "faces": {
+-    "north": {
+-     "uv": [
+-      4,
+-      8,
+-      8,
+-      9
+-     ],
+-     "texture": "#a"
+-    },
+-    "south": {
+-     "uv": [
+-      4,
+-      8,
+-      8,
+-      9
+-     ],
+-     "texture": "#a"
+-    },
+-    "east": {
+-     "uv": [
+-      4,
+-      8,
+-      8,
+-      9
+-     ],
+-     "texture": "#a"
+-    },
+-    "west": {
+-     "uv": [
+-      4,
+-      8,
+-      8,
+-      9
+-     ],
+-     "texture": "#a"
+-    },
+-    "up": {
+-     "uv": [
+-      4,
+-      8,
+-      8,
+-      12
+-     ],
+-     "texture": "#a"
+-    },
+-    "down": {
+-     "uv": [
+-      4,
+-      8,
+-      8,
+-      12
+-     ],
+-     "texture": "#a"
+-    }
+-   }
+-  },
+-  {
+-   "from": [
+-    6,
+-    11,
+-    6
+-   ],
+-   "to": [
+-    10,
+-    12,
+-    10
+-   ],
+-   "faces": {
+-    "north": {
+-     "uv": [
+-      4,
+-      0,
+-      8,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "south": {
+-     "uv": [
+-      4,
+-      0,
+-      8,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "east": {
+-     "uv": [
+-      4,
+-      0,
+-      8,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "west": {
+-     "uv": [
+-      4,
+-      0,
+-      8,
+-      1
+-     ],
+-     "texture": "#a"
+-    },
+-    "up": {
+-     "uv": [
+-      4,
+-      0,
+-      8,
+-      4
+-     ],
+-     "texture": "#a"
+-    },
+-    "down": {
+-     "uv": [
+-      4,
+-      0,
+-      8,
+-      4
+-     ],
+-     "texture": "#a"
+-    }
+-   }
+-  },
+-  {
+-   "from": [
+-    7,
+-    12,
+-    7
+-   ],
+-   "to": [
+-    9,
+-    14,
+-    9
+-   ],
+-   "faces": {
+-    "north": {
+-     "uv": [
+-      4,
+-      4,
+-      6,
+-      6
+-     ],
+-     "texture": "#a"
+-    },
+-    "south": {
+-     "uv": [
+-      4,
+-      4,
+-      6,
+-      6
+-     ],
+-     "texture": "#a"
+-    },
+-    "east": {
+-     "uv": [
+-      4,
+-      4,
+-      6,
+-      6
+-     ],
+-     "texture": "#a"
+-    },
+-    "west": {
+-     "uv": [
+-      4,
+-      4,
+-      6,
+-      6
+-     ],
+-     "texture": "#a"
+-    },
+-    "up": {
+-     "uv": [
+-      4,
+-      4,
+-      6,
+-      6
+-     ],
+-     "texture": "#a"
+-    },
+-    "down": {
+-     "uv": [
+-      4,
+-      4,
+-      6,
+-      6
+-     ],
+-     "texture": "#a"
+-    }
+-   }
+-  }
+- ],
+- "display": {
+-  "gui": {
+-   "rotation": [
+-    25,
+-    -55,
+-    0
+-   ],
+-   "translation": [
+-    0,
+-    0,
+-    0
+-   ],
+-   "scale": [
+-    1.0,
+-    1.0,
+-    1.0
+-   ]
+-  },
+-  "fixed": {
+-   "rotation": [
+-    0,
+-    -90,
+-    0
+-   ],
+-   "translation": [
+-    0,
+-    0,
+-    0
+-   ],
+-   "scale": [
+-    1.0,
+-    1.0,
+-    1.0
+-   ]
+-  },
+-  "ground": {
+-   "rotation": [
+-    0,
+-    0,
+-    0
+-   ],
+-   "translation": [
+-    0,
+-    3,
+-    0
+-   ],
+-   "scale": [
+-    0.5,
+-    0.5,
+-    0.5
+-   ]
+-  },
+-  "thirdperson_righthand": {
+-   "rotation": [
+-    0,
+-    0,
+-    0
+-   ],
+-   "translation": [
+-    0,
+-    2.5,
+-    1
+-   ],
+-   "scale": [
+-    0.6,
+-    0.6,
+-    0.6
+-   ]
+-  },
+-  "thirdperson_lefthand": {
+-   "rotation": [
+-    0,
+-    0,
+-    0
+-   ],
+-   "translation": [
+-    0,
+-    2.5,
+-    1
+-   ],
+-   "scale": [
+-    0.6,
+-    0.6,
+-    0.6
+-   ]
+-  },
+-  "firstperson_righthand": {
+-   "rotation": [
+-    0,
+-    4,
+-    0
+-   ],
+-   "translation": [
+-    1.5,
+-    3.0,
+-    0.0
+-   ],
+-   "scale": [
+-    0.6,
+-    0.6,
+-    0.6
+-   ]
+-  },
+-  "firstperson_lefthand": {
+-   "rotation": [
+-    0,
+-    4,
+-    0
+-   ],
+-   "translation": [
+-    1.5,
+-    3.0,
+-    0.0
+-   ],
+-   "scale": [
+-    0.6,
+-    0.6,
+-    0.6
+-   ]
+-  }
+- }
+-}
+diff --git a/src/main/java/dev/laststand/DevCommand.java b/src/main/java/dev/laststand/DevCommand.java
+index a615647..cab5193 100644
+--- a/src/main/java/dev/laststand/DevCommand.java
++++ b/src/main/java/dev/laststand/DevCommand.java
+@@ -1,5 +1,6 @@
+ package dev.laststand;
+ 
++import dev.laststand.ammo.AmmoBox;
+ import dev.laststand.arena.Arena;
+ import dev.laststand.core.BlockPos;
+ import dev.laststand.core.CommandArgs;
+@@ -41,10 +42,12 @@ final class DevCommand implements CommandExecutor, TabCompleter {
+     private final MapRegistry registry;
+     private final MapWorldManager worlds;
+     private final JavaPlugin plugin;
++    private final AmmoBox ammoBox;
+     private final Map<String, Subcommand> subs = new LinkedHashMap<>();
+ 
+     DevCommand(Arena arena, ZombieSpawner zombies, Game game, MapRegistry registry,
+-               MapWorldManager worlds, JavaPlugin plugin) {
++               MapWorldManager worlds, JavaPlugin plugin, AmmoBox ammoBox) {
++        this.ammoBox = ammoBox;
+         this.arena = arena;
+         this.zombies = zombies;
+         this.game = game;
+@@ -129,6 +132,21 @@ final class DevCommand implements CommandExecutor, TabCompleter {
+                     zombies.alive().forEach(z -> s.sendMessage(String.format(Locale.ROOT, "%s %.1f %.1f %.1f",
+                             z.getName(), z.getX(), z.getY(), z.getZ())));
+                 }, Subcommand.NO_COMPLETION));
++        register(new Subcommand("ammobox", ADMIN, "/laststand ammobox",
++                "Show the ammo box stock and the map.yml lines for your position", false, false,
++                (s, a) -> {
++                    var def = arena.definition();
++                    s.sendMessage("ammo=" + ammoBox.supply().units() + "/" + ammoBox.supply().capacity()
++                            + " at=" + def.ammoBox() + " yaw=" + def.ammoBoxYaw());
++                    if (s instanceof Player p) {
++                        var l = p.getLocation();
++                        float yaw = Math.floorMod(Math.round((l.getYaw() + 180) / 90f), 4) * 90f;
++                        s.sendMessage("To move it here (the front will face behind you), put under objectives: in " + def.id()
++                                + "/map.yml, then map reload and map select:");
++                        s.sendMessage("  ammo-box: { at: [" + l.getBlockX() + ", " + l.getBlockY() + ", "
++                                + l.getBlockZ() + "], yaw: " + yaw + " }");
++                    }
++                }, Subcommand.NO_COMPLETION));
+         register(new Subcommand("clear", ADMIN, "/laststand clear", "Remove all live zombies", false, false,
+                 (s, a) -> zombies.clear(), Subcommand.NO_COMPLETION));
+         register(new Subcommand("reset", ADMIN, "/laststand reset", "Remove zombies and placed blocks", true, false,
+diff --git a/src/main/java/dev/laststand/LastStandPlugin.java b/src/main/java/dev/laststand/LastStandPlugin.java
+index 5f672b0..dfe662f 100644
+--- a/src/main/java/dev/laststand/LastStandPlugin.java
++++ b/src/main/java/dev/laststand/LastStandPlugin.java
+@@ -1,5 +1,7 @@
+ package dev.laststand;
+ 
++import dev.laststand.ammo.AmmoBox;
++import dev.laststand.ammo.AmmoBoxListener;
+ import dev.laststand.arena.Arena;
+ import dev.laststand.arena.BuildListener;
+ import dev.laststand.arena.BuildPieces;
+@@ -15,6 +17,7 @@ import dev.laststand.pack.PackBootstrap;
+ import dev.laststand.pack.PackManager;
+ import dev.laststand.packet.PacketSupport;
+ import dev.laststand.store.StateStore;
++import dev.laststand.weapon.Arsenal;
+ import dev.laststand.weapon.FlameListener;
+ import dev.laststand.weapon.Flamethrower;
+ import dev.laststand.weapon.GrenadeLauncher;
+@@ -32,6 +35,7 @@ public final class LastStandPlugin extends JavaPlugin {
+     private PackManager pack;
+     private ModelManager modelManager;
+     private BuildPieces buildPieces;
++    private AmmoBox ammoBox;
+     private MapRegistry maps;
+     private MapWorldManager worlds;
+ 
+@@ -80,11 +84,16 @@ public final class LastStandPlugin extends JavaPlugin {
+         game = new Game(this, arena, zombies, store);
+         store.startFlush(this, world, arena.placed());
+         zombies.hooks(game);
++        Arsenal arsenal = new Arsenal(this, game::canFire, game::notify);
+         GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
+-                modelManager);
++                modelManager, arsenal);
+         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
+-                modelManager);
++                modelManager, arsenal);
+         game.weapons(grenade, flame);
++        ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify);
++        game.ammo(arsenal, ammoBox);
++        ammoBox.start();
++        getServer().getPluginManager().registerEvents(new AmmoBoxListener(ammoBox), this);
+         buildPieces = new BuildPieces(this, arena, game::mayEdit);
+         buildPieces.start();
+         game.buildTool(buildPieces);
+@@ -96,7 +105,7 @@ public final class LastStandPlugin extends JavaPlugin {
+         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
+         getServer().getPluginManager().registerEvents(zombies, this);
+         PacketSupport.install(this, flame::sawUse, game::inMatch);
+-        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, this);
++        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, this, ammoBox);
+         var command = Objects.requireNonNull(getCommand("laststand"));
+         command.setExecutor(dev);
+         command.setTabCompleter(dev);
+@@ -109,6 +118,7 @@ public final class LastStandPlugin extends JavaPlugin {
+         PacketSupport.uninstall();
+         if (store != null) store.cancelFlush();
+         if (game != null) game.stop();
++        if (ammoBox != null) ammoBox.stop();
+         if (zombies != null) zombies.clear();
+         if (modelManager != null) modelManager.shutdown();
+         if (arena != null) {
+diff --git a/src/main/java/dev/laststand/ammo/AmmoBox.java b/src/main/java/dev/laststand/ammo/AmmoBox.java
+new file mode 100644
+index 0000000..09fd154
+--- /dev/null
++++ b/src/main/java/dev/laststand/ammo/AmmoBox.java
+@@ -0,0 +1,293 @@
++package dev.laststand.ammo;
++
++import dev.laststand.arena.Arena;
++import dev.laststand.core.AmmoBoxLayout;
++import dev.laststand.core.AmmoSupply;
++import dev.laststand.core.AmmoText;
++import dev.laststand.core.BlockPos;
++import dev.laststand.core.Rounds;
++import dev.laststand.weapon.Arsenal;
++import dev.laststand.weapon.Gun;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.UUID;
++import java.util.function.BiConsumer;
++import java.util.function.Predicate;
++import net.kyori.adventure.text.Component;
++import net.kyori.adventure.text.format.NamedTextColor;
++import net.kyori.adventure.text.format.TextDecoration;
++import org.bukkit.Bukkit;
++import org.bukkit.Location;
++import org.bukkit.Material;
++import org.bukkit.Sound;
++import org.bukkit.entity.BlockDisplay;
++import org.bukkit.entity.Display;
++import org.bukkit.entity.Entity;
++import org.bukkit.entity.Interaction;
++import org.bukkit.entity.Player;
++import org.bukkit.entity.TextDisplay;
++import org.bukkit.inventory.ItemStack;
++import org.bukkit.plugin.Plugin;
++import org.bukkit.scheduler.BukkitTask;
++import org.bukkit.util.Transformation;
++import org.bukkit.util.Vector;
++import org.joml.Quaternionf;
++import org.joml.Vector3f;
++
++/**
++ * The shared ammo box: an open crate of block displays whose contents sink as ammo is taken, a sign
++ * with the count, and the refill channel. Main thread only.
++ */
++public final class AmmoBox {
++    private static final String TAG = "laststand_ammobox";
++    private static final int STEP_TICKS = 2;
++
++    private final Plugin plugin;
++    private final Arena arena;
++    private final Arsenal arsenal;
++    private final Predicate<Player> canUse;
++    private final BiConsumer<Player, Component> notice;
++    private final AmmoSupply supply;
++    private final int refillTicks;
++    private final double range;
++    private final List<Entity> entities = new ArrayList<>();
++    private final List<BlockDisplay> cartridges = new ArrayList<>();
++    private final Map<UUID, BukkitTask> refills = new HashMap<>();
++    private TextDisplay sign;
++    private Interaction hitbox;
++    private Location spawnedAt;
++    private BukkitTask upkeep;
++
++    public AmmoBox(Plugin plugin, Arena arena, Arsenal arsenal, Predicate<Player> canUse,
++                   BiConsumer<Player, Component> notice) {
++        this.plugin = plugin;
++        this.arena = arena;
++        this.arsenal = arsenal;
++        this.canUse = canUse;
++        this.notice = notice;
++        var cfg = plugin.getConfig();
++        this.supply = new AmmoSupply(cfg.getInt("ammo.box.capacity", 500));
++        this.refillTicks = Math.max(STEP_TICKS, (int) Math.round(cfg.getDouble("ammo.box.refill-seconds", 2.0) * 20));
++        this.range = cfg.getDouble("ammo.box.range", 3.5);
++    }
++
++    public AmmoSupply supply() { return supply; }
++
++    /** Spawns the box and keeps it in place; also follows a map switch. */
++    public void start() {
++        upkeep = Bukkit.getScheduler().runTaskTimer(plugin, this::ensure, 1, 20);
++    }
++
++    public void stop() {
++        if (upkeep != null) upkeep.cancel();
++        upkeep = null;
++        cancelAll();
++        despawn();
++    }
++
++    /** New match or match over: full box, nobody refilling. */
++    public void reset() {
++        cancelAll();
++        supply.fill();
++        refresh();
++    }
++
++    public int restock(int units) {
++        int added = supply.restock(units);
++        refresh();
++        return added;
++    }
++
++    public boolean isHitbox(Entity entity) { return hitbox != null && hitbox.equals(entity); }
++
++    /** In range and looking at the box. */
++    public boolean aimedAt(Player player) {
++        if (spawnedAt == null || !player.getWorld().equals(spawnedAt.getWorld())) return false;
++        Vector to = spawnedAt.clone().add(0, AmmoBoxLayout.HEIGHT / 2, 0).toVector()
++                .subtract(player.getEyeLocation().toVector());
++        double distance = to.length();
++        return distance <= range && distance > 0.01
++                && player.getEyeLocation().getDirection().dot(to.normalize()) > 0.82;
++    }
++
++    // ---- refill ----
++
++    public void refill(Player player) {
++        UUID id = player.getUniqueId();
++        if (refills.containsKey(id)) return; // a held right-click repeats
++        if (!canUse.test(player)) return;
++        int slot = player.getInventory().getHeldItemSlot();
++        ItemStack held = player.getInventory().getItem(slot);
++        Gun gun = arsenal.gun(held);
++        if (gun == null) {
++            say(player, "Hold a gun to refill it", NamedTextColor.GRAY);
++            return;
++        }
++        if (arsenal.rounds(held).missing(gun.spec()) == 0) {
++            say(player, gun.label() + " reserve is full", NamedTextColor.GRAY);
++            return;
++        }
++        if (!supply.canAfford(gun.spec().costCenti())) {
++            say(player, "The ammo box is empty - restock it in the shop", NamedTextColor.RED);
++            return;
++        }
++        // Full reserve takes refillTicks; a partial one takes proportionally less.
++        int perStep = Math.max(1, (int) Math.ceil(gun.spec().reserve() * (double) STEP_TICKS / refillTicks));
++        int[] taken = {0};
++        player.playSound(spawnedAt, Sound.BLOCK_CHEST_OPEN, 0.6f, 1.4f);
++        refills.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> {
++            ItemStack now = player.getInventory().getItem(slot);
++            if (!player.isOnline() || !canUse.test(player) || player.getInventory().getHeldItemSlot() != slot
++                    || arsenal.gun(now) != gun || !inRange(player)) {
++                cancel(id);
++                return;
++            }
++            Rounds rounds = arsenal.rounds(now);
++            int got = supply.draw(Math.min(perStep, rounds.missing(gun.spec())), gun.spec().costCenti());
++            if (got > 0) {
++                rounds = rounds.addReserve(got);
++                arsenal.write(gun, now, rounds);
++                player.getInventory().setItem(slot, now);
++                taken[0] += got;
++                refresh();
++                world().playSound(spawnedAt, Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.5f, 1.6f);
++            }
++            say(player, "Refilling " + gun.label() + "  " + rounds.magazine() + " | " + rounds.reserve()
++                    + "   box " + supply.units() + "/" + supply.capacity(), NamedTextColor.YELLOW);
++            if (got == 0 || rounds.missing(gun.spec()) == 0) {
++                say(player, gun.label() + " +" + taken[0] + "  (" + rounds.magazine() + " | " + rounds.reserve()
++                        + ")", NamedTextColor.GREEN);
++                cancel(id);
++            }
++        }, STEP_TICKS, STEP_TICKS));
++    }
++
++    private boolean inRange(Player player) {
++        return spawnedAt != null && player.getWorld().equals(spawnedAt.getWorld())
++                && player.getEyeLocation().distance(spawnedAt) <= range + 0.5;
++    }
++
++    public void cancel(UUID id) {
++        BukkitTask task = refills.remove(id);
++        if (task != null) task.cancel();
++    }
++
++    private void cancelAll() {
++        refills.values().forEach(BukkitTask::cancel);
++        refills.clear();
++    }
++
++    private void say(Player player, String text, NamedTextColor colour) {
++        notice.accept(player, Component.text(text, colour));
++    }
++
++    // ---- entities ----
++
++    private org.bukkit.World world() { return arena.world(); }
++
++    /** Where the active map wants the box. */
++    private Location target() {
++        var def = arena.definition();
++        BlockPos at = def.ammoBox();
++        Location location = arena.center(at);
++        location.setYaw(def.ammoBoxYaw());
++        return location;
++    }
++
++    private void ensure() {
++        Location target = target();
++        if (spawnedAt != null && spawnedAt.equals(target) && entities.stream().allMatch(Entity::isValid)) return;
++        despawn();
++        if (!target.getWorld().isChunkLoaded(target.getBlockX() >> 4, target.getBlockZ() >> 4)) return;
++        spawn(target);
++    }
++
++    private void spawn(Location at) {
++        // Leftovers from a hot reload; the displays are non-persistent so a restart never has any.
++        at.getWorld().getNearbyEntities(at, 2, 3, 2).stream()
++                .filter(e -> e.getScoreboardTags().contains(TAG)).forEach(Entity::remove);
++        spawnedAt = at.clone();
++        AmmoBoxLayout.crate().forEach(part -> display(at, part));
++        AmmoBoxLayout.cartridges(supply.fraction()).forEach(part -> cartridges.add(display(at, part)));
++        sign = at.getWorld().spawn(at.clone().add(0, 1.15, 0), TextDisplay.class, t -> {
++            prepare(t);
++            t.setBillboard(Display.Billboard.VERTICAL);
++            t.setAlignment(TextDisplay.TextAlignment.CENTER);
++            t.setShadowed(true);
++            t.setSeeThrough(false);
++        });
++        entities.add(sign);
++        hitbox = at.getWorld().spawn(at, Interaction.class, i -> {
++            prepare(i);
++            i.setInteractionWidth(AmmoBoxLayout.WIDTH);
++            i.setInteractionHeight(AmmoBoxLayout.HEIGHT + 0.25f);
++            i.setResponsive(true);
++        });
++        entities.add(hitbox);
++        refresh();
++    }
++
++    private static void prepare(Entity entity) {
++        entity.setPersistent(false);
++        entity.addScoreboardTag(TAG);
++    }
++
++    private BlockDisplay display(Location at, AmmoBoxLayout.Part part) {
++        BlockDisplay display = at.getWorld().spawn(at, BlockDisplay.class, d -> {
++            prepare(d);
++            d.setBlock(Material.valueOf(part.block()).createBlockData());
++            d.setTransformation(transform(part));
++            d.setRotation(at.getYaw(), 0);
++        });
++        entities.add(display);
++        return display;
++    }
++
++    private static Transformation transform(AmmoBoxLayout.Part p) {
++        return new Transformation(new Vector3f(p.x(), p.y(), p.z()), new Quaternionf(),
++                new Vector3f(p.sx(), p.sy(), p.sz()), new Quaternionf());
++    }
++
++    /** Sinks or raises the ammo and rewrites the sign. */
++    private void refresh() {
++        List<AmmoBoxLayout.Part> parts = AmmoBoxLayout.cartridges(supply.fraction());
++        for (int i = 0; i < cartridges.size() && i < parts.size(); i++) {
++            BlockDisplay display = cartridges.get(i);
++            Transformation next = transform(parts.get(i));
++            if (!display.isValid() || display.getTransformation().equals(next)) continue;
++            display.setInterpolationDelay(0);
++            display.setInterpolationDuration(4);
++            display.setTransformation(next);
++        }
++        if (sign == null || !sign.isValid()) return;
++        double fraction = supply.fraction();
++        NamedTextColor colour = fraction > 0.5 ? NamedTextColor.GREEN
++                : fraction > 0.2 ? NamedTextColor.YELLOW : NamedTextColor.RED;
++        int lit = AmmoText.lit(fraction);
++        sign.text(Component.text()
++                .append(Component.text("AMMO SUPPLY", NamedTextColor.GOLD, TextDecoration.BOLD))
++                .appendNewline()
++                .append(Component.text(AmmoText.count(supply.units(), supply.capacity()), colour, TextDecoration.BOLD))
++                .appendNewline()
++                .append(Component.text("|".repeat(lit), colour))
++                .append(Component.text("|".repeat(AmmoText.BAR - lit), NamedTextColor.DARK_GRAY))
++                .appendNewline()
++                .append(Component.text(AmmoText.used(supply.used()), NamedTextColor.GRAY))
++                .appendNewline()
++                .append(Component.text(supply.units() == 0 ? "Restock in the shop" : "Right-click to refill",
++                        NamedTextColor.WHITE))
++                .build());
++    }
++
++    private void despawn() {
++        cancelAll();
++        entities.forEach(Entity::remove);
++        entities.clear();
++        cartridges.clear();
++        sign = null;
++        hitbox = null;
++        spawnedAt = null;
++    }
++}
+diff --git a/src/main/java/dev/laststand/ammo/AmmoBoxListener.java b/src/main/java/dev/laststand/ammo/AmmoBoxListener.java
+new file mode 100644
+index 0000000..6b545b4
+--- /dev/null
++++ b/src/main/java/dev/laststand/ammo/AmmoBoxListener.java
+@@ -0,0 +1,25 @@
++package dev.laststand.ammo;
++
++import org.bukkit.event.EventHandler;
++import org.bukkit.event.EventPriority;
++import org.bukkit.event.Listener;
++import org.bukkit.event.player.PlayerInteractEntityEvent;
++import org.bukkit.event.player.PlayerQuitEvent;
++import org.bukkit.inventory.EquipmentSlot;
++
++public final class AmmoBoxListener implements Listener {
++    private final AmmoBox box;
++
++    public AmmoBoxListener(AmmoBox box) { this.box = box; }
++
++    /** LOWEST and cancelled, so a gun in hand does not also fire at the box. */
++    @EventHandler(priority = EventPriority.LOWEST)
++    public void onUse(PlayerInteractEntityEvent e) {
++        if (!box.isHitbox(e.getRightClicked())) return;
++        e.setCancelled(true);
++        if (e.getHand() == EquipmentSlot.HAND) box.refill(e.getPlayer());
++    }
++
++    @EventHandler
++    public void onQuit(PlayerQuitEvent e) { box.cancel(e.getPlayer().getUniqueId()); }
++}
+diff --git a/src/main/java/dev/laststand/core/AmmoBoxLayout.java b/src/main/java/dev/laststand/core/AmmoBoxLayout.java
+new file mode 100644
+index 0000000..8b2a81b
+--- /dev/null
++++ b/src/main/java/dev/laststand/core/AmmoBoxLayout.java
+@@ -0,0 +1,70 @@
++package dev.laststand.core;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Geometry of the ammo box as scaled blocks. Coordinates are blocks relative to the box's floor
++ * centre: x across the front, y up, z towards the front.
++ */
++public final class AmmoBoxLayout {
++    private AmmoBoxLayout() {}
++
++    /** A box from its minimum corner and size. {@code block} is a Material name. */
++    public record Part(String block, float x, float y, float z, float sx, float sy, float sz) {}
++
++    public static final float WIDTH = 1.4f, DEPTH = 1.0f, HEIGHT = 0.70f;
++    private static final float WALL = 0.07f, FLOOR = 0.08f;
++    private static final int COLUMNS = 6, ROWS = 4;
++    private static final float TIP = 0.09f, MIN_BODY = 0.05f, MAX_BODY = 0.56f;
++    private static final String[] COLOURS = {
++            "RED_CONCRETE", "YELLOW_CONCRETE", "LIME_CONCRETE", "LIGHT_BLUE_CONCRETE", "ORANGE_CONCRETE"};
++
++    /** The wooden crate; never changes. */
++    public static List<Part> crate() {
++        float x0 = -WIDTH / 2, z0 = -DEPTH / 2;
++        List<Part> parts = new ArrayList<>();
++        parts.add(new Part("SPRUCE_PLANKS", x0, 0, z0, WIDTH, FLOOR, DEPTH));
++        // Two slats per side with a gap, so the ammo shows through when it is low.
++        for (float y : new float[]{FLOOR, 0.42f}) {
++            float h = 0.28f;
++            parts.add(new Part("OAK_PLANKS", x0, y, z0, WIDTH, h, WALL));                 // back
++            parts.add(new Part("OAK_PLANKS", x0, y, -z0 - WALL, WIDTH, h, WALL));         // front
++            parts.add(new Part("OAK_PLANKS", x0, y, z0, WALL, h, DEPTH));                 // left
++            parts.add(new Part("OAK_PLANKS", -x0 - WALL, y, z0, WALL, h, DEPTH));         // right
++        }
++        for (float x : new float[]{x0 - 0.02f, -x0 - 0.10f}) {
++            for (float z : new float[]{z0 - 0.02f, -z0 - 0.10f}) {
++                parts.add(new Part("STRIPPED_DARK_OAK_LOG", x, 0, z, 0.12f, HEIGHT + 0.03f, 0.12f));
++            }
++        }
++        return List.copyOf(parts);
++    }
++
++    /**
++     * The cartridges, body then tip per cell. The list always has the same size and order, so each
++     * entry maps to one display entity; an empty box gives zero-sized parts.
++     */
++    public static List<Part> cartridges(double fraction) {
++        double f = Math.clamp(fraction, 0, 1);
++        float innerW = WIDTH - 2 * WALL, innerD = DEPTH - 2 * WALL;
++        float cellW = innerW / COLUMNS, cellD = innerD / ROWS;
++        float w = cellW * 0.72f, d = cellD * 0.72f;
++        List<Part> parts = new ArrayList<>(COLUMNS * ROWS * 2);
++        for (int row = 0; row < ROWS; row++) {
++            for (int column = 0; column < COLUMNS; column++) {
++                float x = -innerW / 2 + column * cellW + (cellW - w) / 2;
++                float z = -innerD / 2 + row * cellD + (cellD - d) / 2;
++                // Fixed per-cell unevenness so the fill reads as loose ammo, not a flat lid.
++                float jitter = 1 - ((column * 5 + row * 3) % 4) * 0.06f;
++                float body = f <= 0 ? 0 : (float) (MIN_BODY + (MAX_BODY - MIN_BODY) * f) * jitter;
++                float shown = f <= 0 ? 0 : 1;
++                String colour = COLOURS[(column + row * 2) % COLOURS.length];
++                parts.add(new Part(colour, x, FLOOR, z, w * shown, body, d * shown));
++                parts.add(new Part("GOLD_BLOCK", x + w * 0.2f, FLOOR + body, z + d * 0.2f,
++                        w * 0.6f * shown, TIP * shown, d * 0.6f * shown));
++            }
++        }
++        return parts;
++    }
++}
+diff --git a/src/main/java/dev/laststand/core/AmmoSpec.java b/src/main/java/dev/laststand/core/AmmoSpec.java
+new file mode 100644
+index 0000000..15f32b1
+--- /dev/null
++++ b/src/main/java/dev/laststand/core/AmmoSpec.java
+@@ -0,0 +1,18 @@
++package dev.laststand.core;
++
++/**
++ * One gun's ammo numbers.
++ *
++ * @param magazine    rounds loaded at once
++ * @param reserve     most rounds carried outside the magazine
++ * @param costCenti   supply units one round costs, in hundredths (100 = 1 unit per round)
++ * @param reloadTicks ticks to move reserve into the magazine
++ */
++public record AmmoSpec(int magazine, int reserve, int costCenti, int reloadTicks) {
++    public AmmoSpec {
++        magazine = Math.max(1, magazine);
++        reserve = Math.max(0, reserve);
++        costCenti = Math.max(1, costCenti);
++        reloadTicks = Math.max(1, reloadTicks);
++    }
++}
+diff --git a/src/main/java/dev/laststand/core/AmmoSupply.java b/src/main/java/dev/laststand/core/AmmoSupply.java
+new file mode 100644
+index 0000000..d6c25cf
+--- /dev/null
++++ b/src/main/java/dev/laststand/core/AmmoSupply.java
+@@ -0,0 +1,50 @@
++package dev.laststand.core;
++
++/** The team's one shared ammo stock. Held in hundredths so cheap rounds (flame fuel) stay exact. */
++public final class AmmoSupply {
++    private int capacity;
++    private long stock;
++
++    public AmmoSupply(int capacity) {
++        this.capacity = Math.max(1, capacity);
++        fill();
++    }
++
++    public void fill() { stock = capacity * 100L; }
++
++    public int capacity() { return capacity; }
++
++    /** Whole units left, rounded up so a box with a fraction left never reads empty. */
++    public int units() { return (int) ((stock + 99) / 100); }
++
++    public int used() { return capacity - units(); }
++
++    public double fraction() { return stock / (capacity * 100.0); }
++
++    public boolean canAfford(int costCenti) { return stock >= costCenti; }
++
++    /** Takes up to {@code wanted} rounds. @return how many rounds the stock could pay for */
++    public int draw(int wanted, int costCenti) {
++        if (wanted <= 0 || costCenti <= 0) return 0;
++        int rounds = (int) Math.min(wanted, stock / costCenti);
++        stock -= (long) rounds * costCenti;
++        return rounds;
++    }
++
++    /** @return units actually added */
++    public int restock(int units) {
++        int added = Math.max(0, Math.min(units, capacity - units()));
++        stock = Math.min(capacity * 100L, stock + added * 100L);
++        return added;
++    }
++
++    /**
++     * Units one shop purchase adds: what is missing, at most the larger of {@code minLot} and a quarter
++     * of capacity, at most what the buyer can pay for.
++     */
++    public int purchasable(int minLot, int cash, int pricePerUnit) {
++        int lot = Math.min(capacity - units(), Math.max(minLot, capacity / 4));
++        if (pricePerUnit > 0) lot = Math.min(lot, cash / pricePerUnit);
++        return Math.max(0, lot);
++    }
++}
+diff --git a/src/main/java/dev/laststand/core/AmmoText.java b/src/main/java/dev/laststand/core/AmmoText.java
+new file mode 100644
+index 0000000..6feaa42
+--- /dev/null
++++ b/src/main/java/dev/laststand/core/AmmoText.java
+@@ -0,0 +1,18 @@
++package dev.laststand.core;
++
++/** Wording of the ammo box sign. */
++public final class AmmoText {
++    private AmmoText() {}
++
++    public static final int BAR = 20;
++
++    public static String count(int units, int capacity) { return units + " / " + capacity; }
++
++    public static String used(int used) { return used + " used"; }
++
++    /** Lit segments; any ammo at all lights at least one. */
++    public static int lit(double fraction) {
++        if (fraction <= 0) return 0;
++        return Math.clamp((int) Math.ceil(fraction * BAR - 1e-9), 1, BAR);
++    }
++}
+diff --git a/src/main/java/dev/laststand/core/BindRules.java b/src/main/java/dev/laststand/core/BindRules.java
+index 4858448..42ac65c 100644
+--- a/src/main/java/dev/laststand/core/BindRules.java
++++ b/src/main/java/dev/laststand/core/BindRules.java
+@@ -2,7 +2,7 @@ package dev.laststand.core;
+ 
+ /** What the offhand key (F) does, kept free of Bukkit so it can be unit-tested. */
+ public final class BindRules {
+-    public enum Action { NONE, RELOAD, SHOP }
++    public enum Action { NONE, RELOAD, REFILL, SHOP }
+ 
+     /** The action plus the action-bar hint (null = say nothing). */
+     public record Decision(Action action, String hint) {
+@@ -11,13 +11,19 @@ public final class BindRules {
+ 
+     private BindRules() {}
+ 
+-    public static Decision decide(boolean standing, boolean rodHeld, int fuel, int capacity,
+-                                  int canisters, boolean tokenHeld) {
++    /**
++     * @param spec     the held gun's numbers, or null when no gun is held
++     * @param rounds   what that gun holds, ignored when {@code spec} is null
++     * @param atBox    the player is in range of the ammo box and looking at it
++     */
++    public static Decision decide(boolean standing, AmmoSpec spec, Rounds rounds, boolean atBox,
++                                  boolean tokenHeld) {
+         if (!standing) return Decision.NONE;
+-        if (rodHeld) {
+-            if (fuel >= capacity) return new Decision(Action.NONE, "F: fuel full");
+-            if (canisters <= 0) return new Decision(Action.NONE, "F: no canisters");
+-            return new Decision(Action.RELOAD, "F: reload (" + canisters + ")");
++        if (spec != null) {
++            if (atBox && rounds.missing(spec) > 0) return new Decision(Action.REFILL, "F: refill");
++            if (rounds.canReload(spec)) return new Decision(Action.RELOAD, "F: reload");
++            if (rounds.magazine() >= spec.magazine()) return new Decision(Action.NONE, "F: magazine full");
++            return new Decision(Action.NONE, "No reserve ammo - use the ammo box");
+         }
+         if (tokenHeld) return new Decision(Action.SHOP, "F: shop");
+         return Decision.NONE;
+diff --git a/src/main/java/dev/laststand/core/FlameRules.java b/src/main/java/dev/laststand/core/FlameRules.java
+index 7969d7b..62ae531 100644
+--- a/src/main/java/dev/laststand/core/FlameRules.java
++++ b/src/main/java/dev/laststand/core/FlameRules.java
+@@ -13,10 +13,6 @@ public final class FlameRules {
+         return Math.max(0, fuel - (int) Math.round(perSecond * intervalTicks / 20.0));
+     }
+ 
+-    public static int refuel(int fuel, int amount, int capacity) {
+-        return Math.min(capacity, fuel + amount);
+-    }
+-
+     /** A refresh, never additive: burning again extends from now. */
+     public static long burnExpiry(long now, int durationTicks) {
+         return now + durationTicks;
+diff --git a/src/main/java/dev/laststand/core/HelpTopic.java b/src/main/java/dev/laststand/core/HelpTopic.java
+index 4528d51..28927ff 100644
+--- a/src/main/java/dev/laststand/core/HelpTopic.java
++++ b/src/main/java/dev/laststand/core/HelpTopic.java
+@@ -24,13 +24,13 @@ public enum HelpTopic {
+             "Sneak next to a downed teammate to revive them"),
+     WEAPONS("weapons", "Weapons", false,
+             "Your kit: sword, bow and arrows, grenade launcher, flamethrower",
+-            "Ammo and fuel are restocked at dawn; the shop sells more arrows"),
++            "Guns share one ammo box; F reloads, the shop restocks the box"),
+     GRENADE("grenade", "Grenade launcher", false,
+             "Right-click the crossbow to lob an explosive grenade",
+-            "Ammo is shown on the item and restocks at dawn"),
++            "F reloads; right-click the ammo box to refill your reserve"),
+     FLAMETHROWER("flamethrower", "Flamethrower", false,
+             "Hold right-click to spray flame; fuel drains while you do",
+-            "Press F with the Flamethrower to refuel from a canister in your inventory"),
++            "F reloads; right-click the ammo box to refill your reserve"),
+     ADMIN("admin", "Admin", true,
+             "Dev tools: /laststand start|stop|skip|setup|spawn|modifier|status ...");
+ 
+diff --git a/src/main/java/dev/laststand/core/Rounds.java b/src/main/java/dev/laststand/core/Rounds.java
+new file mode 100644
+index 0000000..6da5165
+--- /dev/null
++++ b/src/main/java/dev/laststand/core/Rounds.java
+@@ -0,0 +1,24 @@
++package dev.laststand.core;
++
++/** What one gun currently holds. Immutable. */
++public record Rounds(int magazine, int reserve) {
++    public Rounds {
++        magazine = Math.max(0, magazine);
++        reserve = Math.max(0, reserve);
++    }
++
++    public static Rounds full(AmmoSpec spec) { return new Rounds(spec.magazine(), spec.reserve()); }
++
++    public boolean canReload(AmmoSpec spec) { return reserve > 0 && magazine < spec.magazine(); }
++
++    public Rounds reloaded(AmmoSpec spec) {
++        int moved = Math.max(0, Math.min(reserve, spec.magazine() - magazine));
++        return new Rounds(magazine + moved, reserve - moved);
++    }
++
++    public int missing(AmmoSpec spec) { return Math.max(0, spec.reserve() - reserve); }
++
++    public Rounds withMagazine(int rounds) { return new Rounds(rounds, reserve); }
++
++    public Rounds addReserve(int rounds) { return new Rounds(magazine, reserve + rounds); }
++}
+diff --git a/src/main/java/dev/laststand/core/Tips.java b/src/main/java/dev/laststand/core/Tips.java
+index a1b2c7e..3b79cee 100644
+--- a/src/main/java/dev/laststand/core/Tips.java
++++ b/src/main/java/dev/laststand/core/Tips.java
+@@ -8,7 +8,7 @@ public final class Tips {
+             "Shop is open - right-click your emerald near the core",
+             "Sneak next to a downed teammate to revive",
+             "Ready up to skip the day",
+-            "Refuel: hold the Flamethrower and press F with a canister");
++            "Refill: right-click the ammo box while holding a gun");
+ 
+     private Tips() {}
+ 
+diff --git a/src/main/java/dev/laststand/game/Game.java b/src/main/java/dev/laststand/game/Game.java
+index a2a2131..7b334d4 100644
+--- a/src/main/java/dev/laststand/game/Game.java
++++ b/src/main/java/dev/laststand/game/Game.java
+@@ -1,5 +1,6 @@
+ package dev.laststand.game;
+ 
++import dev.laststand.ammo.AmmoBox;
+ import dev.laststand.arena.Arena;
+ import dev.laststand.arena.BuildPieces;
+ import dev.laststand.core.BindRules;
+@@ -10,6 +11,7 @@ import dev.laststand.core.Match;
+ import dev.laststand.core.Modifier;
+ import dev.laststand.core.ReviveRule;
+ import dev.laststand.core.Rewards;
++import dev.laststand.core.Rounds;
+ import dev.laststand.core.ShopRules;
+ import dev.laststand.core.SkyTime;
+ import dev.laststand.core.SpawnCurve;
+@@ -18,8 +20,10 @@ import dev.laststand.core.Wallet;
+ import dev.laststand.core.Wave;
+ import dev.laststand.store.ProfileStore;
+ import dev.laststand.store.StateStore;
++import dev.laststand.weapon.Arsenal;
+ import dev.laststand.weapon.Flamethrower;
+ import dev.laststand.weapon.GrenadeLauncher;
++import dev.laststand.weapon.Gun;
+ import dev.laststand.zombie.*;
+ import java.util.*;
+ import java.util.concurrent.ConcurrentHashMap;
+@@ -68,6 +72,10 @@ public final class Game implements ZombieHooks {
+     private final int nightBonus, shopRange;
+     private GrenadeLauncher grenade;
+     private Flamethrower flame;
++    private Arsenal arsenal;
++    private AmmoBox ammoBox;
++    /** Ammo of players who left mid-match, so rejoining is not a free refill. */
++    private final Map<UUID, Map<String, Rounds>> savedAmmo = new HashMap<>();
+     private BuildPieces buildPieces;
+ 
+     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
+@@ -104,6 +112,11 @@ public final class Game implements ZombieHooks {
+         this.flame = flame;
+     }
+ 
++    public void ammo(Arsenal arsenal, AmmoBox ammoBox) {
++        this.arsenal = arsenal;
++        this.ammoBox = ammoBox;
++    }
++
+     public void buildTool(BuildPieces pieces) {
+         this.buildPieces = pieces;
+     }
+@@ -135,6 +148,7 @@ public final class Game implements ZombieHooks {
+             enter(p);
+             // The kit is safe to repeat: it only leaves with the restored pre-match inventory.
+             p.give(kit());
++            arsenal.apply(player, savedAmmo.getOrDefault(player.getUniqueId(), Map.of()));
+             if (granted.add(player.getUniqueId())) {
+                 wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
+             }
+@@ -171,7 +185,12 @@ public final class Game implements ZombieHooks {
+         ready.remove(player.getUniqueId());
+         if (p == null) return false;
+         hud.leave(player);
+-        if (match.phase() != Match.Phase.LOBBY) p.restore();
++        arsenal.cancel(player.getUniqueId());
++        ammoBox.cancel(player.getUniqueId());
++        if (match.phase() != Match.Phase.LOBBY) {
++            if (match.running()) savedAmmo.put(player.getUniqueId(), arsenal.snapshot(player));
++            p.restore();
++        }
+         // The only unready player left: skip the day instead of waiting out the clock.
+         if (match.phase() == Match.Phase.DAY && standingCount() > 0 && readyCount() >= standingCount()) {
+             announce("Everyone is ready", "Skipping to night");
+@@ -208,6 +227,9 @@ public final class Game implements ZombieHooks {
+         arena.removePlaced();
+         match.start();
+         ready.clear();
++        savedAmmo.clear();
++        arsenal.clear();
++        ammoBox.reset();
+         players.values().forEach(this::enter);
+         wallet.clear();
+         granted.clear();
+@@ -235,6 +257,8 @@ public final class Game implements ZombieHooks {
+         zombies.sunburn(false);
+         if (grenade != null) grenade.clear();
+         if (flame != null) flame.clear();
++        if (arsenal != null) arsenal.clear();
++        savedAmmo.clear();
+         mix = List.of();
+         ready.clear();
+         players.values().forEach(p -> closeShop(p.player));
+@@ -252,6 +276,7 @@ public final class Game implements ZombieHooks {
+         arena.removePlaced();
+         match.reset();
+         endingIn = 0;
++        if (ammoBox != null) ammoBox.reset();
+     }
+ 
+     // ---- loop ----
+@@ -367,11 +392,7 @@ public final class Game implements ZombieHooks {
+             if (p.state != Participant.State.STANDING) p.stand(arena.playerSpawn(), 20);
+             p.heal();
+             wallet.add(p.player.getUniqueId(), nightBonus);
+-            grenade.refill(p.player);
+-            List<ItemStack> dawn = new ArrayList<>();
+-            dawn.add(new ItemStack(Material.ARROW, 8));
+-            if (flame.enabled()) dawn.add(flame.fuelItem());
+-            p.give(dawn);
++            p.give(List.of(new ItemStack(Material.ARROW, 8)));
+             p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
+                     + wallet.balance(p.player.getUniqueId())));
+         }
+@@ -498,10 +519,7 @@ public final class Game implements ZombieHooks {
+                 new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
+                 new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8), token));
+         if (grenade.enabled()) kit.add(grenade.item());
+-        if (flame.enabled()) {
+-            kit.add(flame.item());
+-            kit.add(flame.fuelItem());
+-        }
++        if (flame.enabled()) kit.add(flame.item());
+         if (buildPieces != null && buildPieces.enabled()) kit.add(buildPieces.tool());
+         return kit;
+     }
+@@ -514,9 +532,27 @@ public final class Game implements ZombieHooks {
+     }
+ 
+     private int price(ShopItem item) {
++        if (item == ShopItem.AMMO) return ammoLot(Integer.MAX_VALUE) * ammoPrice();
+         return Math.max(0, plugin.getConfig().getInt("shop.prices." + item.name().toLowerCase(Locale.ROOT), item.price));
+     }
+ 
++    private int ammoPrice() {
++        return Math.max(0, plugin.getConfig().getInt("ammo.box.price-per-unit", 1));
++    }
++
++    private int ammoLot(int cash) {
++        return ammoBox.supply().purchasable(plugin.getConfig().getInt("ammo.box.min-lot", 500), cash, ammoPrice());
++    }
++
++    /** $1 per unit by default; buys as much of the lot as the player can pay for. */
++    private String buyAmmo(UUID id) {
++        if (ammoBox.supply().used() == 0) return "The ammo box is already full";
++        int lot = ammoLot(wallet.balance(id));
++        if (lot == 0) return "Not enough money";
++        wallet.spend(id, ammoBox.restock(lot) * ammoPrice());
++        return null;
++    }
++
+     /** @return why this player cannot shop now, or null */
+     private String shopRefusal(Player player) {
+         Participant p = participant(player);
+@@ -554,6 +590,7 @@ public final class Game implements ZombieHooks {
+     /** Takes money only after every check has passed. @return the refusal, or null on success */
+     private String purchase(Player player, ShopItem item) {
+         UUID id = player.getUniqueId();
++        if (item == ShopItem.AMMO) return buyAmmo(id);
+         int price = price(item);
+         String refusal = ShopRules.money(wallet.balance(id), price);
+         if (refusal != null) return refusal;
+@@ -774,12 +811,13 @@ public final class Game implements ZombieHooks {
+         return match.phase() != Match.Phase.LOBBY && participant(player) != null;
+     }
+ 
+-    /** F: reload the held flamethrower or open the shop, decided by the held item. */
++    /** F: refill at the box, reload the held gun, or open the shop. */
+     void bind(Player player) {
+         if (!match.running()) return;
+         BindRules.Decision decision = bindDecision(player);
+         switch (decision.action()) {
+-            case RELOAD -> reload(player);
++            case RELOAD -> arsenal.reload(player);
++            case REFILL -> ammoBox.refill(player);
+             case SHOP -> openShop(player);
+             case NONE -> showHint(player, decision);
+         }
+@@ -802,17 +840,9 @@ public final class Game implements ZombieHooks {
+     private BindRules.Decision bindDecision(Player player, ItemStack held) {
+         Participant p = participant(player);
+         boolean standing = p != null && p.state == Participant.State.STANDING;
+-        boolean rodHeld = flame.isFlamethrower(held);
+-        return BindRules.decide(standing, rodHeld, rodHeld ? flame.fuel(held) : 0, flame.fuelCapacity(),
+-                rodHeld ? flame.canisters(player) : 0, isShopToken(held));
+-    }
+-
+-    private void reload(Player player) {
+-        if (!flame.reload(player)) return;
+-        ItemStack rod = player.getInventory().getItemInMainHand();
+-        hud.notice(player, Notices.Priority.NORMAL, Component.text("Fuel " + flame.fuel(rod) + "/" + flame.fuelCapacity()
+-                + " (" + flame.canisters(player) + " left)"));
+-        player.playSound(player.getLocation(), Sound.ITEM_BUCKET_FILL_LAVA, 0.6f, 1.4f);
++        Gun gun = arsenal.gun(held);
++        return BindRules.decide(standing, gun == null ? null : gun.spec(), arsenal.rounds(held),
++                ammoBox.aimedAt(player), isShopToken(held));
+     }
+ 
+     /** The offhand is a bind surface: anything that still reached it goes back to storage, or the floor. */
+diff --git a/src/main/java/dev/laststand/game/ShopItem.java b/src/main/java/dev/laststand/game/ShopItem.java
+index e3c503c..8e0c822 100644
+--- a/src/main/java/dev/laststand/game/ShopItem.java
++++ b/src/main/java/dev/laststand/game/ShopItem.java
+@@ -21,7 +21,9 @@ enum ShopItem {
+     ARMOR("Iron armor set", Material.IRON_CHESTPLATE, 1, 500,
+             "Wear the set to survive more hits"),
+     REPAIR("Repair shop +100", Material.ANVIL, 1, 150,
+-            "Patch the core back up by 100");
++            "Patch the core back up by 100"),
++    AMMO("Restock the ammo box", Material.CHEST, 1, 0,
++            "Refill the team's shared ammo supply");
+ 
+     final String label;
+     final String description;
+diff --git a/src/main/java/dev/laststand/game/ShopMenu.java b/src/main/java/dev/laststand/game/ShopMenu.java
+index cc55f72..4e8ed5f 100644
+--- a/src/main/java/dev/laststand/game/ShopMenu.java
++++ b/src/main/java/dev/laststand/game/ShopMenu.java
+@@ -13,7 +13,7 @@ final class ShopMenu implements InventoryHolder {
+     private final Inventory inventory;
+ 
+     ShopMenu(int cash, ToIntFunction<ShopItem> price) {
+-        inventory = Bukkit.createInventory(this, 9, Component.text("Shop - you have $" + cash));
++        inventory = Bukkit.createInventory(this, 18, Component.text("Shop - you have $" + cash));
+         for (ShopItem item : ShopItem.values()) {
+             ItemStack icon = new ItemStack(item.icon, item.amount);
+             icon.editMeta(meta -> {
+diff --git a/src/main/java/dev/laststand/map/MapDefinition.java b/src/main/java/dev/laststand/map/MapDefinition.java
+index b4941cc..2445957 100644
+--- a/src/main/java/dev/laststand/map/MapDefinition.java
++++ b/src/main/java/dev/laststand/map/MapDefinition.java
+@@ -29,11 +29,16 @@ public final class MapDefinition {
+     private final Map<Material, Integer> buildMaterials;
+     private final int maxHeight;
+     private final File sourceFile;
++    private final BlockPos ammoBox;
++    private final float ammoBoxYaw;
+ 
+     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
+                          double coreReach, BlockPos playerSpawn, float playerYaw,
+                          List<SpawnGroup> spawnGroups, List<Cuboid> noBuild,
+-                         Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile) {
++                         Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
++                         BlockPos ammoBox, float ammoBoxYaw) {
++        this.ammoBox = ammoBox;
++        this.ammoBoxYaw = ammoBoxYaw;
+         this.id = id;
+         this.displayName = displayName;
+         this.worldName = worldName;
+@@ -85,8 +90,14 @@ public final class MapDefinition {
+         Map<Material, Integer> materials = readMaterials(cfg, id);
+         int maxHeight = cfg.getInt("build.max-height", bounds.max().y());
+ 
++        BlockPos ammoBox = cfg.get("objectives.ammo-box.at") != null
++                ? pos(cfg.get("objectives.ammo-box.at"), "objectives.ammo-box.at", id)
++                : new BlockPos(core.x() + 3, core.y(), core.z());
++        requireInBounds(bounds, ammoBox, "objectives.ammo-box.at", id);
++        float ammoBoxYaw = (float) cfg.getDouble("objectives.ammo-box.yaw", 0);
++
+         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
+-                groups, noBuild, materials, maxHeight, file);
++                groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw);
+     }
+ 
+     private static Cuboid readBounds(YamlConfiguration cfg, String id) {
+@@ -246,4 +257,6 @@ public final class MapDefinition {
+     public Map<Material, Integer> buildMaterials() { return buildMaterials; }
+     public int maxHeight() { return maxHeight; }
+     public File sourceFile() { return sourceFile; }
++    public BlockPos ammoBox() { return ammoBox; }
++    public float ammoBoxYaw() { return ammoBoxYaw; }
+ }
+diff --git a/src/main/java/dev/laststand/weapon/Arsenal.java b/src/main/java/dev/laststand/weapon/Arsenal.java
+new file mode 100644
+index 0000000..58b1a38
+--- /dev/null
++++ b/src/main/java/dev/laststand/weapon/Arsenal.java
+@@ -0,0 +1,142 @@
++package dev.laststand.weapon;
++
++import dev.laststand.core.AmmoSpec;
++import dev.laststand.core.Rounds;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import java.util.UUID;
++import java.util.function.BiConsumer;
++import java.util.function.Predicate;
++import net.kyori.adventure.text.Component;
++import org.bukkit.Bukkit;
++import org.bukkit.NamespacedKey;
++import org.bukkit.entity.Player;
++import org.bukkit.inventory.ItemStack;
++import org.bukkit.inventory.meta.ItemMeta;
++import org.bukkit.persistence.PersistentDataType;
++import org.bukkit.plugin.Plugin;
++import org.bukkit.scheduler.BukkitTask;
++
++/**
++ * The one place that knows where ammo lives (item PDC) and how reloading works. Every gun registers
++ * here. Main thread only.
++ */
++public final class Arsenal {
++    private final Plugin plugin;
++    private final Predicate<Player> canUse;
++    private final BiConsumer<Player, Component> notice;
++    private final NamespacedKey weaponKey, magazineKey, reserveKey;
++    private final Map<String, Gun> guns = new LinkedHashMap<>();
++    private final Map<UUID, BukkitTask> reloads = new HashMap<>();
++
++    public Arsenal(Plugin plugin, Predicate<Player> canUse, BiConsumer<Player, Component> notice) {
++        this.plugin = plugin;
++        this.canUse = canUse;
++        this.notice = notice;
++        this.weaponKey = new NamespacedKey(plugin, "weapon");
++        this.magazineKey = new NamespacedKey(plugin, "ammo_magazine");
++        this.reserveKey = new NamespacedKey(plugin, "ammo_reserve");
++    }
++
++    public void register(Gun gun) {
++        if (guns.put(gun.id(), gun) != null) throw new IllegalStateException("Duplicate gun " + gun.id());
++    }
++
++    /** The gun this item is, or null. */
++    public Gun gun(ItemStack item) {
++        if (item == null || !item.hasItemMeta()) return null;
++        String id = item.getItemMeta().getPersistentDataContainer().get(weaponKey, PersistentDataType.STRING);
++        return id == null ? null : guns.get(id);
++    }
++
++    public Rounds rounds(ItemStack item) {
++        if (item == null || !item.hasItemMeta()) return new Rounds(0, 0);
++        var data = item.getItemMeta().getPersistentDataContainer();
++        return new Rounds(data.getOrDefault(magazineKey, PersistentDataType.INTEGER, 0),
++                data.getOrDefault(reserveKey, PersistentDataType.INTEGER, 0));
++    }
++
++    /** Stores the ammo on the item and refreshes its look. The caller puts the item back in the slot. */
++    public void write(Gun gun, ItemStack item, Rounds rounds) {
++        ItemMeta meta = item.getItemMeta();
++        var data = meta.getPersistentDataContainer();
++        data.set(weaponKey, PersistentDataType.STRING, gun.id());
++        data.set(magazineKey, PersistentDataType.INTEGER, rounds.magazine());
++        data.set(reserveKey, PersistentDataType.INTEGER, rounds.reserve());
++        gun.decorate(meta, rounds);
++        item.setItemMeta(meta);
++    }
++
++    public boolean reloading(UUID id) { return reloads.containsKey(id); }
++
++    /** Starts reloading the gun in the main hand. Switching slot or going down cancels it. */
++    public void reload(Player player) {
++        UUID id = player.getUniqueId();
++        if (reloads.containsKey(id) || !canUse.test(player)) return;
++        int slot = player.getInventory().getHeldItemSlot();
++        ItemStack held = player.getInventory().getItem(slot);
++        Gun gun = gun(held);
++        if (gun == null || !rounds(held).canReload(gun.spec())) return;
++        AmmoSpec spec = gun.spec();
++        gun.reloadSound(player);
++        int[] elapsed = {0};
++        reloads.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> {
++            ItemStack now = player.getInventory().getItem(slot);
++            if (!player.isOnline() || !canUse.test(player)
++                    || player.getInventory().getHeldItemSlot() != slot || gun(now) != gun) {
++                cancel(id);
++                return;
++            }
++            elapsed[0] += 2;
++            if (elapsed[0] < spec.reloadTicks()) {
++                notice.accept(player, WeaponItems.line("Reloading "
++                        + WeaponItems.meter(elapsed[0] * 10 / spec.reloadTicks(), 10), WeaponItems.MUTED));
++                return;
++            }
++            Rounds after = rounds(now).reloaded(spec);
++            write(gun, now, after);
++            player.getInventory().setItem(slot, now);
++            announce(player, gun, after);
++            gun.reloadSound(player);
++            cancel(id);
++        }, 2, 2));
++    }
++
++    /** "label  magazine | reserve" on the action bar. */
++    public void announce(Player player, Gun gun, Rounds rounds) {
++        notice.accept(player, WeaponItems.line(gun.label() + "  " + rounds.magazine() + " | "
++                + rounds.reserve(), WeaponItems.MUTED));
++    }
++
++    /** Ammo per gun id across the whole inventory, so leaving and rejoining cannot restock. */
++    public Map<String, Rounds> snapshot(Player player) {
++        Map<String, Rounds> saved = new HashMap<>();
++        for (ItemStack item : player.getInventory().getContents()) {
++            Gun gun = gun(item);
++            if (gun != null) saved.put(gun.id(), rounds(item));
++        }
++        return saved;
++    }
++
++    public void apply(Player player, Map<String, Rounds> saved) {
++        var inventory = player.getInventory();
++        for (int slot = 0; slot < inventory.getSize(); slot++) {
++            ItemStack item = inventory.getItem(slot);
++            Gun gun = gun(item);
++            if (gun == null || !saved.containsKey(gun.id())) continue;
++            write(gun, item, saved.get(gun.id()));
++            inventory.setItem(slot, item);
++        }
++    }
++
++    public void cancel(UUID id) {
++        BukkitTask task = reloads.remove(id);
++        if (task != null) task.cancel();
++    }
++
++    public void clear() {
++        reloads.values().forEach(BukkitTask::cancel);
++        reloads.clear();
++    }
++}
+diff --git a/src/main/java/dev/laststand/weapon/FlameListener.java b/src/main/java/dev/laststand/weapon/FlameListener.java
+index fd013f2..b8b43f4 100644
+--- a/src/main/java/dev/laststand/weapon/FlameListener.java
++++ b/src/main/java/dev/laststand/weapon/FlameListener.java
+@@ -22,7 +22,7 @@ public final class FlameListener implements Listener {
+         use(e.getPlayer(), e.getItem(), () -> e.setCancelled(true));
+     }
+ 
+-    @EventHandler
++    @EventHandler(ignoreCancelled = true)
+     public void onEntity(PlayerInteractEntityEvent e) {
+         if (e.getHand() == null) return;
+         use(e.getPlayer(), e.getPlayer().getInventory().getItem(e.getHand()), () -> e.setCancelled(true));
+diff --git a/src/main/java/dev/laststand/weapon/Flamethrower.java b/src/main/java/dev/laststand/weapon/Flamethrower.java
+index c8b68fd..0e8030d 100644
+--- a/src/main/java/dev/laststand/weapon/Flamethrower.java
++++ b/src/main/java/dev/laststand/weapon/Flamethrower.java
+@@ -1,15 +1,16 @@
+ package dev.laststand.weapon;
+ 
++import dev.laststand.core.AmmoSpec;
+ import dev.laststand.core.BurnCurve;
+ import dev.laststand.core.FlameRules;
+ import dev.laststand.core.HoldRule;
++import dev.laststand.core.Rounds;
+ import dev.laststand.core.WeaponVisuals;
+ import dev.laststand.model.ModelManager;
+ import dev.laststand.zombie.ZombieSpawner;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.Iterator;
+-import java.util.List;
+ import java.util.Map;
+ import java.util.Random;
+ import java.util.Set;
+@@ -36,7 +37,7 @@ import org.bukkit.scheduler.BukkitTask;
+ import org.bukkit.util.Vector;
+ 
+ /** The flamethrower: fuel, cone damage and lingering burns. Main thread only. */
+-public final class Flamethrower {
++public final class Flamethrower implements Gun {
+     /** One zombie's burn: when it ends, when it next hurts, and who gets the kill. */
+     private static final class Burn {
+         long expiry;
+@@ -60,10 +61,9 @@ public final class Flamethrower {
+     private final Predicate<Player> canFire;
+     private final BiConsumer<Player, Component> notice;
+     private final NamespacedKey weaponKey;
+-    private final NamespacedKey fuelKey;
+-    private final NamespacedKey canisterKey;
++    private final Arsenal arsenal;
++    private final AmmoSpec spec;
+     private final NamespacedKey modelKey;
+-    private final NamespacedKey canisterModelKey;
+     private final boolean enabled;
+     private final boolean usePack;
+     private final ModelEffects effects;
+@@ -73,8 +73,6 @@ public final class Flamethrower {
+     private final double burnDamagePerSecond;
+     private final double knockback;
+     private final int burnDurationTicks;
+-    private final int fuelCapacity;
+-    private final int refuelAmount;
+     private final int interval;
+     private final int consumptionPerSecond;
+     private final Map<UUID, Burst> bursts = new HashMap<>();
+@@ -85,7 +83,8 @@ public final class Flamethrower {
+     private BukkitTask burnTask;
+ 
+     public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
+-                        BiConsumer<Player, Component> notice, ModelManager models) {
++                        BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal) {
++        this.arsenal = arsenal;
+         this.effects = new ModelEffects(plugin, models);
+         this.plugin = plugin;
+         this.zombies = zombies;
+@@ -93,10 +92,7 @@ public final class Flamethrower {
+         this.notice = notice;
+         var cfg = plugin.getConfig();
+         weaponKey = new NamespacedKey(plugin, "weapon");
+-        fuelKey = new NamespacedKey(plugin, "fuel");
+-        canisterKey = new NamespacedKey(plugin, "fuel-canister");
+         modelKey = new NamespacedKey(plugin, "flamethrower");
+-        canisterModelKey = new NamespacedKey(plugin, "fuel_canister");
+         usePack = WeaponItems.usesPack(plugin);
+         enabled = cfg.getBoolean("weapons.flamethrower.enabled", true);
+         range = cfg.getDouble("weapons.flamethrower.range", 7.0);
+@@ -104,56 +100,39 @@ public final class Flamethrower {
+         damagePerSecond = cfg.getDouble("weapons.flamethrower.damage-per-second", 12.0);
+         burnDurationTicks = cfg.getInt("weapons.flamethrower.burn-duration-ticks", 40);
+         burnDamagePerSecond = cfg.getDouble("weapons.flamethrower.burn-damage-per-second", 6.0);
+-        fuelCapacity = cfg.getInt("weapons.flamethrower.fuel-capacity", 100);
+         consumptionPerSecond = cfg.getInt("weapons.flamethrower.fuel-consumption-per-second", 20);
+-        refuelAmount = cfg.getInt("weapons.flamethrower.refuel-amount", 100);
+         knockback = cfg.getDouble("weapons.flamethrower.knockback", 0.15);
+         interval = Math.max(1, cfg.getInt("weapons.flamethrower.damage-interval-ticks", 5));
++        String path = "weapons.flamethrower.";
++        spec = new AmmoSpec(cfg.getInt(path + "magazine", 100), cfg.getInt(path + "reserve-ammo", 300),
++                (int) Math.round(cfg.getDouble(path + "supply-per-round", 0.25) * 100),
++                (int) Math.round(cfg.getDouble(path + "reload-seconds", 2.0) * 20));
++        arsenal.register(this);
+     }
+ 
+-    public boolean enabled() {
+-        return enabled;
+-    }
+-
+-    public int fuelCapacity() {
+-        return fuelCapacity;
+-    }
++    @Override public String id() { return "flamethrower"; }
++    @Override public String label() { return "Flamethrower"; }
++    @Override public boolean enabled() { return enabled; }
++    @Override public AmmoSpec spec() { return spec; }
+ 
++    @Override
+     public ItemStack item() {
+         ItemStack rod = new ItemStack(Material.BLAZE_ROD);
+         ItemMeta meta = rod.getItemMeta();
+         meta.displayName(WeaponItems.title("Flamethrower", WeaponItems.IGNITE));
+         WeaponItems.model(meta, modelKey, usePack);
+         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, "flamethrower");
+-        meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuelCapacity);
+-        meta.lore(fuelLore(fuelCapacity));
+-        WeaponItems.stage(meta, fuelCapacity, fuelCapacity);
+         rod.setItemMeta(meta);
++        arsenal.write(this, rod, Rounds.full(spec));
+         return rod;
+     }
+ 
+-    public ItemStack fuelItem() {
+-        ItemStack canister = new ItemStack(Material.BLAZE_POWDER);
+-        ItemMeta meta = canister.getItemMeta();
+-        meta.displayName(WeaponItems.title("Fuel Canister", WeaponItems.IGNITE));
+-        meta.lore(List.of(WeaponItems.line("Hold the Flamethrower and press F to refuel", WeaponItems.MUTED)));
+-        WeaponItems.model(meta, canisterModelKey, usePack);
+-        meta.getPersistentDataContainer().set(canisterKey, PersistentDataType.BYTE, (byte) 1);
+-        canister.setItemMeta(meta);
+-        return canister;
+-    }
+-
+     public boolean isFlamethrower(ItemStack item) {
+         return item != null && item.hasItemMeta()
+                 && "flamethrower".equals(item.getItemMeta().getPersistentDataContainer()
+                         .get(weaponKey, PersistentDataType.STRING));
+     }
+ 
+-    public boolean isFuel(ItemStack item) {
+-        return item != null && item.hasItemMeta()
+-                && item.getItemMeta().getPersistentDataContainer().has(canisterKey, PersistentDataType.BYTE);
+-    }
+-
+     /** A use was seen for this player, from a packet thread or the main thread. */
+     public void sawUse(UUID id) {
+         lastUseNanos.put(id, System.nanoTime());
+@@ -164,12 +143,17 @@ public final class Flamethrower {
+         sawUse(player.getUniqueId()); // before the guards: repeats refresh the hold
+         if (!enabled || !canFire.test(player)) return;
+         UUID id = player.getUniqueId();
+-        if (bursts.containsKey(id)) return;
++        if (bursts.containsKey(id) || arsenal.reloading(id)) return;
+         ItemStack rod = rod(player);
+         if (rod == null) return;
+-        if (fuel(rod) <= 0) {
+-            notice.accept(player, WeaponItems.line("No fuel", NamedTextColor.RED));
+-            FlameFx.sputter(player);
++        Rounds rounds = arsenal.rounds(rod);
++        if (rounds.magazine() <= 0) {
++            if (rounds.canReload(spec)) {
++                arsenal.reload(player);
++            } else {
++                notice.accept(player, WeaponItems.line("Out of fuel - use the ammo box", NamedTextColor.RED));
++                FlameFx.sputter(player);
++            }
+             return;
+         }
+         Burst burst = new Burst();
+@@ -178,39 +162,6 @@ public final class Flamethrower {
+         FlameFx.ignite(player);
+     }
+ 
+-    /** Consumes one canister from the inventory and tops up the held flamethrower. @return true when a canister was used */
+-    public boolean reload(Player player) {
+-        ItemStack rod = rod(player);
+-        if (rod == null) return false;
+-        int fuel = fuel(rod);
+-        if (fuel >= fuelCapacity) return false;
+-        int slot = canisterSlot(player);
+-        if (slot < 0) return false;
+-        int after = FlameRules.refuel(fuel, refuelAmount, fuelCapacity);
+-        if (after == fuel) return false; // refuel-amount 0: never eat a canister for nothing
+-        setFuel(rod, after);
+-        player.getInventory().setItem(rodSlot(player), rod);
+-        FlameFx.refuel(player);
+-        ItemStack canister = player.getInventory().getItem(slot);
+-        canister.setAmount(canister.getAmount() - 1);
+-        player.getInventory().setItem(slot, canister.getAmount() <= 0 ? null : canister);
+-        return true;
+-    }
+-
+-    /** Fuel canisters in storage (hotbar + main), for the hint and tests. */
+-    public int canisters(Player player) {
+-        int count = 0;
+-        for (ItemStack item : player.getInventory().getStorageContents()) if (isFuel(item)) count += item.getAmount();
+-        return count;
+-    }
+-
+-    private int canisterSlot(Player player) {
+-        // Storage index == inventory slot 0-35 for a PlayerInventory; armor and offhand are not storage.
+-        ItemStack[] storage = player.getInventory().getStorageContents();
+-        for (int slot = 0; slot < storage.length; slot++) if (isFuel(storage[slot])) return slot;
+-        return -1;
+-    }
+-
+     /** Stops every burst and drops all burns, for a match end or disable. */
+     public void clear() {
+         bursts.values().forEach(burst -> burst.task.cancel());
+@@ -244,33 +195,34 @@ public final class Flamethrower {
+     /** The gameplay beat: stop checks, fuel, damage. @return false when the burst ended */
+     private boolean pulse(Player player, Burst burst) {
+         ItemStack rod = rod(player);
+-        int fuel = fuel(rod);
++        Rounds rounds = arsenal.rounds(rod);
++        int fuel = rounds.magazine();
+         long grace = TimeUnit.MILLISECONDS.toNanos(50L * holdGraceTicks());
+         boolean stop = rod == null || fuel <= 0 || !canFire.test(player)
++                || arsenal.reloading(player.getUniqueId())
+                 || !HoldRule.holding(lastUseNanos.getOrDefault(player.getUniqueId(), 0L),
+                         System.nanoTime(), grace);
+         if (!stop) {
+             int before = fuel;
+             fuel = FlameRules.fuelSpent(fuel, consumptionPerSecond, interval);
+-            setFuel(rod, fuel);
++            rounds = rounds.withMagazine(fuel);
++            arsenal.write(this, rod, rounds);
+             player.getInventory().setItem(rodSlot(player), rod);
+             spit(player, burst.step++);
+             // Only on a segment change, so kill rewards are not buried on every pulse.
+-            if (burst.step == 1 || WeaponVisuals.filled(before, fuelCapacity, 10)
+-                    != WeaponVisuals.filled(fuel, fuelCapacity, 10)) {
+-                notice.accept(player, WeaponItems.line("Fuel " + WeaponItems.meter(fuel, fuelCapacity),
+-                        WeaponItems.IGNITE));
++            if (burst.step == 1 || WeaponVisuals.filled(before, spec.magazine(), 10)
++                    != WeaponVisuals.filled(fuel, spec.magazine(), 10)) {
++                notice.accept(player, WeaponItems.line("Fuel " + WeaponItems.meter(fuel, spec.magazine())
++                        + "  | " + rounds.reserve(), WeaponItems.IGNITE));
+             }
+-        } else if (rod != null) {
+-            setFuel(rod, fuel);
+-            player.getInventory().setItem(rodSlot(player), rod);
+         }
+         if (stop || fuel <= 0) {
+-            if (rod != null && fuel <= 0) {
+-                notice.accept(player, WeaponItems.line("Flamethrower empty", NamedTextColor.RED));
+-            }
+             FlameFx.sputter(player);
+             finish(player.getUniqueId());
++            if (rod != null && fuel <= 0) {
++                if (rounds.canReload(spec)) arsenal.reload(player);
++                else notice.accept(player, WeaponItems.line("Flamethrower empty", NamedTextColor.RED));
++            }
+             return false;
+         }
+         return true;
+@@ -363,22 +315,16 @@ public final class Flamethrower {
+         }
+     }
+ 
+-    public int fuel(ItemStack item) {
+-        if (item == null || !item.hasItemMeta()) return 0;
+-        Integer fuel = item.getItemMeta().getPersistentDataContainer().get(fuelKey, PersistentDataType.INTEGER);
+-        return fuel == null ? 0 : fuel;
++    @Override
++    public void decorate(ItemMeta meta, Rounds rounds) {
++        meta.lore(WeaponItems.lore("Fuel", rounds.magazine(), spec.magazine(), WeaponItems.IGNITE,
++                "Reserve " + rounds.reserve() + "/" + spec.reserve(),
++                "Hold right-click to spray, F to reload", "Refill at the ammo box"));
++        WeaponItems.stage(meta, rounds.magazine(), spec.magazine());
+     }
+ 
+-    private void setFuel(ItemStack item, int fuel) {
+-        ItemMeta meta = item.getItemMeta();
+-        meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuel);
+-        meta.lore(fuelLore(fuel));
+-        WeaponItems.stage(meta, fuel, fuelCapacity);
+-        item.setItemMeta(meta);
+-    }
+-
+-    private List<Component> fuelLore(int fuel) {
+-        return WeaponItems.lore("Fuel", fuel, fuelCapacity, WeaponItems.IGNITE,
+-                "Hold right-click to spray", "Refuel: hold this and press F");
++    @Override
++    public void reloadSound(Player player) {
++        FlameFx.refuel(player);
+     }
+ }
+diff --git a/src/main/java/dev/laststand/weapon/GrenadeLauncher.java b/src/main/java/dev/laststand/weapon/GrenadeLauncher.java
+index e0bd68a..85d6c88 100644
+--- a/src/main/java/dev/laststand/weapon/GrenadeLauncher.java
++++ b/src/main/java/dev/laststand/weapon/GrenadeLauncher.java
+@@ -1,6 +1,8 @@
+ package dev.laststand.weapon;
+ 
++import dev.laststand.core.AmmoSpec;
+ import dev.laststand.core.GrenadeRules;
++import dev.laststand.core.Rounds;
+ import dev.laststand.core.WeaponVisuals;
+ import dev.laststand.model.ModelManager;
+ import dev.laststand.zombie.ZombieSpawner;
+@@ -26,27 +28,29 @@ import org.bukkit.entity.Snowball;
+ import org.bukkit.entity.Zombie;
+ import org.bukkit.event.entity.ProjectileHitEvent;
+ import org.bukkit.inventory.ItemStack;
+-import org.bukkit.inventory.PlayerInventory;
++import org.bukkit.inventory.meta.ItemMeta;
+ import org.bukkit.persistence.PersistentDataType;
+ import org.bukkit.plugin.Plugin;
+ import org.bukkit.scheduler.BukkitTask;
+ import org.bukkit.util.Vector;
+ 
+ /** The grenade launcher: a crossbow that lobs explosive snowballs at the horde. */
+-public final class GrenadeLauncher {
++public final class GrenadeLauncher implements Gun {
+     public static final String WEAPON_ID = "grenade-launcher";
+ 
+     private final ZombieSpawner zombies;
+     private final Predicate<Player> canFire;
+     private final BiConsumer<Player, Component> notice;
+-    private final NamespacedKey weaponKey, ammoKey, grenadeKey, shooterKey, modelKey, shellKey;
++    private final Arsenal arsenal;
++    private final AmmoSpec spec;
++    private final NamespacedKey weaponKey, grenadeKey, shooterKey, modelKey, shellKey;
+     private final Plugin plugin;
+     private final boolean usePack;
+     private final ModelEffects effects;
+ 
+     private final boolean enabled;
+     private final double projectileSpeed, damage, radius, knockback;
+-    private final int cooldownTicks, initialAmmo, dawnAmmo;
++    private final int cooldownTicks;
+ 
+     private final Map<UUID, GrenadeProjectile> inFlight = new HashMap<>();
+     private final Map<UUID, Long> lastShot = new HashMap<>();
+@@ -56,14 +60,14 @@ public final class GrenadeLauncher {
+     private int fxGeneration;
+ 
+     public GrenadeLauncher(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
+-                           BiConsumer<Player, Component> notice, ModelManager models) {
++                           BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal) {
++        this.arsenal = arsenal;
+         this.effects = new ModelEffects(plugin, models);
+         this.plugin = plugin;
+         this.zombies = zombies;
+         this.canFire = canFire;
+         this.notice = notice;
+         weaponKey = new NamespacedKey(plugin, "weapon");
+-        ammoKey = new NamespacedKey(plugin, "ammo");
+         grenadeKey = new NamespacedKey(plugin, "grenade");
+         shooterKey = new NamespacedKey(plugin, "shooter");
+         modelKey = new NamespacedKey(plugin, "grenade_launcher");
+@@ -78,12 +82,18 @@ public final class GrenadeLauncher {
+         radius = cfg.getDouble(path + "radius", 4.0);
+         knockback = cfg.getDouble(path + "knockback", 0.8);
+         cooldownTicks = cfg.getInt(path + "cooldown-ticks", 30);
+-        initialAmmo = cfg.getInt(path + "initial-ammo", 4);
+-        dawnAmmo = cfg.getInt(path + "dawn-ammo", 2);
++        spec = new AmmoSpec(cfg.getInt(path + "magazine", 4), cfg.getInt(path + "reserve-ammo", 12),
++                (int) Math.round(cfg.getDouble(path + "supply-per-round", 10.0) * 100),
++                (int) Math.round(cfg.getDouble(path + "reload-seconds", 2.5) * 20));
++        arsenal.register(this);
+     }
+ 
+-    public boolean enabled() { return enabled; }
++    @Override public String id() { return WEAPON_ID; }
++    @Override public String label() { return "Grenade Launcher"; }
++    @Override public boolean enabled() { return enabled; }
++    @Override public AmmoSpec spec() { return spec; }
+ 
++    @Override
+     public ItemStack item() {
+         ItemStack item = new ItemStack(Material.CROSSBOW);
+         item.editMeta(meta -> {
+@@ -91,7 +101,7 @@ public final class GrenadeLauncher {
+             WeaponItems.model(meta, modelKey, usePack);
+             meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, WEAPON_ID);
+         });
+-        setAmmo(item, initialAmmo);
++        arsenal.write(this, item, Rounds.full(spec));
+         return item;
+     }
+ 
+@@ -105,11 +115,15 @@ public final class GrenadeLauncher {
+         if (!enabled || !canFire.test(player)) return;
+         ItemStack held = player.getInventory().getItemInMainHand();
+         if (!isLauncher(held)) return;
+-        int ammo = ammo(held);
+-        if (ammo <= 0) {
+-            notice.accept(player, WeaponItems.line("Out of ammo  " + WeaponItems.meter(0, initialAmmo),
+-                    NamedTextColor.RED));
+-            GrenadeFx.dryFire(player);
++        if (arsenal.reloading(player.getUniqueId())) return;
++        Rounds rounds = arsenal.rounds(held);
++        if (rounds.magazine() <= 0) {
++            if (rounds.canReload(spec)) {
++                arsenal.reload(player);
++            } else {
++                notice.accept(player, WeaponItems.line("Out of ammo - use the ammo box", NamedTextColor.RED));
++                GrenadeFx.dryFire(player);
++            }
+             return;
+         }
+         long now = Bukkit.getCurrentTick();
+@@ -133,15 +147,15 @@ public final class GrenadeLauncher {
+         data.set(shooterKey, PersistentDataType.STRING, player.getUniqueId().toString());
+         inFlight.put(grenade.getUniqueId(), new GrenadeProjectile(grenade, player.getUniqueId()));
+ 
+-        int left = GrenadeRules.ammoAfterShot(ammo);
+-        setAmmo(held, left);
++        Rounds left = rounds.withMagazine(GrenadeRules.ammoAfterShot(rounds.magazine()));
++        arsenal.write(this, held, left);
+         player.getInventory().setItemInMainHand(held);
+         lastShot.put(player.getUniqueId(), now);
+         GrenadeFx.muzzle(player.getWorld(), eye, eye.getDirection());
+         effects.burst("muzzle_flash", "flash", eye.clone().add(eye.getDirection().multiply(1.2))
+                 .subtract(0, 0.2, 0), 1f, 4);
+-        notice.accept(player, WeaponItems.line("Grenades " + WeaponItems.meter(left, initialAmmo),
+-                WeaponItems.ORDNANCE));
++        arsenal.announce(player, this, left);
++        if (left.magazine() == 0) arsenal.reload(player);
+         startTrail();
+     }
+ 
+@@ -151,24 +165,6 @@ public final class GrenadeLauncher {
+         return shell;
+     }
+ 
+-    /** Tops up the launcher the player carries (main hand first) by {@code dawn-ammo}, never past full. */
+-    public void refill(Player player) {
+-        if (!enabled) return;
+-        PlayerInventory inventory = player.getInventory();
+-        int slot = -1;
+-        if (isLauncher(inventory.getItemInMainHand())) {
+-            slot = inventory.getHeldItemSlot();
+-        } else {
+-            for (int i = 0; i < inventory.getSize(); i++) {
+-                if (isLauncher(inventory.getItem(i))) { slot = i; break; }
+-            }
+-        }
+-        if (slot < 0) return;
+-        ItemStack launcher = inventory.getItem(slot);
+-        setAmmo(launcher, Math.min(initialAmmo, ammo(launcher) + dawnAmmo));
+-        inventory.setItem(slot, launcher);
+-    }
+-
+     public void onHit(ProjectileHitEvent event) {
+         if (!(event.getEntity() instanceof Snowball snowball)) return;
+         if (!snowball.getPersistentDataContainer().has(grenadeKey, PersistentDataType.BYTE)) return;
+@@ -262,19 +258,16 @@ public final class GrenadeLauncher {
+         inFlight.values().removeIf(grenade -> !grenade.snowball().isValid());
+     }
+ 
+-    private int ammo(ItemStack item) {
+-        if (item == null || !item.hasItemMeta()) return 0;
+-        Integer ammo = item.getItemMeta().getPersistentDataContainer()
+-                .get(ammoKey, PersistentDataType.INTEGER);
+-        return ammo == null ? 0 : ammo;
++    @Override
++    public void decorate(ItemMeta meta, Rounds rounds) {
++        meta.lore(WeaponItems.lore("Ammo", rounds.magazine(), spec.magazine(), WeaponItems.ORDNANCE,
++                "Reserve " + rounds.reserve() + "/" + spec.reserve(),
++                "Right-click to fire, F to reload", "Refill at the ammo box"));
++        WeaponItems.stage(meta, rounds.magazine(), spec.magazine());
+     }
+ 
+-    private void setAmmo(ItemStack item, int ammo) {
+-        item.editMeta(meta -> {
+-            meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, ammo);
+-            meta.lore(WeaponItems.lore("Ammo", ammo, initialAmmo, WeaponItems.ORDNANCE,
+-                    "Right-click to lob a grenade", "Restocks at dawn"));
+-            WeaponItems.stage(meta, ammo, initialAmmo);
+-        });
++    @Override
++    public void reloadSound(Player player) {
++        player.getWorld().playSound(player.getLocation(), org.bukkit.Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.8f, 0.8f);
+     }
+ }
+diff --git a/src/main/java/dev/laststand/weapon/GrenadeListener.java b/src/main/java/dev/laststand/weapon/GrenadeListener.java
+index a414d41..329c412 100644
+--- a/src/main/java/dev/laststand/weapon/GrenadeListener.java
++++ b/src/main/java/dev/laststand/weapon/GrenadeListener.java
+@@ -26,7 +26,7 @@ public final class GrenadeListener implements Listener {
+         if (e.getAction() == Action.RIGHT_CLICK_AIR) launcher.fire(e.getPlayer());
+     }
+ 
+-    @EventHandler
++    @EventHandler(ignoreCancelled = true)
+     public void onInteractEntity(PlayerInteractEntityEvent e) {
+         if (e.getHand() != EquipmentSlot.HAND) return;
+         if (!launcher.isLauncher(e.getPlayer().getInventory().getItemInMainHand())) return;
+diff --git a/src/main/java/dev/laststand/weapon/Gun.java b/src/main/java/dev/laststand/weapon/Gun.java
+new file mode 100644
+index 0000000..81cae7c
+--- /dev/null
++++ b/src/main/java/dev/laststand/weapon/Gun.java
+@@ -0,0 +1,27 @@
++package dev.laststand.weapon;
++
++import dev.laststand.core.AmmoSpec;
++import dev.laststand.core.Rounds;
++import org.bukkit.entity.Player;
++import org.bukkit.inventory.ItemStack;
++import org.bukkit.inventory.meta.ItemMeta;
++
++/** A weapon that fires from the shared ammo system. Register each one with {@link Arsenal}. */
++public interface Gun {
++    /** Stable id: the value of the item's "weapon" tag. */
++    String id();
++
++    String label();
++
++    boolean enabled();
++
++    AmmoSpec spec();
++
++    /** A fresh, fully loaded item. */
++    ItemStack item();
++
++    /** Writes lore and model stage for this ammo state onto the item meta. */
++    void decorate(ItemMeta meta, Rounds rounds);
++
++    default void reloadSound(Player player) {}
++}
+diff --git a/src/main/resources/config.yml b/src/main/resources/config.yml
+index addcbdc..2c0502a 100644
+--- a/src/main/resources/config.yml
++++ b/src/main/resources/config.yml
+@@ -50,6 +50,13 @@ resource-pack:
+   enabled: true
+   port: 34367
+   host: ""         # address CLIENTS can reach; empty = auto-detect; a set 127.0.0.1 is honored for local testing
++ammo:
++  box:
++    capacity: 500          # shared by the whole team, full at match start
++    refill-seconds: 2.0    # for a completely empty reserve
++    range: 3.5
++    price-per-unit: 1      # shop restock
++    min-lot: 500           # one purchase adds up to max(min-lot, capacity / 4)
+ weapons:
+   model-effects: true   # animated BetterModel flame and blast; false = particles only
+   grenade-launcher:
+@@ -59,8 +66,10 @@ weapons:
+     radius: 4.0
+     knockback: 0.8
+     cooldown-ticks: 30
+-    initial-ammo: 4
+-    dawn-ammo: 2
++    magazine: 4
++    reserve-ammo: 12
++    supply-per-round: 10.0   # ammo box units one grenade costs
++    reload-seconds: 2.5
+   flamethrower:
+     enabled: true
+     range: 7.0
+@@ -68,8 +77,10 @@ weapons:
+     damage-per-second: 12.0
+     burn-duration-ticks: 40
+     burn-damage-per-second: 6.0
+-    fuel-capacity: 100
++    magazine: 100
++    reserve-ammo: 300
++    supply-per-round: 0.25
++    reload-seconds: 2.0
+     fuel-consumption-per-second: 20
+-    refuel-amount: 100
+     knockback: 0.15
+     damage-interval-ticks: 5
+diff --git a/src/main/resources/maps/subway/map.yml b/src/main/resources/maps/subway/map.yml
+index 275d375..31e5233 100644
+--- a/src/main/resources/maps/subway/map.yml
++++ b/src/main/resources/maps/subway/map.yml
+@@ -10,6 +10,7 @@ objectives:
+   core:
+     at: [0, 100, 0]
+     reach: 1.8
++  ammo-box: { at: [3, 100, 3], yaw: 0 }
+ player-spawns:
+   - at: [0, 100, 8]
+     yaw: 0
+diff --git a/src/test/java/dev/laststand/core/AmmoTest.java b/src/test/java/dev/laststand/core/AmmoTest.java
+new file mode 100644
+index 0000000..e4eb19e
+--- /dev/null
++++ b/src/test/java/dev/laststand/core/AmmoTest.java
+@@ -0,0 +1,57 @@
++package dev.laststand.core;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++import org.junit.jupiter.api.Test;
++
++class AmmoTest {
++    @Test
++    void reloadMovesOnlyWhatFits() {
++        AmmoSpec spec = new AmmoSpec(4, 12, 1000, 50);
++        assertEquals(new Rounds(4, 9), new Rounds(1, 12).reloaded(spec));
++        assertEquals(new Rounds(3, 0), new Rounds(1, 2).reloaded(spec));
++        assertFalse(new Rounds(4, 12).canReload(spec));
++    }
++
++    @Test
++    void supplyNeverGoesNegativeAndSellsWholeRounds() {
++        AmmoSupply supply = new AmmoSupply(25);
++        assertEquals(2, supply.draw(5, 1000));
++        assertEquals(5, supply.units());
++        assertFalse(supply.canAfford(1000));
++        assertEquals(20, supply.draw(999, 25));
++        assertEquals(0, supply.units());
++        assertEquals(25, supply.used());
++    }
++
++    @Test
++    void cheapRoundsStayExact() {
++        AmmoSupply supply = new AmmoSupply(500);
++        for (int i = 0; i < 300; i++) assertEquals(1, supply.draw(1, 25));
++        assertEquals(425, supply.units());
++    }
++
++    @Test
++    void purchaseIsLimitedByRoomLotAndCash() {
++        AmmoSupply supply = new AmmoSupply(4000);
++        assertEquals(0, supply.purchasable(500, 1000, 1));
++        supply.draw(3000, 100);
++        assertEquals(1000, supply.purchasable(500, 5000, 1));
++        assertEquals(120, supply.purchasable(500, 120, 1));
++        assertEquals(120, supply.restock(120));
++        assertEquals(2880, supply.restock(9999));
++    }
++
++    @Test
++    void signAndCrateTrackTheStock() {
++        assertEquals(0, AmmoText.lit(0));
++        assertEquals(1, AmmoText.lit(0.001));
++        assertEquals(AmmoText.BAR, AmmoText.lit(1));
++        var full = AmmoBoxLayout.cartridges(1);
++        var half = AmmoBoxLayout.cartridges(0.5);
++        var empty = AmmoBoxLayout.cartridges(0);
++        assertEquals(full.size(), empty.size());
++        assertTrue(full.get(0).sy() > half.get(0).sy());
++        assertTrue(empty.stream().allMatch(p -> p.sx() == 0));
++    }
++}
+diff --git a/src/test/java/dev/laststand/core/BindRulesTest.java b/src/test/java/dev/laststand/core/BindRulesTest.java
+index 7c58fad..3c9f1f5 100644
+--- a/src/test/java/dev/laststand/core/BindRulesTest.java
++++ b/src/test/java/dev/laststand/core/BindRulesTest.java
+@@ -3,41 +3,27 @@ package dev.laststand.core;
+ import static org.junit.jupiter.api.Assertions.assertEquals;
+ 
+ import dev.laststand.core.BindRules.Action;
+-import dev.laststand.core.BindRules.Decision;
+ import org.junit.jupiter.api.Test;
+ 
+ class BindRulesTest {
+-    @Test
+-    void reloadsTheHeldFlamethrowerFromInventoryCanisters() {
+-        Decision d = BindRules.decide(true, true, 20, 100, 2, false);
+-        assertEquals(Action.RELOAD, d.action());
+-        assertEquals("F: reload (2)", d.hint());
+-    }
+-
+-    @Test
+-    void explainsWhyReloadIsImpossible() {
+-        Decision full = BindRules.decide(true, true, 100, 100, 2, false);
+-        assertEquals(Action.NONE, full.action());
+-        assertEquals("F: fuel full", full.hint());
+-        Decision empty = BindRules.decide(true, true, 20, 100, 0, false);
+-        assertEquals(Action.NONE, empty.action());
+-        assertEquals("F: no canisters", empty.hint());
+-    }
++    private final AmmoSpec spec = new AmmoSpec(4, 12, 1000, 50);
+ 
+     @Test
+-    void shopTokenBindsWhenNoWeaponIsHeld() {
+-        Decision d = BindRules.decide(true, false, 0, 100, 0, true);
+-        assertEquals(Action.SHOP, d.action());
+-        assertEquals("F: shop", d.hint());
++    void refillsOnlyWhenAimingAtTheBoxWithRoom() {
++        assertEquals(Action.REFILL, BindRules.decide(true, spec, new Rounds(1, 5), true, false).action());
++        assertEquals(Action.RELOAD, BindRules.decide(true, spec, new Rounds(1, 12), true, false).action());
++        assertEquals(Action.RELOAD, BindRules.decide(true, spec, new Rounds(1, 5), false, false).action());
+     }
+ 
+     @Test
+-    void nothingBindsWhileNotStanding() {
+-        assertEquals(Decision.NONE, BindRules.decide(false, true, 10, 100, 2, true));
++    void explainsWhyNothingHappens() {
++        assertEquals("F: magazine full", BindRules.decide(true, spec, new Rounds(4, 5), false, false).hint());
++        assertEquals(Action.NONE, BindRules.decide(true, spec, new Rounds(0, 0), false, false).action());
+     }
+ 
+     @Test
+-    void emptyHandSaysNothing() {
+-        assertEquals(Decision.NONE, BindRules.decide(true, false, 0, 100, 0, false));
++    void shopTokenAndDownedPlayers() {
++        assertEquals(Action.SHOP, BindRules.decide(true, null, new Rounds(0, 0), false, true).action());
++        assertEquals(BindRules.Decision.NONE, BindRules.decide(false, spec, new Rounds(0, 9), true, true));
+     }
+ }
+diff --git a/src/test/java/dev/laststand/core/FlameRulesTest.java b/src/test/java/dev/laststand/core/FlameRulesTest.java
+index 2fda26a..614a6e5 100644
+--- a/src/test/java/dev/laststand/core/FlameRulesTest.java
++++ b/src/test/java/dev/laststand/core/FlameRulesTest.java
+@@ -13,12 +13,6 @@ class FlameRulesTest {
+         assertEquals(0, FlameRules.fuelSpent(2, 20.0, 5));             // never below zero
+     }
+ 
+-    @Test
+-    void refuelIsClampedToCapacity() {
+-        assertEquals(100, FlameRules.refuel(40, 100, 100));
+-        assertEquals(70, FlameRules.refuel(40, 30, 100));
+-    }
+-
+     @Test
+     void coneWidensWithDistance() {
+         assertTrue(FlameRules.coneHit(3, 1.0, 7, 0.65));   // 0.65 * 3 = 1.95 allowed
+diff --git a/src/test/java/dev/laststand/pack/WeaponAssetsTest.java b/src/test/java/dev/laststand/pack/WeaponAssetsTest.java
+index 99605cb..98d6cef 100644
+--- a/src/test/java/dev/laststand/pack/WeaponAssetsTest.java
++++ b/src/test/java/dev/laststand/pack/WeaponAssetsTest.java
+@@ -22,7 +22,7 @@ class WeaponAssetsTest {
+         }
+         Map<String, byte[]> files = pack.entries();
+         String base = "assets/laststand/";
+-        for (String id : List.of("grenade_launcher", "flamethrower", "grenade_shell", "fuel_canister")) {
++        for (String id : List.of("grenade_launcher", "flamethrower", "grenade_shell")) {
+             assertTrue(files.containsKey(base + "items/" + id + ".json"), id);
+         }
+         for (var entry : files.entrySet()) {
+diff --git a/tools/gen_weapon_assets.py b/tools/gen_weapon_assets.py
+index 0da0132..e34c9fb 100644
+--- a/tools/gen_weapon_assets.py
++++ b/tools/gen_weapon_assets.py
+@@ -108,10 +108,6 @@ def shell():
+     return [box([6, 6, 5], [10, 10, 10], "olive"), box([6.5, 6.5, 3], [9.5, 9.5, 5], "steel"),
+             box([7, 7, 2], [9, 9, 3], "orange"), box([5.8, 5.8, 8], [10.2, 10.2, 9], "brass"),
+             box([6.5, 6.5, 10], [9.5, 9.5, 11], "dark")]
+-def canister():
+-    return [box([5, 1, 5], [11, 11, 11], "red"), box([4.8, 3, 4.8], [11.2, 4, 11.2], "dark"),
+-            box([4.8, 8, 4.8], [11.2, 9, 11.2], "hazard"), box([6, 11, 6], [10, 12, 10], "steel"),
+-            box([7, 12, 7], [9, 14, 9], "brass")]
+ 
+ def item_json(base, stages):
+     model = {"type": "minecraft:model", "model": f"laststand:item/{base}"}
+@@ -144,7 +140,6 @@ lamp("lamp_off", (45, 46, 52), (22, 23, 27))
+ weapon("grenade_launcher", launcher(), "lamp_orange", disp(0.55, [0.5, 0.5, 0]))
+ weapon("flamethrower", flamer(), "lamp_green", disp(0.55, [0.5, 1, 0]))
+ simple("grenade_shell", shell(), disp(1.2, [0, 0, 0]))
+-simple("fuel_canister", canister(), disp(1.0, [0, 0, 0], 0.6))
+ print("ok")
+ 
+ # ---- BetterModel effect models (.bbmodel). Forward is -Z, origin is the tracker location, 16 units = 1 block ----

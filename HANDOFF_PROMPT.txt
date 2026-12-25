@@ -1,0 +1,73 @@
+# Handoff Prompt – Live Verification Phase
+
+## Goal
+Run the remaining open‑issue tests on a live Paper server (with LastStand plugin loaded) and verify the behavior described in the verification plan.
+
+## Prerequisites
+1. **Java 25** – ensure `JAVA_HOME` points to a Temurin/Zulu 25 installation (e.g., `C:\Tools\Java\zulu25`).
+2. **Gradle** – `.\gradlew.bat` is already configured; `build` and `test` must pass (they do).
+3. **Paper server** – start a Paper instance with the LastStand plugin (`craftwire server_process` or start your existing server).
+
+## Steps
+
+1. **Start the server**  
+   ```powershell
+   cd C:\Projects\last-stand
+   # If you have a local Paper jar, run it; otherwise use Craftwire to launch a test instance:
+   # Example (requires craftwire skill):
+   #   skill("craftwire") → list_instances → server_process start
+   # Then ensure the plugin loads:
+   #   /laststand reload
+   ```
+
+2. **Verify server is alive**  
+   - Connect via Minecraft client (or use a headless client for automated checks).  
+   - Run `/laststand status` – you should see the current map, phase, and that `modifiers.enabled` is `true` by default.
+
+3. **Execute verification items in order** (cheapest → hardest):
+   1. **#9 – Modifier gating**  
+      - Set `modifiers.enabled: false` in `config.yml` (or via `/laststand config set modifiers.enabled false`).  
+      - Run `/laststand modifier fog` while the match is in the **day** phase.  
+      - Expect: `Modifiers are disabled`.  
+      - Re‑enable (`true`) → `/laststand modifier fog` should reply `Tonight: FOG`.  
+
+   - **#8 – Bomber bookkeeping**  
+      - Spawn a bomber, let it explode near a shop or arena edge.  
+      - Check `/laststand status` (or the boss‑bar / max‑alive count) – bomber count should drop by one.  
+      - Verify that the zombie status (e.g., health bar) reflects the reduced count.
+
+   - **#4 – Dev‑command sanity**  
+      - Run `/laststand foo` → should print a usage line.  
+      - Run `testmap` → ensure no blocks remain outside the arena’s north/south overhang.  
+      - Run `firstmap` → verify the first‑map slab is placed at `z = 9` (not overwriting the shop wall).  
+      - Break a placed block with a full inventory → confirm the item drops and the player’s inventory stays unchanged.
+
+   - **#12 – Shop reopen after close**  
+      - Open the shop, buy an item, then press **E** to close the shop.  
+      - Attempt another purchase – the shop should stay closed (no reopen).  
+
+   - **#7 – Kit & catch‑up cash once per match**  
+      - Join a match, leave, then re‑join.  
+      - Verify the starter kit is given **once** and the catch‑up cash is added **once** (check player balance).  
+
+   - **#11 – Armor slot fill**  
+      - Wear only a helmet, purchase the full iron armor set.  
+      - Confirm the helmet remains unchanged and the other three slots are filled.
+
+   - **#1 – Pure rules (already compiled)**  
+      - These are unit‑tested; no live check needed beyond confirming the build passes.
+
+4. **Record results**  
+   - Take screenshots or note any failures.  
+   - Update `CHANGELOG.md` under `[Unreleased] Fixed` with the bullet points from the verification plan (Task 8).
+
+5. **Finalize**  
+   - Commit any additional changes (e.g., config tweaks).  
+   - Push to `feature/shop-and-zombies` and open the PR as described in the plan.  
+   - Request a review, ensure CI is green, then merge.
+
+## Rollback
+If any test fails, revert the specific commit that introduced the change, rebuild, and re‑run the verification step.
+
+---  
+**When you’re ready, start the server and begin with #9.**
