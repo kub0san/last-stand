@@ -59,10 +59,13 @@ public final class Game implements ZombieHooks {
     private final Advancements advancements;
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private final int glowSeconds, removeSeconds;
+    private final int nightSpawnDelaySeconds;
+    private int nightStartedAt;
     private final Random random = new Random();
     private BukkitTask task, skyTask, dawnClearTask;
     private double healthMultiplier = 1;
     private int bossesLeft, endingIn, heartbeatWait;
+    private int nightSpawnDelayLeft;
     private boolean dryRun;
     private boolean fogStorm;
     private Modifier modifier = Modifier.NONE;
@@ -96,7 +99,7 @@ public final class Game implements ZombieHooks {
         nightBonus = cfg.getInt("shop.night-bonus", 100);
         shopRange = cfg.getInt("shop.range", 12);
         zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
-        match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 60),
+        match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 300),
                 cfg.getInt("match.shop-health", 1000),
                 cfg.getInt("match.night-base-seconds", 60), cfg.getInt("match.night-growth-seconds", 24),
                 cfg.getInt("match.night-max-seconds", 400));
@@ -106,6 +109,7 @@ public final class Game implements ZombieHooks {
         bleedSeconds = cfg.getInt("match.bleed-seconds", 30);
         glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
         removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
+        nightSpawnDelaySeconds = cfg.getInt("match.night-spawn-delay-seconds", 10);
         // player spawn is derived from the active map definition
     }
 
@@ -301,7 +305,12 @@ public final class Game implements ZombieHooks {
         players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
         if (match.phase() == Match.Phase.NIGHT) {
-            spawnDrip();
+            if (nightSpawnDelayLeft > 0) {
+                nightSpawnDelayLeft--;
+            }
+            if (nightSpawnDelayLeft == 0) {
+                spawnDrip();
+            }
             cullStragglers();
         }
         int standing = dryRun ? 1
@@ -362,6 +371,7 @@ public final class Game implements ZombieHooks {
             zombies.clear();
             zombies.sunburn(false);
         }
+        nightSpawnDelayLeft = nightSpawnDelaySeconds;
         zombies.context(match.night(), modifier.name());
         Wave wave = modifier.apply(Wave.of(match.night(), players.size()));
         List<ZombieType> list = new ArrayList<>(

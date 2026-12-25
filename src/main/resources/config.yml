@@ -9,10 +9,11 @@ hub:
 
 match:
   nights: 15
-  day-seconds: 60
+  day-seconds: 300
   night-base-seconds: 60    # night 1 length
   night-growth-seconds: 24  # added per night
   night-max-seconds: 400    # cap (~6.6 min)
+  night-spawn-delay-seconds: 10   # seconds into night before zombies start spawning
   shop-health: 1000
   shop-hit: 5
   max-alive: 30
