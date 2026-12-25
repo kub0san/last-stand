@@ -234,9 +234,8 @@ PUFF, HOT, EMBER = [0, 0, 16, 16], [17, 1, 30, 6], [17, 9, 30, 14]
 
 def cube(name, frm, to, uv):
     origin = [(a + b) / 2 for a, b in zip(frm, to)]
-    size = [b - a for a, b in zip(frm, to)]
-    sides = {"north": (0, 1), "south": (0, 1), "east": (2, 1), "west": (2, 1), "up": (0, 2), "down": (0, 2)}
-    faces = {f: {"uv": uv, "texture": 0} for f, (a, b) in sides.items() if size[a] > 0 and size[b] > 0}
+    sides = ("north", "south", "east", "west", "up", "down")
+    faces = {f: {"uv": uv, "texture": 0} for f in sides}
     return {"name": name, "uuid": uid(name), "type": "cube", "from": frm, "to": to, "origin": origin,
             "rotation": [0, 0, 0], "light_emission": 15, "faces": faces}
 

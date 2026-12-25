@@ -1,5 +1,5 @@
 # Last Stand global config. Map data lives in plugins/LastStand/maps/<id>/map.yml
-active-map: subway
+active-map: testmap
 
 hub:
   world: world

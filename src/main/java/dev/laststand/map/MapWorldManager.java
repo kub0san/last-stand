@@ -77,10 +77,24 @@ public final class MapWorldManager {
         }
         World world = creator.createWorld();
         if (world == null) throw new IllegalStateException("Could not load world " + name);
+        if (!hasLevel) buildTestFloor(world, def);
         // Marker must be on the actual folder Bukkit created/loaded.
         writeOwnershipMarker(def, world.getWorldFolder());
         lockDown(world);
         return world;
+    }
+
+    /** Builds a simple flat floor for a fresh void test world so spawn points are usable. */
+    private void buildTestFloor(World world, MapDefinition def) {
+        int y = def.playerSpawn().y() - 1;
+        BlockPos min = def.bounds().min();
+        BlockPos max = def.bounds().max();
+        for (int x = min.x(); x <= max.x(); x++) {
+            for (int z = min.z(); z <= max.z(); z++) {
+                world.getBlockAt(x, y, z).setType(org.bukkit.Material.STONE, false);
+            }
+        }
+        plugin.getLogger().info("Built test floor for map " + def.id() + " at y=" + y);
     }
 
     File resolveWorldFolder(String worldName) {

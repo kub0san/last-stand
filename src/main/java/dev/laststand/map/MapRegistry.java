@@ -131,18 +131,18 @@ public final class MapRegistry {
         MapDefinition def = maps.get(activeId);
         if (def == null) {
             throw new IllegalStateException("No active map found. Configure active-map in config.yml and add maps/<id>/map.yml under "
-                    + mapsDir.getPath() + " (a bundled subway map is installed automatically on clean setups).");
+                    + mapsDir.getPath() + " (a bundled test map is installed automatically on clean setups).");
         }
         return def;
     }
 
     private void installBundledDefaults() {
-        File subway = new File(mapsDir, "subway/map.yml");
-        if (subway.isFile()) return;
+        File testmap = new File(mapsDir, "testmap/map.yml");
+        if (testmap.isFile()) return;
         try {
             if (!mapsDir.exists() && !mapsDir.mkdirs()) return;
             // saveResource writes to plugin data folder relative path
-            plugin.saveResource("maps/subway/map.yml", false);
+            plugin.saveResource("maps/testmap/map.yml", false);
         } catch (IllegalArgumentException ignored) {
             // resource not bundled in this build
         } catch (Exception e) {
