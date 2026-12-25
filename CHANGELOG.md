@@ -57,6 +57,9 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Recovery: a failed backup deletion now marks the recovery pending and blocks/kicks the player on join; same-boot retries delete the stale backup without reapplying it, while a new boot reapplies it before retrying. Multi-player match start now writes all backups in one atomic batch, rolling back every entry if any write fails, so a late failure cannot leave orphaned backups.
 - Hanging entities: only participant-caused breaks are cancelled during a match via `HangingBreakByEntityEvent`; explosions remain protected by the existing handler, and other removers follow the documented map-integrity policy.
 - Maps: spawn groups reject negative surface rise/drop values instead of silently disagreeing with the resolver.
+- Sunrise: zombies are switched to daylight burning at sunrise and burn out naturally; the old hard clear 9 s after sunrise is now a 40 s backstop only for zombies that could not burn.
+- Weapons: Grenade Launcher/M203 auto-reload is configurable (`auto-reload`, default true); a failed reload reports out-of-ammo instead of failing silently, and the progress text is cancelled when the reload actually ends (switch, down, disconnect).
+- Match cap: the Brute now waits for a free slot under `match.max-alive` rather than spawning above the cap.
 
 ## [0.1.0] - Unreleased
 

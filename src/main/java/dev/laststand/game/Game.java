@@ -397,7 +397,9 @@ public final class Game implements ZombieHooks {
         for (int i = 0; i < drip && alive < maxAlive && !mix.isEmpty(); i++, alive++) {
             zombies.spawn(mix.get(random.nextInt(mix.size())), healthMultiplier);
         }
-        if (bossesLeft > 0 && total - left >= total / 2) {
+        // Respect max-alive: if the horde is at the cap the boss waits for a free slot
+        // (bossesLeft stays set) instead of pushing the count past the configured limit.
+        if (bossesLeft > 0 && total - left >= total / 2 && alive < maxAlive) {
             zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, standingCount())));
             bossesLeft--;
         }
@@ -449,13 +451,17 @@ public final class Game implements ZombieHooks {
 
     private void startDay() {
         zombies.sunburn(true);
+        // Zombies are spawned with daylight burning disabled; enable it now so the horde
+        // burns visibly instead of being removed before it can burn.
+        zombies.setBurnInDay(true);
         fadeTime(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> arena.world().setTime(SkyTime.DAY));
-        // Six seconds of fade, then three more of burning before the leftovers are cleared.
+        // Burning removes the horde; this is only a backstop for zombies that could not burn
+        // (e.g. stuck underground), well after they should be gone.
         dawnClearTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             zombies.clear();
             zombies.sunburn(false);
             dawnClearTask = null;
-        }, 9 * 20L);
+        }, 40 * 20L);
         ready.clear();
         advancements.recordAll(players.values().stream()
                 .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
