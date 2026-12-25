@@ -23,6 +23,7 @@ import dev.laststand.store.StateStore;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
+import dev.laststand.weapon.HitscanGun;
 import dev.laststand.weapon.Gun;
 import dev.laststand.zombie.*;
 import java.util.*;
@@ -72,6 +73,7 @@ public final class Game implements ZombieHooks {
     private final int nightBonus, shopRange;
     private GrenadeLauncher grenade;
     private Flamethrower flame;
+    private HitscanGun m9, m1911, skorpion;
     private Arsenal arsenal;
     private AmmoBox ammoBox;
     /** Ammo of players who left mid-match, so rejoining is not a free refill. */
@@ -107,9 +109,13 @@ public final class Game implements ZombieHooks {
         // player spawn is derived from the active map definition
     }
 
-    public void weapons(GrenadeLauncher grenade, Flamethrower flame) {
+    public void weapons(GrenadeLauncher grenade, Flamethrower flame,
+                        HitscanGun m9, HitscanGun m1911, HitscanGun skorpion) {
         this.grenade = grenade;
         this.flame = flame;
+        this.m9 = m9;
+        this.m1911 = m1911;
+        this.skorpion = skorpion;
     }
 
     public void ammo(Arsenal arsenal, AmmoBox ammoBox) {
@@ -257,6 +263,9 @@ public final class Game implements ZombieHooks {
         zombies.sunburn(false);
         if (grenade != null) grenade.clear();
         if (flame != null) flame.clear();
+        if (m9 != null) m9.clear();
+        if (m1911 != null) m1911.clear();
+        if (skorpion != null) skorpion.clear();
         if (arsenal != null) arsenal.clear();
         savedAmmo.clear();
         mix = List.of();
@@ -515,8 +524,9 @@ public final class Game implements ZombieHooks {
             meta.lore(List.of(Component.text("Right-click by day near the core")));
             meta.getPersistentDataContainer().set(shopKey, PersistentDataType.BYTE, (byte) 1);
         });
-        List<ItemStack> kit = new ArrayList<>(List.of(new ItemStack(Material.STONE_SWORD),
-                new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
+        List<ItemStack> kit = new ArrayList<>();
+        kit.add(m9 != null && m9.enabled() ? m9.item() : new ItemStack(Material.STONE_SWORD));
+        kit.addAll(List.of(new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
                 new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8), token));
         if (grenade.enabled()) kit.add(grenade.item());
         if (flame.enabled()) kit.add(flame.item());
@@ -568,7 +578,8 @@ public final class Game implements ZombieHooks {
     void openShop(Player player) {
         String refusal = shopRefusal(player);
         if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
-        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), this::price).getInventory());
+        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), this::price,
+                this::shopIcon).getInventory());
     }
 
     void buy(Player player, ShopItem item) {
@@ -604,12 +615,26 @@ public final class Game implements ZombieHooks {
             if (fill[1]) inv.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
             if (fill[2]) inv.setLeggings(new ItemStack(Material.IRON_LEGGINGS));
             if (fill[3]) inv.setBoots(new ItemStack(Material.IRON_BOOTS));
+        } else if (item == ShopItem.M1911 || item == ShopItem.SKORPION) {
+            HitscanGun gun = item == ShopItem.M1911 ? m1911 : skorpion;
+            if (gun == null || !gun.enabled()) return "That weapon is disabled";
+            ItemStack weapon = gun.item();
+            if (!fits(inv, weapon, 1)) return "Your inventory is full";
+            inv.addItem(weapon);
         } else {
             if (!fits(inv, new ItemStack(item.icon), item.amount)) return "Your inventory is full";
             inv.addItem(new ItemStack(item.icon, item.amount));
         }
         wallet.spend(id, price);
         return null;
+    }
+
+    private ItemStack shopIcon(ShopItem item) {
+        return switch (item) {
+            case M1911 -> m1911.item();
+            case SKORPION -> skorpion.item();
+            default -> new ItemStack(item.icon, item.amount);
+        };
     }
 
     /** @return helmet, chestplate, leggings, boots occupied, in that order */

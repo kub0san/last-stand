@@ -6,6 +6,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Added
 
+- Early-game hitscan guns: M9 pistol in the starting kit (replaces the stone sword), M1911 ($300) and Skorpion SMG ($450) sold in the shop. Damage, range falloff, spread/flare, magazines, reserve, supply cost and reload times are configurable under `weapons`.
 - Shared ammo system: magazine and reserve per gun, one team ammo box restocked in the shop. Fuel canisters and free dawn ammo are removed.
 - Zombies emerge from the ground with block particles and a dig sound instead of popping in; `zombies.spawn-animation-ticks` sets the length (`0` disables).
 - Grenade Launcher and Flamethrower kit weapons: a ballistic snowball-tossed charge with an area blast, and a short-range flame cone with burn over time. Ammo/fuel are carried on the item with dawn refills and every number is configurable under `weapons`. Both damage only managed zombies and never blocks, players or the arena.

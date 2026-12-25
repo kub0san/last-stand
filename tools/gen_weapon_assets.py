@@ -104,6 +104,50 @@ def flamer():
         e.append(box([4.7, 3.5, z], [5, 5.5, z + 1.4], None, f"l{n+1}"))
         e.append(box([11, 3.5, z], [11.3, 5.5, z + 1.4], None, f"l{n+1}"))
     return e
+def m9():
+    e = [box([7.4, 9.2, -4.5], [8.6, 10.6, 3], "gunmetal"),      # slide
+         box([7.6, 8.4, -5.5], [8.4, 9.6, -4.5], "muzzle"),      # barrel tip
+         box([7.3, 8.2, -1], [8.7, 9.2, 3.5], "dark"),            # frame
+         box([7.3, 3.0, 2.2], [8.7, 8.2, 4.8], "grip"),           # grip
+         box([7.6, 7.2, -0.2], [8.4, 8.2, 2.2], "dark"),          # trigger guard
+         box([7.7, 10.6, -4.2], [8.3, 11.1, -3.6], "steel"),      # front sight
+         box([7.6, 10.6, 2.2], [8.4, 11.2, 2.8], "steel")]        # rear sight
+    for n in range(4):
+        z = 0.2 + n * 0.7
+        e.append(box([7.15, 9.5, z], [7.4, 10.3, z + 0.45], None, f"l{n+1}"))
+        e.append(box([8.6, 9.5, z], [8.85, 10.3, z + 0.45], None, f"l{n+1}"))
+    return e
+def m1911():
+    e = [box([7.2, 9.2, -4.5], [8.8, 10.9, 3.5], "steel"),       # slide
+         box([7.5, 8.2, -5.8], [8.5, 9.6, -4.5], "gunmetal"),    # barrel tip
+         box([7.3, 8.1, -1], [8.7, 9.2, 4], "dark"),              # frame
+         box([7.2, 2.6, 2.6], [8.8, 8.1, 5.4], "grip"),           # grip
+         box([7.3, 3.2, 2.9], [8.7, 4.2, 5.1], "brass"),          # grip band
+         box([7.5, 7.0, -0.3], [8.5, 8.1, 2.6], "dark"),          # trigger guard
+         box([7.7, 10.9, -4.2], [8.3, 11.5, -3.6], "steel"),      # front sight
+         box([7.5, 10.9, 2.6], [8.5, 11.6, 3.2], "steel")]        # rear sight
+    for n in range(4):
+        z = 0.2 + n * 0.75
+        e.append(box([6.95, 9.5, z], [7.2, 10.4, z + 0.5], None, f"l{n+1}"))
+        e.append(box([8.8, 9.5, z], [9.05, 10.4, z + 0.5], None, f"l{n+1}"))
+    return e
+def skorpion():
+    e = [box([7.5, 8.8, -8], [8.5, 9.8, -2.5], "gunmetal"),      # barrel
+         box([7.3, 8.6, -8.4], [8.7, 10.0, -8], "muzzle"),
+         box([6.8, 9.2, -2.5], [9.2, 11.2, 6.5], "dark"),         # receiver
+         box([7.0, 7.4, -2.0], [9.0, 9.2, 4.5], "gunmetal"),      # lower
+         box([7.3, 2.4, 0.2], [8.7, 7.4, 2.2], "steel"),          # magazine
+         box([7.2, 5.4, 2.2], [8.8, 6.0, 4.4], "dark"),
+         box([7.1, 3.0, 4.2], [8.9, 7.4, 7.0], "grip"),           # grip
+         box([7.4, 9.6, 6.5], [8.6, 10.6, 11.5], "dark"),         # folded wire stock
+         box([7.0, 8.6, 11.0], [9.0, 11.4, 12.0], "grip"),
+         box([7.7, 11.2, -2.2], [8.3, 11.8, -1.6], "steel"),      # front sight
+         box([7.4, 11.2, 5.0], [8.6, 11.8, 5.8], "steel")]        # rear sight
+    for n in range(4):
+        z = 0.6 + n * 1.1
+        e.append(box([6.55, 9.8, z], [6.8, 10.6, z + 0.6], None, f"l{n+1}"))
+        e.append(box([9.2, 9.8, z], [9.45, 10.6, z + 0.6], None, f"l{n+1}"))
+    return e
 def shell():
     return [box([6, 6, 5], [10, 10, 10], "olive"), box([6.5, 6.5, 3], [9.5, 9.5, 5], "steel"),
             box([7, 7, 2], [9, 9, 3], "orange"), box([5.8, 5.8, 8], [10.2, 10.2, 9], "brass"),
@@ -139,6 +183,9 @@ lamp("lamp_green", (90, 230, 130), (25, 100, 55))
 lamp("lamp_off", (45, 46, 52), (22, 23, 27))
 weapon("grenade_launcher", launcher(), "lamp_orange", disp(0.55, [0.5, 0.5, 0]))
 weapon("flamethrower", flamer(), "lamp_green", disp(0.55, [0.5, 1, 0]))
+weapon("m9", m9(), "lamp_green", disp(0.85, [1.5, 2.5, 0]))
+weapon("m1911", m1911(), "lamp_orange", disp(0.85, [1.5, 2.5, 0]))
+weapon("skorpion", skorpion(), "lamp_green", disp(0.8, [1.5, 2.0, 0]))
 simple("grenade_shell", shell(), disp(1.2, [0, 0, 0]))
 print("ok")
 

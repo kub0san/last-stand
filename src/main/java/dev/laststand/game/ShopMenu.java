@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -12,10 +13,10 @@ import org.bukkit.inventory.ItemStack;
 final class ShopMenu implements InventoryHolder {
     private final Inventory inventory;
 
-    ShopMenu(int cash, ToIntFunction<ShopItem> price) {
+    ShopMenu(int cash, ToIntFunction<ShopItem> price, Function<ShopItem, ItemStack> iconFor) {
         inventory = Bukkit.createInventory(this, 18, Component.text("Shop - you have $" + cash));
         for (ShopItem item : ShopItem.values()) {
-            ItemStack icon = new ItemStack(item.icon, item.amount);
+            ItemStack icon = iconFor.apply(item);
             icon.editMeta(meta -> {
                 meta.displayName(Component.text(item.label));
                 meta.lore(List.of(Component.text(item.description),

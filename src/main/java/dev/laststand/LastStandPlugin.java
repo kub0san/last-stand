@@ -23,8 +23,11 @@ import dev.laststand.weapon.FlameListener;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.weapon.GrenadeListener;
+import dev.laststand.weapon.HitscanGun;
+import dev.laststand.weapon.HitscanListener;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.Objects;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -100,7 +103,13 @@ public final class LastStandPlugin extends JavaPlugin {
                 modelManager, arsenal);
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
                 modelManager, arsenal);
-        game.weapons(grenade, flame);
+        HitscanGun m9 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, "m9", "M9",
+                Material.PAPER, 0x9FB0C4, false, 1.6f);
+        HitscanGun m1911 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, "m1911", "M1911",
+                Material.PAPER, 0xE0B45A, false, 1.2f);
+        HitscanGun skorpion = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, "skorpion",
+                "Skorpion", Material.PAPER, 0xA8C27A, true, 1.9f);
+        game.weapons(grenade, flame, m9, m1911, skorpion);
         ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify);
         game.ammo(arsenal, ammoBox);
         ammoBox.start();
@@ -111,11 +120,15 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(buildPieces, this);
         getServer().getPluginManager().registerEvents(new GrenadeListener(grenade), this);
         getServer().getPluginManager().registerEvents(new FlameListener(flame), this);
+        getServer().getPluginManager().registerEvents(new HitscanListener(arsenal), this);
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
-        PacketSupport.install(this, flame::sawUse, game::inMatch);
+        PacketSupport.install(this, uuid -> {
+            flame.sawUse(uuid);
+            skorpion.sawUse(uuid);
+        }, game::inMatch);
         MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces);
         DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, lifecycle, this, ammoBox);
         var command = Objects.requireNonNull(getCommand("laststand"));

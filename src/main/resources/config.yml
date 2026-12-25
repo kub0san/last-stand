@@ -84,3 +84,39 @@ weapons:
     fuel-consumption-per-second: 20
     knockback: 0.15
     damage-interval-ticks: 5
+  m9:
+    enabled: true
+    damage: 6.0
+    range: 30.0
+    min-damage: 0.6        # damage multiplier at max range
+    spread: 1.0            # degrees
+    fire-interval-ticks: 5
+    magazine: 15
+    reserve-ammo: 45
+    supply-per-round: 0.5
+    reload-seconds: 1.5
+  m1911:
+    enabled: true
+    damage: 9.0
+    range: 32.0
+    min-damage: 0.6
+    spread: 0.6
+    fire-interval-ticks: 8
+    magazine: 7
+    reserve-ammo: 28
+    supply-per-round: 1.0
+    reload-seconds: 1.9
+  skorpion:
+    enabled: true
+    damage: 2.5
+    range: 20.0
+    min-damage: 0.4
+    spread: 2.5
+    bloom-per-shot: 0.25
+    max-spread: 3.5        # added bloom cap (spread reaches 6.0)
+    bloom-reset-ticks: 15
+    fire-interval-ticks: 2
+    magazine: 20
+    reserve-ammo: 60
+    supply-per-round: 0.25
+    reload-seconds: 2.2

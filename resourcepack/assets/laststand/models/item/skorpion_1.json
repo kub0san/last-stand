@@ -1,0 +1,9 @@
+{
+ "parent": "laststand:item/skorpion",
+ "textures": {
+  "l1": "laststand:item/lamp_green",
+  "l2": "laststand:item/lamp_off",
+  "l3": "laststand:item/lamp_off",
+  "l4": "laststand:item/lamp_off"
+ }
+}
