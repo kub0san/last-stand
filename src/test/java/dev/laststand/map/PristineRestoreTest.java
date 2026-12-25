@@ -89,14 +89,44 @@ class PristineRestoreTest {
 
     @Test
     void rollbackKeepsBackupWhenLiveCopyFails() throws IOException {
-        Path live = world("live", "BROKEN");
+        Path live = root.resolve("live");
+        Files.createDirectories(live);
+        Files.writeString(live.resolve("partial.txt"), "half"); // no level.dat
         Path backup = world("live.restore_bak", "OLD");
-        // Make live a file-less dir is fine; rollback copies backup over live.
-        // Simulate by making backup unreadable is OS-specific; instead test normal rollback keeps backup? no.
-        // Test the contract: rollback restores backup content and removes broken live.
+        Path staging = root.resolve("live.restore_tmp");
+
+        PristineRestore failing = new PristineRestore((src, dst) -> {
+            Files.createDirectories(dst);
+            Files.writeString(dst.resolve("partial.tmp"), "PARTIAL");
+            throw new IOException("simulated copy failure");
+        });
+        IOException ex = assertThrows(IOException.class, () -> failing.rollback(live, backup));
+        assertTrue(ex.getMessage().contains("simulated copy failure") || ex.getMessage().contains("Rollback copy"));
+        // backup must remain intact for retry
+        assertEquals("OLD", Files.readString(backup.resolve("level.dat")));
+        // live was not restored to a valid world
+        assertNotEquals("OLD", Files.exists(live.resolve("level.dat")) ? Files.readString(live.resolve("level.dat")) : "");
+
+        // retry with real copier succeeds
+        PristineRestore retry = new PristineRestore();
+        retry.rollback(live, backup);
+        assertEquals("OLD", Files.readString(live.resolve("level.dat")));
+        assertFalse(Files.exists(backup));
+    }
+
+    @Test
+    void rollbackMovesAsideExistingValidRecoveryDir() throws IOException {
+        Path live = root.resolve("live");
+        Files.createDirectories(live);
+        Files.writeString(live.resolve("junk.txt"), "junk"); // no level.dat
+        Path backup = world("live.restore_bak", "OLD");
+        // existing valid recovery dir from a previous interrupted attempt
+        world("live.restore_failed", "PREVIOUS");
+
         PristineRestore tx = new PristineRestore();
         tx.rollback(live, backup);
         assertEquals("OLD", Files.readString(live.resolve("level.dat")));
-        assertFalse(Files.exists(backup)); // rollback completed successfully
+        assertTrue(Files.isRegularFile(root.resolve("live.restore_failed").resolve("level.dat")),
+                "existing valid recovery dir must not be deleted");
     }
 }
