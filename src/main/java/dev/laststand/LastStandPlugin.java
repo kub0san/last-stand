@@ -61,10 +61,14 @@ public final class LastStandPlugin extends JavaPlugin {
             return;
         }
         if (!worlds.hasSafePlayerSpawn(def, world)) {
-            getLogger().severe("Map " + def.id() + " has no safe player spawn near " + def.playerSpawn()
-                    + ". Import a prebuilt world into maps/" + def.id() + "/world or pristine.zip, or fix player-spawns in map.yml");
-            getServer().getPluginManager().disablePlugin(this);
-            return;
+            String msg = "Map " + def.id() + " has no safe player spawn near " + def.playerSpawn()
+                    + ". Import a prebuilt world into maps/" + def.id() + "/world or pristine.zip, or fix player-spawns in map.yml";
+            if (worlds.hasPristine(def)) {
+                getLogger().severe(msg);
+                getServer().getPluginManager().disablePlugin(this);
+                return;
+            }
+            getLogger().warning(msg + " (no pristine world found; enabling for setup/import only)");
         }
 
         PackBootstrap.Result packed = PackBootstrap.init(this);
