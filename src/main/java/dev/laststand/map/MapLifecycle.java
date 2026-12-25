@@ -64,25 +64,27 @@ public final class MapLifecycle {
             return "Could not activate " + next.id() + ": " + e.getMessage();
         }
 
-        String evacError = evacuate(oldWorld.getPlayers(), destination);
-        if (evacError != null) return "Map switch aborted: " + evacError + " (old map intact)";
+        EvacResult evac = evacuate(new ArrayList<>(oldWorld.getPlayers()), destination);
+        if (!evac.ok()) return "Map switch aborted: " + evac.error() + " (old map intact)";
 
         // Destructive teardown only after evacuation succeeded.
-        game.stop();
-        zombies.clear();
-        arena.removePlaced();
-        buildPieces.clearAll();
-        store.flush(oldWorld, arena.placed());
-        arena.releaseChunks(plugin);
-
-        arena.bind(next, nextWorld);
-        arena.holdChunks(plugin);
-        store.rebind(plugin, nextWorld, arena.placed());
-        store.clearLeftoverBlocks(nextWorld);
-        lockout.rebind(nextWorld);
-        registry.setActiveId(next.id());
-        plugin.getConfig().set("active-map", next.id());
-        plugin.saveConfig();
+        try {
+            teardownRuntime(oldWorld);
+            arena.bind(next, nextWorld);
+            arena.holdChunks(plugin);
+            store.rebind(plugin, nextWorld, arena.placed());
+            store.clearLeftoverBlocks(nextWorld);
+            lockout.rebind(nextWorld);
+            registry.setActiveId(next.id());
+            plugin.getConfig().set("active-map", next.id());
+            plugin.saveConfig();
+        } catch (Exception e) {
+            // Best-effort recovery: keep players on next world, restore runtime binding.
+            try {
+                restoreOldRuntime(oldDef);
+            } catch (Exception ignored) {}
+            return "Map switch failed after evacuation: " + e.getMessage() + " (players moved to " + nextWorld.getName() + ")";
+        }
 
         if (oldWorld != null && !oldWorld.equals(nextWorld) && !worlds.isProtected(oldWorld.getName())) {
             if (!Bukkit.unloadWorld(oldWorld, true)) {
@@ -113,32 +115,30 @@ public final class MapLifecycle {
         World oldWorld = arena.world();
 
         if (!worlds.hasPristine(def)) {
-            game.stop();
-            zombies.clear();
-            arena.removePlaced();
-            buildPieces.clearAll();
-            store.flush(oldWorld, arena.placed());
+            teardownRuntime(oldWorld);
             sweepEntities(oldWorld, def);
             return "Soft reset complete (no pristine world source found for " + def.id() + "; add maps/" + def.id() + "/world or pristine.zip for full restoration)";
         }
 
         World hub = hubWorld();
+        if (hub == null) return "Regeneration aborted: configured hub world is not loaded";
+        if (hub.equals(oldWorld)) return "Regeneration aborted: hub world cannot be the active map world";
         Location evac = hub.getSpawnLocation().add(0.5, 1, 0.5);
-        String evacError = evacuate(oldWorld.getPlayers(), evac);
-        if (evacError != null) return "Regeneration aborted: " + evacError + " (old map intact)";
 
-        game.stop();
-        zombies.clear();
-        arena.removePlaced();
-        buildPieces.clearAll();
-        store.flush(oldWorld, arena.placed());
+        EvacResult evacResult = evacuate(new ArrayList<>(oldWorld.getPlayers()), evac);
+        if (!evacResult.ok()) return "Regeneration aborted: " + evacResult.error() + " (old map intact)";
+
+        // Unload before mutating runtime state. If unload fails, keep runtime intact.
+        store.flush(oldWorld, arena.placed()); // disk snapshot only
         arena.releaseChunks(plugin);
-
         String name = oldWorld.getName();
         if (!Bukkit.unloadWorld(oldWorld, false)) {
-            arena.holdChunks(plugin); // old runtime stays usable
+            arena.holdChunks(plugin);
             return "Could not unload world " + name + " for regeneration (old map intact)";
         }
+
+        // World is unloaded: clear in-memory runtime only (no world block operations).
+        clearRuntimeMemory();
 
         try {
             worlds.restoreFromPristine(def);
@@ -163,7 +163,26 @@ public final class MapLifecycle {
     private World hubWorld() {
         String name = plugin.getConfig().getString("hub.world", "world");
         World hub = Bukkit.getWorld(name);
-        return hub == null ? Bukkit.getWorlds().get(0) : hub;
+        if (hub != null) return hub;
+        plugin.getLogger().warning("Configured hub.world '" + name + "' is not loaded; regeneration needs an explicit hub world");
+        return null;
+    }
+
+    private void teardownRuntime(World world) {
+        game.stop();
+        zombies.clear();
+        arena.removePlaced();
+        buildPieces.clearAll();
+        store.flush(world, arena.placed());
+        arena.releaseChunks(plugin);
+    }
+
+    private void clearRuntimeMemory() {
+        // World already unloaded: avoid any block/entity operations against it.
+        arena.placed().clear(); // so Game.stop()/removePlaced() touches no world blocks
+        game.stop();
+        zombies.clear();
+        buildPieces.clearAll();
     }
 
     private void restoreOldRuntime(MapDefinition def) {
@@ -179,17 +198,38 @@ public final class MapLifecycle {
     }
 
     /** Checks every teleport and verifies destination world; rolls back already-moved players on failure. */
-    private String evacuate(java.util.Collection<? extends Player> players, Location destination) {
+    private EvacResult evacuate(java.util.List<Player> players, Location destination) {
         Map<Player, Location> moved = new LinkedHashMap<>();
-        for (Player p : new ArrayList<>(players)) {
+        for (Player p : players) {
             Location before = p.getLocation().clone();
-            if (!p.teleport(destination) || !p.getWorld().equals(destination.getWorld())) {
-                moved.forEach((q, loc) -> q.teleport(loc));
-                return "could not evacuate player " + p.getName();
+            boolean teleported = p.teleport(destination);
+            boolean arrived = teleported && p.getWorld().equals(destination.getWorld());
+            if (!arrived) {
+                // Best effort: return player that may have partially moved, then previous ones.
+                if (teleported && !p.getWorld().equals(before.getWorld())) {
+                    p.teleport(before);
+                }
+                rollbackEvac(moved);
+                return EvacResult.fail("could not evacuate player " + p.getName());
             }
             moved.put(p, before);
         }
-        return null;
+        return EvacResult.success();
+    }
+
+    private void rollbackEvac(Map<Player, Location> moved) {
+        // reverse order
+        java.util.List<Map.Entry<Player, Location>> entries = new ArrayList<>(moved.entrySet());
+        java.util.Collections.reverse(entries);
+        for (Map.Entry<Player, Location> e : entries) {
+            try {
+                if (!e.getKey().teleport(e.getValue())) {
+                    plugin.getLogger().warning("Could not roll back evacuation for " + e.getKey().getName());
+                }
+            } catch (Exception ex) {
+                plugin.getLogger().warning("Could not roll back evacuation for " + e.getKey().getName() + ": " + ex.getMessage());
+            }
+        }
     }
 
     private void sweepEntities(World world, MapDefinition def) {
@@ -202,5 +242,10 @@ public final class MapLifecycle {
                     || e instanceof org.bukkit.entity.FallingBlock || e instanceof org.bukkit.entity.AreaEffectCloud
                     || e instanceof org.bukkit.entity.EvokerFangs) e.remove();
         }
+    }
+
+    private record EvacResult(boolean ok, String error) {
+        static EvacResult success() { return new EvacResult(true, null); }
+        static EvacResult fail(String error) { return new EvacResult(false, error); }
     }
 }
