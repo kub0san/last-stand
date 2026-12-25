@@ -133,9 +133,9 @@ public final class Game implements ZombieHooks {
         participantIds.add(player.getUniqueId());
         if (match.running()) {
             enter(p);
-            // The kit is safe to repeat: it only leaves with the restored pre-match inventory.
-            p.give(kit());
+            // Grant kit/catch-up once per match; rejoin keeps restored inventory.
             if (granted.add(player.getUniqueId())) {
+                p.give(kit());
                 wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
             }
             if (match.phase() == Match.Phase.NIGHT) p.out();
@@ -312,7 +312,7 @@ public final class Game implements ZombieHooks {
             long idle = zombies.idleTicks(z);
             if (idle >= removeSeconds * 20L) {
                 if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
-                else z.remove();
+                else { zombies.forget(z); z.remove(); }
             } else {
                 z.setGlowing(idle >= glowSeconds * 20L); // clears again once it makes progress
             }
