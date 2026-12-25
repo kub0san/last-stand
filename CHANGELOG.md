@@ -51,6 +51,9 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Dev: bad `/laststand` arguments print the usage line; map presets reset the subway overhang past the arena edge; a full inventory no longer loses the block refund on break; the first map slab step no longer overwrites the shop wall.
 - README: `blocks` values are the claw hits needed to break a block, not counts.
 - Player state: a failed inventory backup no longer clears the live inventory (join/start abort instead), a restore keeps the backup until the world, teleport and removal write succeed, and state writes roll back in memory if the file write fails.
+- Combat: non-participant players can no longer damage active participants, while mobs such as zombies can still damage them; teammates still cannot hurt each other. Hanging map decorations can no longer be damaged or broken during a match.
+- Map lifecycle: soft regeneration re-acquires the arena chunk tickets after the reset; the state-file flush stays bound to the same world/placed objects.
+- Maps: automatic spawn no-build pads now cover the full vertical surface-search range (including below the configured block) for spawn groups and the player spawn, and player-spawn surface limits from map.yml are honored for spawn resolution.
 
 ## [0.1.0] - Unreleased
 
