@@ -1,7 +1,0 @@
-== G4.1f bucket use (water bucket) ==
-expected: refused (bucket events cancelled, no actionbar message defined), no water block, bucket stays
-{"result":null,"output":"slot0=1 minecraft:water_bucket before=Block{minecraft:air}\n"}
-{"result":null,"output":"place result=Pass[]\n"}
-{"bossbars":[],"actionbar":"You can't build with that","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
-re-read hud after previous actionbar expired:
-{"bossbars":[],"actionbar":null,"title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}

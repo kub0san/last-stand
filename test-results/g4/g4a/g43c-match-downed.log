@@ -1,6 +1,0 @@
-== G4.3c DOWNED: joined downed player refused to place/break ==
-expected: DOWNED (health 2, slow, glowing), place/break refused
-{"bossbars":[{"name":"Night 1: 5 zombies | Shop 965","progress":0.965,"color":"green"}],"actionbar":"Down! 26s","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
-{"result":null,"output":"downed place -> Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=32 minecraft:oak_planks]]\n"}
-{"result":null,"output":"downed break -> Block{minecraft:air}\n"}
-{"bossbars":[{"name":"Night 1: 5 zombies | Shop 945","progress":0.945,"color":"green"}],"actionbar":"Down! 25s","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}

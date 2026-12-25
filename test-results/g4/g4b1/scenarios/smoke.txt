@@ -1,4 +1,0 @@
-# smoke: runner works, server reachable, snapshots readable
-SRV laststand status
-SNAP AgentView smoke
-SNAP AgentView2 smoke

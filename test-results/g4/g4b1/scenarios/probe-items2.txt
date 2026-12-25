@@ -1,9 +1,0 @@
-# probe 2: enchantment syntax and where armour/offhand live in player NBT
-SRV minecraft:give AgentView minecraft:iron_pickaxe[enchantments={sharpness:3}]
-SRV data get entity AgentView equipment
-SRV data get entity AgentView Inventory
-SRV data get entity AgentView ArmorItems
-SRV data get entity AgentView HandItems
-SRV data get entity AgentView equipment.mainhand
-SRV data get entity AgentView equipment.chest
-SRV data get entity AgentView equipment.offhand

@@ -1,6 +1,0 @@
-== G4.1d outside arena box ==
-setup: /tp AgentView 21.5 109 1.5 (standing on border barrier top); /give oak_planks 10
-clicked block (21,108,0) is the border barrier; target (21,109,0) has x=21 > arena max x=20; expected: refused 'You can''t build outside the arena', block air, item not consumed
-{"result":null,"output":"pos=21.5,109,1.5 slot0=10 minecraft:oak_planks border=Block{minecraft:barrier}[waterlogged=false] target=Block{minecraft:air}\n"}
-{"result":null,"output":"place result=Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=9 minecraft:oak_planks]]\n"}
-{"bossbars":[],"actionbar":"You can't build outside the arena","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}

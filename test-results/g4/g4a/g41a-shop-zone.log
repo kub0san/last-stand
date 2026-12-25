@@ -1,6 +1,0 @@
-== G4.1a shop zone (retry with server-side /give) ==
-setup: /clear, /give AgentView oak_planks 10, /tp AgentView 2.5 100 0.5
-target block (2,100,2) is inside shop no-build [-4..4]x[100..108]x[-4..4]; expected: refused 'This area must stay clear', block air, item not consumed
-{"result":null,"output":"pos=2.5,100,0.5 slot0=10 minecraft:oak_planks\n"}
-{"result":null,"output":"place result=Success[swingSource=PREDICTED, itemContext=ItemContext[wasItemInteraction=true, heldItemTransformedTo=9 minecraft:oak_planks]]\n"}
-{"bossbars":[],"actionbar":"This area must stay clear","title":null,"subtitle":null,"sidebar":null,"belowName":null,"tab":{"header":null,"footer":null,"players":[{"name":"AgentView","display":"AgentView","ping":0,"gameMode":"survival"},{"name":"AgentView2","display":"AgentView2","ping":0,"gameMode":"survival"}]},"tabList":["AgentView","AgentView2"],"hidden":false}
