@@ -54,7 +54,7 @@ Build and test with the Gradle wrapper from the repository root:
 .\gradlew.bat test
 ```
 
-The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin and copies PacketEvents into `run/plugins` automatically (Last Stand requires it):
+The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin and copies PacketEvents into `run/plugins` automatically (Last Stand requires it). It does not install BetterModel, which is the other hard dependency: put a compatible BetterModel build in `run/plugins` before the first `runServer` (the build does not fetch it):
 
 ```powershell
 .\gradlew.bat runServer
