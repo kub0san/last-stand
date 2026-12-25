@@ -114,8 +114,12 @@ public final class ZombieSpawner implements Listener {
             return;
         }
         dev.laststand.core.BlockPos base = dev.laststand.map.SpawnSelector.location(group);
-        int rx = base.x() + random.nextInt(-Math.max(0, group.radius()), Math.max(1, group.radius()) + 1);
-        int rz = base.z() + random.nextInt(-Math.max(0, group.radius()), Math.max(1, group.radius()) + 1);
+        int r = Math.max(0, group.radius());
+        int rx = base.x() + (r == 0 ? 0 : random.nextInt(-r, r + 1));
+        int rz = base.z() + (r == 0 ? 0 : random.nextInt(-r, r + 1));
+        var b = arena.rules().arena();
+        rx = Math.max(b.min().x(), Math.min(b.max().x(), rx));
+        rz = Math.max(b.min().z(), Math.min(b.max().z(), rz));
         Location at = new Location(arena.world(), rx + 0.5, base.y(), rz + 0.5);
         Zombie zombie = arena.world().spawn(at, Zombie.class, z -> {
             z.setAdult();
@@ -153,9 +157,8 @@ public final class ZombieSpawner implements Listener {
         alive.put(zombie.getUniqueId(), zombie);
         types.put(zombie.getUniqueId(), type);
 
-        int groundY = emergeTicks > 0
-                ? groundAt(at, Math.max(group.headroom(), (int) Math.ceil(zombie.getHeight())), group.maxRise(), group.maxDrop())
-                : SpawnAnimation.NO_GROUND;
+        int headroom = Math.max(group.headroom(), (int) Math.ceil(zombie.getHeight()));
+        int groundY = groundAt(at, headroom, group.maxRise(), group.maxDrop());
         if (groundY == SpawnAnimation.NO_GROUND) {
             zombie.remove();
             alive.remove(zombie.getUniqueId());
@@ -163,6 +166,10 @@ public final class ZombieSpawner implements Listener {
             types.remove(zombie.getUniqueId());
             emerging.remove(zombie.getUniqueId());
             Bukkit.getLogger().warning("Skipped zombie spawn (no safe surface) for type=" + type.name() + " at " + at);
+            return;
+        }
+        if (emergeTicks <= 0) {
+            finish(zombie, type, groundY);
             return;
         }
         beginEmerge(zombie, type, groundY);
@@ -265,7 +272,7 @@ public final class ZombieSpawner implements Listener {
         if (groundY == SpawnAnimation.NO_GROUND) {
             if (!warnedNoGround) {
                 warnedNoGround = true;
-                Bukkit.getLogger().warning("A zombie spawn at " + at + " has no usable ground; spawning instantly.");
+                Bukkit.getLogger().warning("A zombie spawn at " + at + " has no usable ground.");
             }
         }
         return groundY;
@@ -467,10 +474,18 @@ public final class ZombieSpawner implements Listener {
     public void relocate(Zombie zombie) {
         dev.laststand.map.SpawnGroup g = dev.laststand.map.SpawnSelector.groupFor(
                 arena.definition(), spawnNight, spawnModifier, ZombieType.BOSS.name());
-        if (g == null) g = arena.definition().spawnGroups().get(0);
+        if (g == null) {
+            Bukkit.getLogger().warning("No eligible boss spawn group for night=" + spawnNight + " modifier=" + spawnModifier + "; keeping boss in place");
+            idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
+            return;
+        }
         dev.laststand.core.BlockPos base = dev.laststand.map.SpawnSelector.location(g);
         int y = surfaceY(base.x(), base.z(), base.y(), g.maxDrop(), g.maxRise(), Math.max(g.headroom(), 3));
-        if (y == Integer.MIN_VALUE) y = base.y();
+        if (y == Integer.MIN_VALUE) {
+            Bukkit.getLogger().warning("No safe surface for boss relocation at " + base + "; keeping boss in place");
+            idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
+            return;
+        }
         zombie.teleport(new Location(arena.world(), base.x() + 0.5, y, base.z() + 0.5));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
     }
