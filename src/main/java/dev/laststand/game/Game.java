@@ -5,6 +5,7 @@ import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.core.BindRules;
 import dev.laststand.core.Criterion;
+import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.core.FogRule;
 import dev.laststand.core.HudLines;
 import dev.laststand.core.Match;
@@ -83,7 +84,8 @@ public final class Game implements ZombieHooks {
     private final Map<UUID, Map<String, Rounds>> savedAmmo = new HashMap<>();
     private BuildPieces buildPieces;
 
-    public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
+    public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store,
+                AdvancementPacketSender advancementPackets) {
         this.plugin = plugin;
         this.arena = arena;
         this.zombies = zombies;
@@ -91,7 +93,7 @@ public final class Game implements ZombieHooks {
         this.hud = new Hud(plugin);
         var cfg = plugin.getConfig();
         this.profiles = new ProfileStore(plugin);
-        this.advancements = new Advancements(profiles,
+        this.advancements = new Advancements(profiles, advancementPackets,
                 cfg.getBoolean("advancements.enabled", true));
         shopKey = new NamespacedKey(plugin, "shop_token");
         firstJoinTips = cfg.getBoolean("instructions.first-join", true);

@@ -16,7 +16,9 @@ import dev.laststand.map.MapWorldManager;
 import dev.laststand.model.ModelManager;
 import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
-import dev.laststand.packet.PacketSupport;
+import dev.laststand.packet.PacketManager;
+import dev.laststand.packet.listener.AdvancementCleanupListener;
+import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.FlameListener;
@@ -40,6 +42,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private Game game;
     private StateStore store;
     private PackManager pack;
+    private PacketManager packets;
     private ModelManager modelManager;
     private BuildPieces buildPieces;
     private AmmoBox ammoBox;
@@ -98,7 +101,8 @@ public final class LastStandPlugin extends JavaPlugin {
         store = new StateStore(this);
         store.clearLeftoverBlocks(world);
         zombies = new ZombieSpawner(this, arena, modelManager);
-        game = new Game(this, arena, zombies, store);
+        AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
+        game = new Game(this, arena, zombies, store, advancementPackets);
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
         Arsenal arsenal = new Arsenal(this, game::canFire, game::notify);
@@ -131,10 +135,20 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GameListener(game), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
-        PacketSupport.install(this, uuid -> {
-            flame.sawUse(uuid);
-            skorpion.sawUse(uuid);
-        }, game::inMatch);
+        getServer().getPluginManager().registerEvents(new AdvancementCleanupListener(advancementPackets), this);
+        packets = new PacketManager(
+                uuid -> {
+                    flame.sawUse(uuid);
+                    skorpion.sawUse(uuid);
+                },
+                game::inMatch);
+        try {
+            packets.register();
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().severe("PacketEvents integration failed to start: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces);
         DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, lifecycle, this, ammoBox);
         var command = Objects.requireNonNull(getCommand("laststand"));
@@ -146,7 +160,7 @@ public final class LastStandPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (buildPieces != null) buildPieces.stop();
-        PacketSupport.uninstall();
+        if (packets != null) packets.unregister();
         if (store != null) store.cancelFlush();
         if (game != null) game.stop();
         if (ammoBox != null) ammoBox.stop();

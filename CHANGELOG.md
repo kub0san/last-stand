@@ -21,6 +21,8 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Ten special zombie types that replace some walkers from night 2 on (12% rising to 55%): Crawler, Armored, Spitter, Boomer, Toxic, Long Arm, Riot, Flamer, Electric and Guardian, each with its own look and power. `zombies.disabled` turns types off; dawn announces debuts.
 - Riot shields block arrows and bolts from the front; Boomer blasts break only player-placed blocks; Spitter and Toxic leave poison clouds on death.
 - `map-presets` config switch to disable the map preset commands.
+- PacketEvents 2.15.1 is now a required dependency (`depend` instead of `softdepend`), with a dedicated packet subsystem: `PacketManager` owns listener registration/lifecycle, input and advancement listeners are separate, and startup fails clearly if PacketEvents is missing or does not support the server version. There is no Bukkit-only fallback.
+- Real advancement toasts: unlocking an achievement sends a synthetic `laststand:` advancement definition and progress, so clients show a genuine Minecraft toast. Vanilla advancement suppression no longer hides these; synthetic definitions are removed after the toast and on rejoin.
 
 ### Changed
 

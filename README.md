@@ -23,6 +23,7 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 - **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
 - **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
 - **Weapons** — the kit supplies a Grenade Launcher (4-round, ballistic arc, area blast), an M203 (single-shot, bigger harder-hitting blast, 1 + 12 rounds) and a Flamethrower (short-range cone with burn over time); all only hurt the horde, never blocks or players, and the launchers share one explosion VFX design. Guns reload from a carried reserve, which players refill from one shared ammo box; tune it under `weapons` and `ammo` in `config.yml`.
+- **Advancement toasts** — unlocking an achievement shows a genuine Minecraft advancement toast through a synthetic `laststand:` advancement definition, while vanilla advancements stay locked. Definitions are client-only and removed after the toast / on rejoin.
 - **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with a gun held it reloads (or refills when you are looking at the ammo box), and with the Shop emerald held it opens the shop. The action bar says what F would do.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
 - **Build rules** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist.
@@ -31,9 +32,9 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 
 ## Requirements
 
-- **Java 25** (the Gradle build uses a Java 25 toolchain).
+- **Required: [PacketEvents 2.15.1](https://www.spigotmc.org/resources/packetevents-api.80279/)** (plugin id `packetevents`). Last Stand declares it a hard dependency (`depend` in `plugin.yml`), so the server refuses to load Last Stand without it. PacketEvents is not shaded: the server installs and owns its lifecycle.
 - **Paper 26.3** (`api-version: '26.3'` in `plugin.yml`).
-- **Optional: [PacketEvents](https://www.spigotmc.org/resources/packetevents-api.80279/)** (`softdepend`). When installed it sharpens flamethrower hold-to-fire input and suppresses advancement toasts for participants; without it the plugin runs on Bukkit events alone.
+- **Java 25** (the Gradle build uses a Java 25 toolchain).
 
 ## Installation
 
@@ -51,7 +52,7 @@ Build and test with the Gradle wrapper from the repository root:
 .\gradlew.bat test
 ```
 
-The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin:
+The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin and copies PacketEvents into `run/plugins` automatically (Last Stand now requires it):
 
 ```powershell
 .\gradlew.bat runServer

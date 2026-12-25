@@ -2,8 +2,7 @@ name: LastStand
 version: '${version}'
 main: dev.laststand.LastStandPlugin
 api-version: '26.3'
-depend: [BetterModel]
-softdepend: [packetevents]
+depend: [BetterModel, packetevents]
 commands:
   laststand:
     aliases: [lstand]
