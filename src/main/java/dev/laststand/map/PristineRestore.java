@@ -24,6 +24,7 @@ public final class PristineRestore {
 
     private Stage stage = Stage.NONE;
     private Path staging;
+    private Path backup;
 
     public Stage stage() { return stage; }
 
@@ -33,9 +34,14 @@ public final class PristineRestore {
      */
     public void restore(Path live, Path staging, Path backup, Stager stager) throws IOException {
         this.staging = staging;
+        this.backup = backup;
         recoverInterrupted(live, staging, backup);
         deleteTree(staging);
-        // Never delete an existing backup at the start of a transaction.
+        if (Files.exists(backup) && isUsableWorld(backup) && isUsableWorld(live)) {
+            throw new IOException("Both live world and backup are valid for " + live.getFileName()
+                    + "; manual resolution required (backup kept at " + backup.getFileName() + ")");
+        }
+        // Never delete a valid backup. Delete only clearly invalid leftover backup.
         if (Files.exists(backup) && !isUsableWorld(backup)) deleteTree(backup);
 
         try {
@@ -55,20 +61,35 @@ public final class PristineRestore {
             if (!isUsableWorld(live)) throw new IOException("Promoted world is missing level.dat");
             stage = Stage.PROMOTED;
         } catch (Exception e) {
-            if (stage == Stage.BACKED_UP || stage == Stage.PROMOTED) rollback(live, backup);
-            else if (staging != null) deleteTree(staging);
+            try {
+                if (stage == Stage.BACKED_UP || stage == Stage.PROMOTED) rollback(live, backup);
+                else if (staging != null) deleteTree(staging);
+            } catch (Exception rollbackErr) {
+                e.addSuppressed(rollbackErr);
+            }
             if (e instanceof IOException io) throw io;
             throw new IOException("Restore failed: " + e.getMessage(), e);
         }
     }
 
-    /** Restores backup into live when the transaction fails after backing up. */
+    /** Restores backup into live when the transaction fails after backing up. Keeps backup on copy failure. */
     public void rollback(Path live, Path backup) throws IOException {
+        this.backup = backup;
         try {
-            if (isUsableWorld(backup)) {
-                deleteTree(live);
-                moveTree(backup, live);
+            if (!isUsableWorld(backup)) return;
+            Path broken = live.resolveSibling(live.getFileName() + ".restore_failed");
+            deleteTree(broken);
+            if (Files.exists(live)) {
+                try {
+                    Files.move(live, broken, StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException e) {
+                    deleteTree(live); // best effort; backup still intact
+                }
             }
+            copyTree(backup, live); // copy, not move: preserve backup if copy fails
+            if (!isUsableWorld(live)) throw new IOException("Rollback copy produced invalid world");
+            deleteTree(broken);
+            deleteTree(backup); // rollback completed successfully
         } finally {
             if (staging != null) deleteTree(staging);
         }
@@ -81,21 +102,32 @@ public final class PristineRestore {
 
     private void recoverInterrupted(Path live, Path staging, Path backup) throws IOException {
         deleteTree(staging);
-        if (!isUsableWorld(live) && isUsableWorld(backup)) {
+        boolean liveOk = isUsableWorld(live);
+        boolean backupOk = isUsableWorld(backup);
+        if (!liveOk && backupOk) {
             deleteTree(live);
-            moveTree(backup, live);
+            copyTree(backup, live);
+            if (!isUsableWorld(live)) throw new IOException("Interrupted-restore recovery failed");
+            // Recovery complete: live now matches backup; remove backup so a new restore can proceed safely.
+            deleteTree(backup);
+            return;
         }
+        if (liveOk && backupOk) {
+            // Interrupted after promotion, before commit: leave both; restore() will refuse new tx.
+            return;
+        }
+        // if backup invalid, restore() will remove it; if live invalid and no backup, restore() proceeds.
     }
 
     public static boolean isUsableWorld(Path dir) {
-        return Files.isRegularFile(dir.resolve("level.dat"));
+        return dir != null && Files.isRegularFile(dir.resolve("level.dat"));
     }
 
     private static void moveTree(Path src, Path dst) throws IOException {
         try {
             Files.move(src, dst, StandardCopyOption.ATOMIC_MOVE);
             return;
-        } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+        } catch (IOException ignored) {
             // cross-volume or filesystem without atomic directory move
         }
         copyTree(src, dst);
@@ -121,7 +153,7 @@ public final class PristineRestore {
     }
 
     public static void deleteTree(Path path) throws IOException {
-        if (!Files.exists(path)) return;
+        if (path == null || !Files.exists(path)) return;
         try (var walk = Files.walk(path)) {
             for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(p);
