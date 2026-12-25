@@ -49,6 +49,7 @@ public final class MapWorldManager {
         }
         World existing = Bukkit.getWorld(name);
         if (existing != null) {
+            requireOwnership(def, new File(Bukkit.getWorldContainer(), name));
             lockDown(existing);
             return existing;
         }
@@ -65,8 +66,38 @@ public final class MapWorldManager {
         }
         World world = creator.createWorld();
         if (world == null) throw new IllegalStateException("Could not load world " + name);
+        writeOwnershipMarker(def, new File(Bukkit.getWorldContainer(), name));
         lockDown(world);
         return world;
+    }
+
+    private void requireOwnership(MapDefinition def, File worldFolder) {
+        File marker = new File(worldFolder, "laststand-map.id");
+        if (marker.isFile()) {
+            try {
+                String owner = Files.readString(marker.toPath()).trim();
+                if (!owner.equals(def.id())) {
+                    throw new IllegalStateException("World '" + def.worldName() + "' is owned by map '" + owner + "', not '" + def.id() + "'");
+                }
+            } catch (IOException e) {
+                throw new IllegalStateException("Cannot read world ownership marker: " + e.getMessage(), e);
+            }
+            return;
+        }
+        // No marker yet: allow only dedicated naming convention, then stamp marker.
+        if (!def.worldName().equalsIgnoreCase("laststand_" + def.id())) {
+            throw new IllegalStateException("World '" + def.worldName() + "' has no LastStand ownership marker; refusing to claim it");
+        }
+        writeOwnershipMarker(def, worldFolder);
+    }
+
+    private void writeOwnershipMarker(MapDefinition def, File worldFolder) {
+        try {
+            Files.createDirectories(worldFolder.toPath());
+            Files.writeString(new File(worldFolder, "laststand-map.id").toPath(), def.id());
+        } catch (IOException e) {
+            plugin.getLogger().warning("Could not write world ownership marker for " + def.id() + ": " + e.getMessage());
+        }
     }
 
     public boolean hasPristine(MapDefinition def) {
@@ -95,18 +126,49 @@ public final class MapWorldManager {
         File dir = mapDir(def.id());
         File worldDir = new File(dir, "world");
         File pristineZip = new File(dir, "pristine.zip");
-        File worldFolder = new File(Bukkit.getWorldContainer(), def.worldName());
-        if (new File(worldDir, "level.dat").isFile()) {
-            deleteTree(worldFolder.toPath());
-            copyTree(worldDir.toPath(), worldFolder.toPath());
-            return;
+        if (!new File(worldDir, "level.dat").isFile() && !pristineZip.isFile()) {
+            throw new IOException("No pristine world source found (maps/" + def.id() + "/world or pristine.zip)");
         }
-        if (pristineZip.isFile()) {
-            deleteTree(worldFolder.toPath());
-            unzip(pristineZip.toPath(), worldFolder.toPath());
-            return;
+        File container = Bukkit.getWorldContainer();
+        File worldFolder = new File(container, def.worldName());
+        File staging = new File(container, def.worldName() + ".restore_tmp");
+        File backup = new File(container, def.worldName() + ".restore_bak");
+        deleteTree(staging.toPath());
+        deleteTree(backup.toPath());
+        try {
+            if (new File(worldDir, "level.dat").isFile()) {
+                copyTree(worldDir.toPath(), staging.toPath());
+            } else {
+                unzip(pristineZip.toPath(), staging.toPath());
+            }
+            if (!new File(staging, "level.dat").isFile()) {
+                throw new IOException("Staged restore is missing level.dat");
+            }
+            if (worldFolder.exists() && !worldFolder.renameTo(backup)) {
+                // fallback: copy+delete
+                copyTree(worldFolder.toPath(), backup.toPath());
+                deleteTree(worldFolder.toPath());
+            }
+            try {
+                Files.move(staging.toPath(), worldFolder.toPath(), StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException moveErr) {
+                copyTree(staging.toPath(), worldFolder.toPath());
+                deleteTree(staging.toPath());
+            }
+            deleteTree(backup.toPath());
+            writeOwnershipMarker(def, worldFolder);
+        } catch (Exception e) {
+            // rollback
+            try {
+                if (!new File(worldFolder, "level.dat").isFile() && new File(backup, "level.dat").isFile()) {
+                    deleteTree(worldFolder.toPath());
+                    Files.move(backup.toPath(), worldFolder.toPath(), StandardCopyOption.ATOMIC_MOVE);
+                }
+            } catch (Exception ignored) {}
+            deleteTree(staging.toPath());
+            if (e instanceof IOException io) throw io;
+            throw new IOException("Restore failed: " + e.getMessage(), e);
         }
-        throw new IOException("No pristine world source found (maps/" + def.id() + "/world or pristine.zip)");
     }
 
     private static void deleteTree(Path path) throws IOException {
@@ -129,9 +191,17 @@ public final class MapWorldManager {
     /** Derive a safe player spawn on the surface near the configured point. */
     public Location resolvePlayerSpawn(MapDefinition def, World world) {
         BlockPos p = def.playerSpawn();
-        int y = surfaceY(world, p.x(), p.z(), p.y(), 4, 6, 2);
-        if (y == Integer.MIN_VALUE) y = p.y();
+        int y = surfaceY(world, p.x(), p.z(), p.y(), 6, 6, 2);
+        if (y == Integer.MIN_VALUE) {
+            plugin.getLogger().warning("No safe player spawn surface for map " + def.id() + " near " + p + "; using configured Y");
+            y = p.y();
+        }
         return new Location(world, p.x() + 0.5, y, p.z() + 0.5, def.playerYaw(), 0f);
+    }
+
+    public boolean hasSafePlayerSpawn(MapDefinition def, World world) {
+        BlockPos p = def.playerSpawn();
+        return surfaceY(world, p.x(), p.z(), p.y(), 6, 6, 2) != Integer.MIN_VALUE;
     }
 
     /** Derive a safe zombie spawn location (surface + jitter). */

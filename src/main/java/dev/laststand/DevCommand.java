@@ -226,6 +226,7 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 for (var loc : g.locations()) {
                     int y = surfaceY(world, loc.x(), loc.z(), loc.y(), g.maxDrop(), g.maxRise(), g.headroom());
                     if (y == Integer.MIN_VALUE) problems.add("spawn " + g.id() + " has no safe surface at " + loc);
+                    else if (Math.abs(y - loc.y()) > g.tolerance()) problems.add("spawn " + g.id() + " surface Y " + y + " differs from configured Y " + loc.y() + " by more than tolerance " + g.tolerance());
                 }
             }
         } else {

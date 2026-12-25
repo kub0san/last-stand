@@ -23,8 +23,12 @@ public final class MapRegistry {
     }
 
     public void load(FileConfiguration cfg) {
+        load(cfg, true);
+    }
+
+    private void load(FileConfiguration cfg, boolean installDefaults) {
         maps.clear();
-        installBundledDefaults();
+        if (installDefaults) installBundledDefaults();
         if (mapsDir.isDirectory()) {
             File[] dirs = mapsDir.listFiles(File::isDirectory);
             if (dirs != null) {
@@ -44,6 +48,10 @@ public final class MapRegistry {
                         String main = plugin.getServer().getWorlds().isEmpty() ? "world" : plugin.getServer().getWorlds().get(0).getName();
                         if (def.worldName().equalsIgnoreCase(main)) {
                             plugin.getLogger().warning("Invalid map " + dir.getName() + ": refuses to use primary server world '" + def.worldName() + "'");
+                            continue;
+                        }
+                        if (maps.containsKey(def.id())) {
+                            plugin.getLogger().warning("Invalid map " + dir.getName() + ": duplicate map id '" + def.id() + "' (already loaded)");
                             continue;
                         }
                         worldOwners.put(def.worldName().toLowerCase(java.util.Locale.ROOT), def.id());
@@ -158,4 +166,18 @@ public final class MapRegistry {
     public List<MapDefinition> all() { return Collections.unmodifiableList(new ArrayList<>(maps.values())); }
 
     public boolean has(String id) { String n = MapIds.normalize(id); return n != null && maps.containsKey(n); }
+
+    /** Load into a temp registry and swap only if the given active runtime map remains valid. */
+    public synchronized String reloadKeepingActive(FileConfiguration cfg, String requiredActiveId) {
+        MapRegistry temp = new MapRegistry(plugin);
+        temp.load(cfg, false);
+        String req = MapIds.normalize(requiredActiveId);
+        if (req == null || !temp.maps.containsKey(req)) {
+            return null; // caller should reject
+        }
+        this.maps.clear();
+        this.maps.putAll(temp.maps);
+        this.activeId = req;
+        return this.activeId;
+    }
 }

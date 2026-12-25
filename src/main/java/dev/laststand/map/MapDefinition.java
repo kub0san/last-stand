@@ -88,6 +88,12 @@ public final class MapDefinition {
         java.util.HashSet<String> seen = new java.util.HashSet<>();
         for (SpawnGroup g : groups) {
             if (!seen.add(g.id())) throw new IllegalArgumentException("map " + id + ": duplicate spawn group id '" + g.id() + "'");
+            for (BlockPos loc : g.locations()) {
+                if (loc.x() - g.radius() < bounds.min().x() || loc.x() + g.radius() > bounds.max().x()
+                        || loc.z() - g.radius() < bounds.min().z() || loc.z() + g.radius() > bounds.max().z()) {
+                    throw new IllegalArgumentException("map " + id + ": spawn group '" + g.id() + "' radius exceeds bounds at " + loc);
+                }
+            }
         }
 
         List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups);

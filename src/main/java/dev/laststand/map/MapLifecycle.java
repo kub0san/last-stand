@@ -57,6 +57,9 @@ public final class MapLifecycle {
         } catch (Exception e) {
             return "Could not load world for " + next.id() + ": " + e.getMessage();
         }
+        if (!worlds.hasSafePlayerSpawn(next, nextWorld)) {
+            return "Map " + next.id() + " has no safe player spawn near " + next.playerSpawn() + "; fix player-spawns in map.yml or import a valid world";
+        }
 
         // Stop/clear runtime state bound to the old map.
         game.stop();
@@ -66,10 +69,17 @@ public final class MapLifecycle {
         store.flush(oldWorld, arena.placed());
         arena.releaseChunks(plugin);
 
-        // Evacuate players from old world to the new map spawn.
+        // Evacuate players from old world to the new map spawn (checked).
         org.bukkit.Location destination = worlds.resolvePlayerSpawn(next, nextWorld);
+        for (Player p : new java.util.ArrayList<>(oldWorld.getPlayers())) {
+            if (!p.teleport(destination)) {
+                return "Map switch aborted: could not evacuate player " + p.getName() + " from " + oldWorld.getName();
+            }
+        }
         for (Player p : oldWorld.getPlayers()) {
-            p.teleport(destination);
+            if (!p.getWorld().equals(nextWorld)) {
+                return "Map switch aborted: player " + p.getName() + " is still in old world " + oldWorld.getName();
+            }
         }
 
         // Rebind active state.
@@ -92,20 +102,18 @@ public final class MapLifecycle {
         return "Active map: " + next.id() + " (world " + nextWorld.getName() + ")";
     }
 
-    public String reloadDefinitions() {
+    public synchronized String reloadDefinitions() {
         if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) {
             return "Stop the match first";
         }
         plugin.reloadConfig();
-        // Reload definitions but keep current active runtime map stable.
         String current = arena.definition().id();
-        registry.load(plugin.getConfig());
-        // keep activeId aligned with actual runtime map if still known
-        if (registry.has(current)) {
-            registry.setActiveId(current);
-            plugin.getConfig().set("active-map", current);
-            plugin.saveConfig();
+        String kept = registry.reloadKeepingActive(plugin.getConfig(), current);
+        if (kept == null) {
+            return "Reload rejected: active runtime map '" + current + "' is no longer valid; fix maps and try again";
         }
+        plugin.getConfig().set("active-map", kept);
+        plugin.saveConfig();
         return "Reloaded maps: " + registry.all().size() + " (active runtime map: " + arena.definition().id() + ")";
     }
 
@@ -130,12 +138,16 @@ public final class MapLifecycle {
 
         // Full restore from pristine: unload, replace folder, reload, rebind.
         org.bukkit.Location evac = Bukkit.getWorlds().get(0).getSpawnLocation().add(0.5, 1, 0.5);
-        for (Player p : oldWorld.getPlayers()) p.teleport(evac);
+        for (Player p : new java.util.ArrayList<>(oldWorld.getPlayers())) {
+            if (!p.teleport(evac) || p.getWorld().equals(oldWorld)) {
+                return "Regeneration aborted: could not evacuate player " + p.getName();
+            }
+        }
         arena.releaseChunks(plugin);
         String name = oldWorld.getName();
         boolean unloaded = Bukkit.unloadWorld(oldWorld, false);
         if (!unloaded) {
-            return "Could not unload world " + name + " for regeneration";
+            return "Could not unload world " + name + " for regeneration (players/entities may still be present)";
         }
         try {
             worlds.restoreFromPristine(def);
