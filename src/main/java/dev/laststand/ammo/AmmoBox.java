@@ -42,7 +42,8 @@ import org.joml.Vector3f;
  */
 public final class AmmoBox {
     private static final String TAG = "laststand_ammobox";
-    private static final int STEP_TICKS = 2;
+    private static final int MIN_REFILL_TICKS = 2;
+    private static final int REFILL_PERIOD_TICKS = 1;
 
     private final Plugin plugin;
     private final Arena arena;
@@ -69,7 +70,7 @@ public final class AmmoBox {
         this.notice = notice;
         var cfg = plugin.getConfig();
         this.supply = new AmmoSupply(cfg.getInt("ammo.box.capacity", 500));
-        this.refillTicks = Math.max(STEP_TICKS, (int) Math.round(cfg.getDouble("ammo.box.refill-seconds", 2.0) * 20));
+        this.refillTicks = Math.max(MIN_REFILL_TICKS, (int) Math.round(cfg.getDouble("ammo.box.refill-seconds", 2.0) * 20));
         this.range = cfg.getDouble("ammo.box.range", 3.5);
     }
 
@@ -133,8 +134,9 @@ public final class AmmoBox {
             say(player, "The ammo box is empty - restock it in the shop", NamedTextColor.RED);
             return;
         }
-        // Full reserve takes refillTicks; a partial one takes proportionally less.
-        int perStep = Math.max(1, (int) Math.ceil(gun.spec().reserve() * (double) STEP_TICKS / refillTicks));
+        // A full reserve takes refillTicks; cumulative elapsed-time targets make that exact and
+        // scale proportionally for partial reserves instead of rounding every step upward.
+        RefillTracker tracker = new RefillTracker(gun.spec().reserve(), refillTicks);
         int[] taken = {0};
         player.playSound(spawnedAt, Sound.BLOCK_CHEST_OPEN, 0.6f, 1.4f);
         refills.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -144,24 +146,45 @@ public final class AmmoBox {
                 cancel(id);
                 return;
             }
+            if (supply.units() == 0) {
+                say(player, "The ammo box is empty - restock it in the shop", NamedTextColor.RED);
+                cancel(id);
+                return;
+            }
             Rounds rounds = arsenal.rounds(now);
-            int got = supply.draw(Math.min(perStep, rounds.missing(gun.spec())), gun.spec().costCenti());
-            if (got > 0) {
-                rounds = rounds.addReserve(got);
+            int missing = rounds.missing(gun.spec());
+            if (missing == 0) {
+                say(player, gun.label() + " +" + taken[0] + "  (" + rounds.magazine() + " | " + rounds.reserve() + ")", NamedTextColor.GREEN);
+                cancel(id);
+                return;
+            }
+            int requested = tracker.take(REFILL_PERIOD_TICKS, missing);
+            if (requested == 0) {
+                // Nothing due yet; keep waiting without charging the box.
+                say(player, "Refilling " + gun.label() + "  " + rounds.magazine() + " | " + rounds.reserve()
+                        + "   box " + supply.units() + "/" + supply.capacity(), NamedTextColor.YELLOW);
+                return;
+            }
+            int paid = supply.draw(requested, gun.spec().costCenti());
+            if (paid > 0) {
+                rounds = rounds.addReserve(paid);
                 arsenal.write(gun, now, rounds);
                 player.getInventory().setItem(slot, now);
-                taken[0] += got;
+                taken[0] += paid;
                 refresh();
                 world().playSound(spawnedAt, Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.5f, 1.6f);
             }
             say(player, "Refilling " + gun.label() + "  " + rounds.magazine() + " | " + rounds.reserve()
                     + "   box " + supply.units() + "/" + supply.capacity(), NamedTextColor.YELLOW);
-            if (got == 0 || rounds.missing(gun.spec()) == 0) {
+            if (paid < requested) {
                 say(player, gun.label() + " +" + taken[0] + "  (" + rounds.magazine() + " | " + rounds.reserve()
-                        + ")", NamedTextColor.GREEN);
+                        + ") - box cannot fund the next step, restock in the shop", NamedTextColor.YELLOW);
+                cancel(id);
+            } else if (rounds.missing(gun.spec()) == 0) {
+                say(player, gun.label() + " +" + taken[0] + "  (" + rounds.magazine() + " | " + rounds.reserve() + ")", NamedTextColor.GREEN);
                 cancel(id);
             }
-        }, STEP_TICKS, STEP_TICKS));
+        }, REFILL_PERIOD_TICKS, REFILL_PERIOD_TICKS));
     }
 
     private boolean inRange(Player player) {

@@ -60,6 +60,13 @@ Code reading is not evidence; do not mark PASS without running the case.
 - [ ] B8 Bow still gets 8 arrows at dawn; bow and vanilla crossbow are not part of the ammo system.
 - [ ] B9 Server log has no errors/exceptions during the run.
 
+## Refill timing
+
+- A full reserve takes exactly the configured `ammo.box.refill-seconds` (2 s by default); partial
+  reserves scale proportionally.
+- Progression is cumulative/elapsed-time based (`RefillTracker`), not per-step rounding; unit tests
+  cover the M9 (45), M1911 (28), launcher (12) and flamethrower (300) reserves.
+
 ## Evidence to capture
 - Build and deploy output; server log excerpts at boot, map select, start/stop.
 - Screenshots of the box at boot/full and after drain (sign text, cartridge height), shop menu with AMMO entry.
