@@ -129,4 +129,25 @@ class PristineRestoreTest {
         assertTrue(Files.isRegularFile(root.resolve("live.restore_failed").resolve("level.dat")),
                 "existing valid recovery dir must not be deleted");
     }
+
+    @Test
+    void missingBackupAfterPromotionFailsRollback() throws IOException {
+        Path live = root.resolve("live");
+        Files.createDirectories(live);
+        Files.writeString(live.resolve("level.dat"), "BROKEN");
+        Path backup = root.resolve("live.restore_bak"); // missing
+        PristineRestore tx = new PristineRestore();
+        tx.stage(PristineRestore.Stage.PROMOTED);
+        IOException ex = assertThrows(IOException.class, () -> tx.rollback(live, backup));
+        assertTrue(ex.getMessage().contains("backup missing or invalid"));
+    }
+
+    @Test
+    void missingBackupBeforeMoveIsNoOp() throws IOException {
+        Path live = world("live", "OK");
+        Path backup = root.resolve("live.restore_bak"); // missing
+        PristineRestore tx = new PristineRestore(); // stage NONE
+        tx.rollback(live, backup);
+        assertEquals("OK", Files.readString(live.resolve("level.dat")));
+    }
 }
