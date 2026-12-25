@@ -61,7 +61,10 @@ public final class LastStandPlugin extends JavaPlugin {
             return;
         }
         if (!worlds.hasSafePlayerSpawn(def, world)) {
-            getLogger().warning("Map " + def.id() + " has no safe player spawn near " + def.playerSpawn() + ". Import/fix the map world or update player-spawns in maps/" + def.id() + "/map.yml");
+            getLogger().severe("Map " + def.id() + " has no safe player spawn near " + def.playerSpawn()
+                    + ". Import a prebuilt world into maps/" + def.id() + "/world or pristine.zip, or fix player-spawns in map.yml");
+            getServer().getPluginManager().disablePlugin(this);
+            return;
         }
 
         PackBootstrap.Result packed = PackBootstrap.init(this);
