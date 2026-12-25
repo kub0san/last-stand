@@ -109,15 +109,17 @@ Notable current settings: `match.max-alive` caps the living horde; `match.night-
 
 ### Map files (`maps/<id>/map.yml`)
 
-Each map is self-contained; the global config only selects it with `active-map` and defines the hub. A minimal current example (the bundled test map) looks like:
+Each map is self-contained; the global config only selects it with `active-map` and defines the hub. The bundled `testmap` (`src/main/resources/maps/testmap/map.yml`) is the reference shape:
 
 ```yaml
+schema: 1
 id: testmap
+display-name: "Test Map"
 world:
   name: laststand_testmap
 bounds:
-  min: [-5, 95, -55]
-  max: [5, 115, 15]
+  - min: [-5, 95, -55]
+    max: [5, 115, 15]
 objectives:
   core:
     at: [0, 100, 10]
@@ -126,17 +128,18 @@ objectives:
 player-spawns:
   - at: [0, 100, 7]
     yaw: 180
-    surface: { headroom: 2, max-rise: 4, max-drop: 6 }
+    surface: { mode: derive, headroom: 2, max-rise: 4, max-drop: 6 }
 spawn-groups:
   - id: main
-    locations: [[0, 100, -45]]
+    locations:
+      - [0, 100, -45]
     radius: 2
     weight: 1
     no-build: true
     from-night: 1
     to-night: 99
     modifiers: [NONE, FOG, SWARM, CLIMBERS]
-    surface: { headroom: 3, max-rise: 4, max-drop: 6, tolerance: 8 }
+    surface: { mode: derive, headroom: 3, max-rise: 4, max-drop: 6, tolerance: 8 }
 no-build:
   - min: [-4, 95, 5]
     max: [4, 115, 14]
@@ -144,15 +147,17 @@ build:
   materials:
     OAK_PLANKS: 10
     COBBLESTONE: 18
+    STONE_BRICKS: 24
   max-height: 110
 ```
 
 Field notes:
 
-- `bounds` is the inclusive arena cuboid. Build limits and automatic no-build pads are constrained by it.
+- `schema` is the map format version (currently `1`). `id`/`display-name` identify the map; `world.name` is the Bukkit world name.
+- `bounds` is a list containing one inclusive arena cuboid (`min`/`max`). Build limits and automatic no-build pads are constrained by it.
 - `objectives.core.at`/`reach` define the shop core; `objectives.ammo-box.at`/`yaw` is optional (defaults near the core).
-- `player-spawns`: the first entry is the player spawn. `surface` is the vertical search (`headroom`, `max-rise`, `max-drop`) used at runtime and for the automatic player-spawn no-build pad. The entry's `yaw` is the spawn facing.
-- `spawn-groups`: `id`, `locations` (or `at`), `radius` (automatic no-build pad radius), `weight`, `no-build` (enable the automatic pad), `from-night`/`to-night`, optional `zombie-types`/`modifiers`, and `surface` (`headroom`, `max-rise`, `max-drop`, `tolerance`) for zombie spawn resolution. The automatic pad extends from `location.y - maxDrop` to the arena top and covers the group radius; the player spawn gets a small pad from its surface range. Negative surface limits are rejected.
+- `player-spawns`: the first entry is the player spawn. `surface` is the vertical search (`mode`, `headroom`, `max-rise`, `max-drop`) used at runtime and for the automatic player-spawn no-build pad. The entry's `yaw` is the spawn facing.
+- `spawn-groups`: `id`, `locations` (or `at`), `radius` (automatic no-build pad radius), `weight`, `no-build` (enable the automatic pad), `from-night`/`to-night`, optional `zombie-types`/`modifiers`, and `surface` (`mode`, `headroom`, `max-rise`, `max-drop`, `tolerance`) for zombie spawn resolution. The automatic pad extends from `location.y - maxDrop` to the arena top and covers the group radius; the player spawn gets a small pad from its surface range. Negative surface limits are rejected.
 - `no-build` is an explicit list of cuboids; it is additive with the automatic spawn pads.
 - `build.materials` maps a block to its toughness/claw hits; `build.max-height` is the build ceiling.
 - World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, an empty void world is created and `/laststand regenerate` can only soft-reset. `/laststand regenerate` restores from pristine when available, or soft-resets and re-acquires arena chunk tickets.

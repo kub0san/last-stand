@@ -24,7 +24,7 @@ The server runs from `run/`, which is gitignored. Copy or edit the generated con
 
 ## Tests
 
-- Unit tests use JUnit 5 (`src/test/java`) and run via `.\gradlew.bat test`.
+- Unit tests use JUnit 6 (`src/test/java`) and run via `.\gradlew.bat test`.
 - `test-results/` holds tracked evidence from manual in-game rounds: the master test plan, the ledger, defects and per-round logs. When a change affects gameplay, add a round entry rather than deleting old evidence.
 - CI runs `./gradlew build` on Ubuntu.
 
