@@ -232,7 +232,7 @@ def keys(channel, points):
     return [{"channel": channel, "time": t, "interpolation": "linear", "uuid": uid(f"k{channel}{t}{x}{y}{z}"),
              "data_points": [{"x": str(x), "y": str(y), "z": str(z)}]} for t, (x, y, z) in points]
 
-def bbmodel(name, bones, anim, loop, length):
+def bbmodel(name, bones, anim, loop, length, texture=None):
     """bones: list of (bone_name, origin, cubes, keyframes)"""
     elements, outliner, animators = [], [], {}
     for bone, origin, cubes, frames in bones:
@@ -247,7 +247,7 @@ def bbmodel(name, bones, anim, loop, length):
         "name": "laststand_" + name, "resolution": {"width": 32, "height": 16},
         "elements": elements, "outliner": outliner,
         "textures": [{"name": "fx.png", "width": 32, "height": 16, "uv_width": 32, "uv_height": 16,
-                      "source": fx_texture()}],
+                      "source": texture or fx_texture()}],
         "animations": [{"name": anim, "uuid": uid(name + anim), "loop": loop, "length": length,
                         "override": False, "animators": animators}]})
 
@@ -275,6 +275,39 @@ def grenade_blast():
             [dict(c, **{"from": [c["from"][0], c["from"][1] + 8, c["from"][2]],
                         "to": [c["to"][0], c["to"][1] + 8, c["to"][2]]}) for c in puff("c", 0, 9)], core_keys)],
             "burst", "once", 0.5)
+
+def tracer_texture(core, mid, edge):
+    """32x16: left = hot core fading along the beam, right = softer glow for the halo planes."""
+    img = Image.new("RGBA", (32, 16), (0, 0, 0, 255))
+    for y in range(16):
+        for x in range(16):
+            t = x / 15
+            a, b, k = ((core, mid, t * 2) if t < 0.5 else (mid, edge, t * 2 - 1))
+            img.putpixel((x, y), tuple(int(a[i] + (b[i] - a[i]) * k) for i in range(3)) + (255,))
+        for x in range(16, 32):
+            t = (x - 16) / 15
+            c = tuple(int(mid[i] + (edge[i] - mid[i]) * t) for i in range(3))
+            img.putpixel((x, y), c + (255,))
+    buf = io.BytesIO(); img.save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+CORE_UV, HALO_UV = [0, 0, 16, 16], [16, 0, 32, 16]
+
+def tracer(name, core, mid, edge):
+    """32 blocks long at scale 1 (512 units, forward -Z). Scale by range/32."""
+    cubes = [cube(name + "_core", [-1.3, -1.3, -512], [1.3, 1.3, 0], CORE_UV),
+             cube(name + "_halo", [-3.2, -3.2, -512], [3.2, 3.2, 0], HALO_UV)]
+    frames = keys("scale", [(0, (.25, .25, 1)), (.05, (1.15, 1.15, 1)), (.16, (.01, .01, 1))])
+    bbmodel(name, [("beam", [0, 0, 0], cubes, frames)], "blaze", "once", 0.16, tracer_texture(core, mid, edge))
+
+def impact_spark():
+    frames = keys("scale", [(0, (.3, .3, .3)), (.06, (1.5, 1.5, 1.5)), (.2, (.01, .01, .01))])
+    bbmodel("impact_spark", [("spark", [0, 0, 0], puff("i", 0, 2), frames)], "burst", "once", 0.2)
+
+tracer("tracer_m9", (255, 242, 176), (255, 180, 70), (210, 100, 30))
+tracer("tracer_m1911", (255, 246, 222), (255, 122, 60), (176, 42, 28))
+tracer("tracer_skorpion", (240, 255, 208), (164, 240, 106), (62, 156, 78))
+impact_spark()
 
 flame_jet(); muzzle_flash(); grenade_blast()
 print("bbmodels ok")

@@ -1,0 +1,92 @@
+{
+ "gun_m9": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:gun_m9",
+    "stream": false
+   }
+  ]
+ },
+ "gun_m1911": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:gun_m1911",
+    "stream": false
+   }
+  ]
+ },
+ "gun_skorpion": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:gun_skorpion",
+    "stream": false
+   }
+  ]
+ },
+ "reload_pistol": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:reload_pistol",
+    "stream": false
+   }
+  ]
+ },
+ "reload_smg": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:reload_smg",
+    "stream": false
+   }
+  ]
+ },
+ "launcher_fire": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:launcher_fire",
+    "stream": false
+   }
+  ]
+ },
+ "launcher_reload": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:launcher_reload",
+    "stream": false
+   }
+  ]
+ },
+ "flame_ignite": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:flame_ignite",
+    "stream": false
+   }
+  ]
+ },
+ "flame_loop": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:flame_loop",
+    "stream": false
+   }
+  ]
+ },
+ "refuel": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:refuel",
+    "stream": false
+   }
+  ]
+ }
+}

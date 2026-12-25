@@ -21,6 +21,7 @@ Run on a test server with the resource pack enabled.
 - A8 **Rejoin**: leaving and rejoining mid-match restores each gun's magazine and reserve, does not restock.
 - A9 **Match end**: stopping the match cancels Skorpion bursts; re-entering a fresh match gives a fresh M9 and clears gun state.
 - A10 **Models**: all three guns show their custom item models and lit ammo lamps that drop in stages as rounds are spent.
+- A11 **VFX**: each shot shows its styled muzzle flash, blazing tracer beam (fallback dust line with `weapons.model-effects: false`) and pack sound (`laststand:gun_*`); hits leave an impact burst, reloads use the pack cue, and radius shots stay within the 48-block view range.
 
 ## Defect format
 

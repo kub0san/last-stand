@@ -5,6 +5,7 @@ import dev.laststand.core.GrenadeRules;
 import dev.laststand.core.Rounds;
 import dev.laststand.core.WeaponVisuals;
 import dev.laststand.model.ModelManager;
+import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +48,7 @@ public final class GrenadeLauncher implements Gun {
     private final Plugin plugin;
     private final boolean usePack;
     private final ModelEffects effects;
+    private final WeaponVfx vfx;
 
     private final boolean enabled;
     private final double projectileSpeed, damage, radius, knockback;
@@ -60,9 +62,11 @@ public final class GrenadeLauncher implements Gun {
     private int fxGeneration;
 
     public GrenadeLauncher(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
-                           BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal) {
+                           BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal,
+                           WeaponVfx vfx) {
         this.arsenal = arsenal;
         this.effects = new ModelEffects(plugin, models);
+        this.vfx = vfx;
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
@@ -122,7 +126,7 @@ public final class GrenadeLauncher implements Gun {
                 arsenal.reload(player);
             } else {
                 notice.accept(player, WeaponItems.line("Out of ammo - use the ammo box", NamedTextColor.RED));
-                GrenadeFx.dryFire(player);
+                vfx.dryFire(player);
             }
             return;
         }
@@ -151,9 +155,7 @@ public final class GrenadeLauncher implements Gun {
         arsenal.write(this, held, left);
         player.getInventory().setItemInMainHand(held);
         lastShot.put(player.getUniqueId(), now);
-        GrenadeFx.muzzle(player.getWorld(), eye, eye.getDirection());
-        effects.burst("muzzle_flash", "flash", eye.clone().add(eye.getDirection().multiply(1.2))
-                .subtract(0, 0.2, 0), 1f, 4);
+        vfx.muzzle(WeaponStyles.GRENADE, player.getWorld(), eye, eye.getDirection());
         arsenal.announce(player, this, left);
         if (left.magazine() == 0) arsenal.reload(player);
         startTrail();
@@ -194,7 +196,7 @@ public final class GrenadeLauncher implements Gun {
             else zombie.damage(damage);
         }
 
-        if (shooter != null && !hit.isEmpty()) GrenadeFx.confirm(shooter);
+        if (shooter != null && !hit.isEmpty()) vfx.confirm(shooter);
         hit.forEach(GrenadeFx::struck);
 
         // Debris reads as the ground the shell hit; air below the impact falls back to stone.
@@ -268,6 +270,6 @@ public final class GrenadeLauncher implements Gun {
 
     @Override
     public void reloadSound(Player player) {
-        player.getWorld().playSound(player.getLocation(), org.bukkit.Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.8f, 0.8f);
+        vfx.reload(WeaponStyles.GRENADE, player);
     }
 }

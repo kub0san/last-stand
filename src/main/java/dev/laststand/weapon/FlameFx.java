@@ -1,5 +1,6 @@
 package dev.laststand.weapon;
 
+import dev.laststand.weapon.effect.WeaponStyles;
 import java.util.Random;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
@@ -17,9 +18,9 @@ final class FlameFx {
     private FlameFx() {}
 
     private static final Particle.DustTransition HOT = new Particle.DustTransition(
-            Color.fromRGB(255, 225, 120), Color.fromRGB(255, 120, 20), 1.1f);
+            WeaponStyles.FLAME.core(), WeaponStyles.FLAME.mid(), 1.1f);
     private static final Particle.DustTransition COOLING = new Particle.DustTransition(
-            Color.fromRGB(255, 110, 20), Color.fromRGB(80, 30, 20), 1.0f);
+            WeaponStyles.FLAME.mid(), WeaponStyles.FLAME.smoke(), 1.0f);
 
     /** The spray reads inside the damage cone, not beyond it. */
     private static final double VISUAL_CONE = 0.6;
@@ -49,7 +50,8 @@ final class FlameFx {
     }
 
     /** Called every tick of a burst. With the model showing, particles are only accents. */
-    static void jet(Player player, double range, double spread, int age, Random random, boolean modelled) {
+    static void jet(Player player, double range, double spread, int age, Random random, boolean modelled,
+                    WeaponVfx vfx) {
         World world = player.getWorld();
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().normalize();
@@ -77,10 +79,10 @@ final class FlameFx {
             world.spawnParticle(Particle.SMOKE, tip, 3, 0.4, 0.3, 0.4, 0.02);
         }
         if (age % 4 == 0) scorch(world, eye, dir, range);
-        // Layered loop, staggered so it never machine-guns. world.playSound: teammates hear it too.
-        if (age % 4 == 0) world.playSound(nozzle, Sound.ENTITY_BLAZE_SHOOT, 0.35f, age % 8 == 0 ? 0.7f : 0.85f);
-        if (age % 10 == 3) world.playSound(nozzle, Sound.BLOCK_FIRE_AMBIENT, 0.9f, 0.7f);
-        if (age % 14 == 7) world.playSound(nozzle, Sound.BLOCK_CAMPFIRE_CRACKLE, 0.9f, 0.8f);
+        // A one-second loop retriggered every second; the crackle overlays it.
+        if (age % 20 == 0) vfx.sound(WeaponStyles.FLAME.ambientSound(), "block.fire.ambient", nozzle,
+                WeaponStyles.FLAME.ambientVolume(), WeaponStyles.FLAME.ambientPitch());
+        if (age % 14 == 7) world.playSound(nozzle, Sound.BLOCK_CAMPFIRE_CRACKLE, 0.7f, 0.8f);
     }
 
     private static Vector direction(Vector dir, Vector side, Vector up, double cone, Random random) {
@@ -99,19 +101,11 @@ final class FlameFx {
         world.spawnParticle(Particle.DUST_COLOR_TRANSITION, at, 4, 0.3, 0.1, 0.3, 0, COOLING);
     }
 
-    static void ignite(Player player) {
-        player.getWorld().playSound(player.getLocation(), Sound.ITEM_FIRECHARGE_USE, 0.8f, 0.8f);
-    }
-
     static void sputter(Player player) {
         Location eye = player.getEyeLocation();
         player.getWorld().spawnParticle(Particle.SMOKE,
                 eye.add(eye.getDirection()).subtract(0, 0.25, 0), 4, 0.08, 0.08, 0.08, 0.01);
         player.getWorld().playSound(eye, Sound.BLOCK_FIRE_EXTINGUISH, 0.35f, 1.4f);
-    }
-
-    static void refuel(Player player) {
-        player.getWorld().playSound(player.getLocation(), Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 0.7f, 0.8f);
     }
 
     static void struck(Zombie zombie) {

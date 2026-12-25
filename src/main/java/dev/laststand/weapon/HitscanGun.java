@@ -4,6 +4,7 @@ import dev.laststand.core.AmmoSpec;
 import dev.laststand.core.GunRules;
 import dev.laststand.core.HoldRule;
 import dev.laststand.core.Rounds;
+import dev.laststand.weapon.effect.WeaponStyle;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.HashMap;
 import java.util.Map;
@@ -17,7 +18,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
-import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -50,9 +50,9 @@ public final class HitscanGun implements Gun {
     private final String id, label;
     private final Material material;
     private final TextColor color;
-    private final Color tracer;
+    private final WeaponStyle style;
+    private final WeaponVfx vfx;
     private final boolean automatic;
-    private final float pitch;
     private final boolean enabled;
     private final double damage, range, minDamage, spread, bloomPerShot, bloomMax;
     private final int bloomResetTicks, interval;
@@ -65,20 +65,20 @@ public final class HitscanGun implements Gun {
     private final Random random = new Random();
 
     public HitscanGun(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
-                      BiConsumer<Player, Component> notice, Arsenal arsenal, String id, String label,
-                      Material material, int rgb, boolean automatic, float pitch) {
+                      BiConsumer<Player, Component> notice, Arsenal arsenal, WeaponVfx vfx,
+                      WeaponStyle style, String label, Material material, boolean automatic) {
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
         this.notice = notice;
         this.arsenal = arsenal;
-        this.id = id;
+        this.vfx = vfx;
+        this.style = style;
+        this.id = style.id();
         this.label = label;
         this.material = material;
-        this.color = TextColor.color(rgb);
-        this.tracer = Color.fromRGB(rgb);
+        this.color = TextColor.color(style.midRgb());
         this.automatic = automatic;
-        this.pitch = pitch;
         this.modelKey = new NamespacedKey(plugin, id);
         this.usePack = WeaponItems.usesPack(plugin);
         var cfg = plugin.getConfig();
@@ -222,13 +222,13 @@ public final class HitscanGun implements Gun {
             double distance = end.distance(eye.toVector());
             double dealt = GunRules.damageAt(damage, distance, range, minDamage);
             if (dealt > 0) {
-                GunFx.hit(zombie);
                 zombie.damage(dealt, player);
                 struck = true;
             }
         }
-        GunFx.shot(world, eye, dir, end, tracer, pitch);
-        if (struck) GunFx.confirm(player);
+        vfx.shot(style, world, eye, dir, end);
+        if (block != null || struck) vfx.impact(style, world, end.toLocation(world), dir, struck);
+        if (struck) vfx.confirm(player);
     }
 
     /** Spread as a small yaw/pitch cone around the aim. */
@@ -250,7 +250,7 @@ public final class HitscanGun implements Gun {
             return;
         }
         notice.accept(player, WeaponItems.line("Out of ammo - use the ammo box", NamedTextColor.RED));
-        GrenadeFx.dryFire(player);
+        vfx.dryFire(player);
     }
 
     /** The client repeats use every 4 ticks; one tick of jitter on top of the fire interval. */
@@ -272,6 +272,7 @@ public final class HitscanGun implements Gun {
         lastUseNanos.clear();
         bloom.clear();
         lastShot.clear();
+        vfx.clear();
     }
 
     @Override
@@ -285,7 +286,6 @@ public final class HitscanGun implements Gun {
 
     @Override
     public void reloadSound(Player player) {
-        player.getWorld().playSound(player.getLocation(), org.bukkit.Sound.ITEM_CROSSBOW_LOADING_MIDDLE,
-                0.7f, pitch);
+        vfx.reload(style, player);
     }
 }

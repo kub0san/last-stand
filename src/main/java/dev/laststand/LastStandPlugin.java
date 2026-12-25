@@ -25,6 +25,8 @@ import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.weapon.GrenadeListener;
 import dev.laststand.weapon.HitscanGun;
 import dev.laststand.weapon.HitscanListener;
+import dev.laststand.weapon.WeaponVfx;
+import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.Objects;
 import org.bukkit.Material;
@@ -99,16 +101,17 @@ public final class LastStandPlugin extends JavaPlugin {
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
         Arsenal arsenal = new Arsenal(this, game::canFire, game::notify);
+        WeaponVfx vfx = new WeaponVfx(this, modelManager);
         GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
-                modelManager, arsenal);
+                modelManager, arsenal, vfx);
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
-                modelManager, arsenal);
-        HitscanGun m9 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, "m9", "M9",
-                Material.PAPER, 0x9FB0C4, false, 1.6f);
-        HitscanGun m1911 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, "m1911", "M1911",
-                Material.PAPER, 0xE0B45A, false, 1.2f);
-        HitscanGun skorpion = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, "skorpion",
-                "Skorpion", Material.PAPER, 0xA8C27A, true, 1.9f);
+                modelManager, arsenal, vfx);
+        HitscanGun m9 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
+                WeaponStyles.M9, "M9", Material.PAPER, false);
+        HitscanGun m1911 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
+                WeaponStyles.M1911, "M1911", Material.PAPER, false);
+        HitscanGun skorpion = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
+                WeaponStyles.SKORPION, "Skorpion", Material.PAPER, true);
         game.weapons(grenade, flame, m9, m1911, skorpion);
         ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify);
         game.ammo(arsenal, ammoBox);

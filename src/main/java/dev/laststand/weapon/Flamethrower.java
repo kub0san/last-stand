@@ -7,6 +7,7 @@ import dev.laststand.core.HoldRule;
 import dev.laststand.core.Rounds;
 import dev.laststand.core.WeaponVisuals;
 import dev.laststand.model.ModelManager;
+import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -68,6 +69,7 @@ public final class Flamethrower implements Gun {
     private final boolean enabled;
     private final boolean usePack;
     private final ModelEffects effects;
+    private final WeaponVfx vfx;
     private final double range;
     private final double spread;
     private final double damagePerSecond;
@@ -84,9 +86,11 @@ public final class Flamethrower implements Gun {
     private BukkitTask burnTask;
 
     public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
-                        BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal) {
+                        BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal,
+                        WeaponVfx vfx) {
         this.arsenal = arsenal;
         this.effects = new ModelEffects(plugin, models);
+        this.vfx = vfx;
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
@@ -160,7 +164,8 @@ public final class Flamethrower implements Gun {
         Burst burst = new Burst();
         bursts.put(id, burst);
         burst.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player, burst), 0, 1);
-        FlameFx.ignite(player);
+        vfx.sound(WeaponStyles.FLAME.fireSound(), WeaponStyles.FLAME.fireFallback(), player.getLocation(),
+                WeaponStyles.FLAME.fireVolume(), WeaponStyles.FLAME.firePitch());
     }
 
     /** Stops every burst and drops all burns, for a match end or disable. */
@@ -186,7 +191,7 @@ public final class Flamethrower implements Gun {
             Location nozzle = FlameFx.nozzle(player);
             double reach = FlameFx.reach(player, range); // the model stops at walls
             boolean modelled = effects.jet(player.getUniqueId(), nozzle, (float) (reach / FlameFx.MODEL_LENGTH));
-            FlameFx.jet(player, range, spread, burst.age, random, modelled);
+            FlameFx.jet(player, range, spread, burst.age, random, modelled, vfx);
         } else {
             effects.stopJet(player.getUniqueId());
         }
@@ -326,6 +331,6 @@ public final class Flamethrower implements Gun {
 
     @Override
     public void reloadSound(Player player) {
-        FlameFx.refuel(player);
+        vfx.reload(WeaponStyles.FLAME, player);
     }
 }
