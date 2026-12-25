@@ -14,7 +14,6 @@ class ShopRulesTest {
 
     @Test
     void armorFillsOnlyEmptySlots() {
-        // worn: helmet, chestplate, leggings, boots
         assertArrayEquals(new boolean[]{true, true, true, true},
                 ShopRules.armorToFill(new boolean[]{false, false, false, false}));
         assertArrayEquals(new boolean[]{true, false, true, true},
