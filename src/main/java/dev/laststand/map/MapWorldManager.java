@@ -44,6 +44,9 @@ public final class MapWorldManager {
     /** Ensures the world for this map is loaded. Extracts/copies pristine source if needed. */
     public World ensureWorld(MapDefinition def) {
         String name = def.worldName();
+        if (Bukkit.getWorlds() != null && !Bukkit.getWorlds().isEmpty() && Bukkit.getWorlds().get(0).getName().equalsIgnoreCase(name)) {
+            throw new IllegalStateException("Refusing to use primary server world '" + name + "'");
+        }
         World existing = Bukkit.getWorld(name);
         if (existing != null) {
             lockDown(existing);
@@ -66,6 +69,11 @@ public final class MapWorldManager {
         return world;
     }
 
+    public boolean hasPristine(MapDefinition def) {
+        File dir = mapDir(def.id());
+        return new File(dir, "world/level.dat").isFile() || new File(dir, "pristine.zip").isFile();
+    }
+
     private void installPristine(MapDefinition def, File worldFolder) {
         File dir = mapDir(def.id());
         File worldDir = new File(dir, "world");
@@ -80,6 +88,33 @@ public final class MapWorldManager {
             }
         } catch (IOException e) {
             throw new IllegalStateException("Failed to install pristine world for " + def.id() + ": " + e.getMessage(), e);
+        }
+    }
+
+    public void restoreFromPristine(MapDefinition def) throws IOException {
+        File dir = mapDir(def.id());
+        File worldDir = new File(dir, "world");
+        File pristineZip = new File(dir, "pristine.zip");
+        File worldFolder = new File(Bukkit.getWorldContainer(), def.worldName());
+        if (new File(worldDir, "level.dat").isFile()) {
+            deleteTree(worldFolder.toPath());
+            copyTree(worldDir.toPath(), worldFolder.toPath());
+            return;
+        }
+        if (pristineZip.isFile()) {
+            deleteTree(worldFolder.toPath());
+            unzip(pristineZip.toPath(), worldFolder.toPath());
+            return;
+        }
+        throw new IOException("No pristine world source found (maps/" + def.id() + "/world or pristine.zip)");
+    }
+
+    private static void deleteTree(Path path) throws IOException {
+        if (!Files.exists(path)) return;
+        try (var walk = Files.walk(path)) {
+            for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(p);
+            }
         }
     }
 
@@ -161,6 +196,7 @@ public final class MapWorldManager {
 
     private static void unzip(Path zip, Path dst) throws IOException {
         Files.createDirectories(dst);
+        Path normalizedDst = dst.toAbsolutePath().normalize();
         try (var fs = java.nio.file.FileSystems.newFileSystem(zip, (ClassLoader) null)) {
             Path root = fs.getPath("/");
             // detect single top-level folder
@@ -169,7 +205,23 @@ public final class MapWorldManager {
                 var entries = top.filter(p -> !p.getFileName().toString().isBlank()).toList();
                 if (entries.size() == 1 && Files.isDirectory(entries.get(0))) sourceRoot = entries.get(0);
             }
-            copyTree(sourceRoot, dst);
+            final Path srcRoot = sourceRoot;
+            try (var walk = Files.walk(srcRoot)) {
+                for (Path p : (Iterable<Path>) walk::iterator) {
+                    String rel = srcRoot.relativize(p).toString().replace('\\', '/');
+                    if (rel.isBlank()) continue;
+                    Path target = normalizedDst.resolve(rel).normalize();
+                    if (!target.startsWith(normalizedDst)) {
+                        throw new IOException("Zip entry escapes destination: " + rel);
+                    }
+                    if (Files.isDirectory(p)) {
+                        Files.createDirectories(target);
+                    } else {
+                        Files.createDirectories(target.getParent());
+                        Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
         }
     }
 }

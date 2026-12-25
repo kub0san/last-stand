@@ -8,6 +8,7 @@ import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
 import dev.laststand.game.Game;
 import dev.laststand.map.MapDefinition;
+import dev.laststand.map.MapLifecycle;
 import dev.laststand.map.MapRegistry;
 import dev.laststand.map.MapWorldManager;
 import dev.laststand.zombie.ZombieSpawner;
@@ -40,16 +41,18 @@ final class DevCommand implements CommandExecutor, TabCompleter {
     private final Game game;
     private final MapRegistry registry;
     private final MapWorldManager worlds;
+    private final MapLifecycle lifecycle;
     private final JavaPlugin plugin;
     private final Map<String, Subcommand> subs = new LinkedHashMap<>();
 
     DevCommand(Arena arena, ZombieSpawner zombies, Game game, MapRegistry registry,
-               MapWorldManager worlds, JavaPlugin plugin) {
+               MapWorldManager worlds, MapLifecycle lifecycle, JavaPlugin plugin) {
         this.arena = arena;
         this.zombies = zombies;
         this.game = game;
         this.registry = registry;
         this.worlds = worlds;
+        this.lifecycle = lifecycle;
         this.plugin = plugin;
         registerSubcommands();
     }
@@ -133,10 +136,12 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 (s, a) -> zombies.clear(), Subcommand.NO_COMPLETION));
         register(new Subcommand("reset", ADMIN, "/laststand reset", "Remove zombies and placed blocks", true, false,
                 (s, a) -> { zombies.clear(); arena.removePlaced(); sweepEntities(); s.sendMessage("Reset done"); }, Subcommand.NO_COMPLETION));
+        register(new Subcommand("regenerate", ADMIN, "/laststand regenerate", "Restore active map from pristine source (or soft reset)", true, false,
+                (s, a) -> s.sendMessage(lifecycle.regenerateActive()), Subcommand.NO_COMPLETION));
         register(new Subcommand("map", ADMIN, "/laststand map <list|info|select|reload|validate> ...", "Manage data-driven maps", false, false,
                 this::mapCommand,
                 (s, a) -> switch (a.length) {
-                    case 2 -> CommandArgs.matching(List.of("list", "info", "select", "reload", "validate"), a[1]);
+                    case 2 -> CommandArgs.matching(List.of("list", "info", "select", "reload", "validate", "regenerate"), a[1]);
                     case 3 -> switch (a[1].toLowerCase(Locale.ROOT)) {
                         case "info", "select", "validate" -> CommandArgs.matching(registry.all().stream().map(MapDefinition::id).toList(), a[2]);
                         default -> List.of();
@@ -168,6 +173,7 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage("core=" + def.core() + " playerSpawn=" + def.playerSpawn());
                 sender.sendMessage("spawnGroups=" + def.spawnGroups().size() + " noBuild=" + def.noBuild().size() + " materials=" + def.buildMaterials().size());
             }
+            case "regenerate" -> sender.sendMessage(lifecycle.regenerateActive());
             case "validate" -> {
                 if (args.length < 3) { sender.sendMessage("usage: /laststand map validate <id>"); return; }
                 try {
@@ -179,35 +185,10 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage("FAIL: " + e.getMessage());
                 }
             }
-            case "reload" -> {
-                if (game.match().phase() != Match.Phase.LOBBY) { sender.sendMessage("Stop the match first"); return; }
-                plugin.reloadConfig();
-                registry.load(plugin.getConfig());
-                sender.sendMessage("Reloaded maps: " + registry.all().size());
-            }
+            case "reload" -> sender.sendMessage(lifecycle.reloadDefinitions());
             case "select" -> {
                 if (args.length < 3) { sender.sendMessage("usage: /laststand map select <id>"); return; }
-                if (game.match().phase() != Match.Phase.LOBBY) { sender.sendMessage("Stop the match first"); return; }
-                String id = args[2].toLowerCase(Locale.ROOT);
-                MapDefinition def = registry.get(id);
-                if (def == null) { sender.sendMessage("Unknown map: " + id); return; }
-                try {
-                    org.bukkit.World world = worlds.ensureWorld(def);
-                    // evacuate players in old world to new spawn
-                    for (Player p : arena.world().getPlayers()) {
-                        p.teleport(world.getSpawnLocation().add(0.5, 1, 0.5));
-                    }
-                    arena.releaseChunks(plugin);
-                    arena.bind(def, world);
-                    arena.holdChunks(plugin);
-                    registry.setActiveId(def.id());
-                    plugin.getConfig().set("active-map", def.id());
-                    plugin.saveConfig();
-                    sender.sendMessage("Active map: " + def.id() + " (world " + world.getName() + ")");
-                } catch (Exception e) {
-                    sender.sendMessage("Select failed: " + e.getMessage());
-                    plugin.getLogger().warning("Map select failed: " + e.getMessage());
-                }
+                sender.sendMessage(lifecycle.activate(args[2]));
             }
             default -> sender.sendMessage("usage: /laststand map <list|info|select|reload|validate>");
         }
@@ -219,13 +200,50 @@ final class DevCommand implements CommandExecutor, TabCompleter {
         if (!def.bounds().contains(def.playerSpawn())) problems.add("player spawn is outside bounds");
         if (def.spawnGroups().isEmpty()) problems.add("no spawn groups");
         if (def.buildMaterials().isEmpty()) problems.add("no build materials");
-        // basic sanity for spawn locations
+        if (def.worldName() == null || def.worldName().isBlank()) problems.add("world name is missing");
+        if (plugin.getServer().getWorlds() != null && !plugin.getServer().getWorlds().isEmpty()
+                && def.worldName().equalsIgnoreCase(plugin.getServer().getWorlds().get(0).getName())) {
+            problems.add("world name points at primary server world");
+        }
+        for (MapDefinition other : registry.all()) {
+            if (!other.id().equals(def.id()) && other.worldName().equalsIgnoreCase(def.worldName())) {
+                problems.add("world name conflicts with map " + other.id());
+            }
+        }
         for (var g : def.spawnGroups()) {
+            if (g.locations().isEmpty()) problems.add("spawn group " + g.id() + " has no locations");
+            if (g.weight() <= 0) problems.add("spawn group " + g.id() + " has invalid weight");
             for (var loc : g.locations()) {
                 if (!def.bounds().contains(loc)) problems.add("spawn " + g.id() + " location outside bounds: " + loc);
             }
         }
+        // runtime checks when world is loaded
+        org.bukkit.World world = plugin.getServer().getWorld(def.worldName());
+        if (world != null) {
+            int py = surfaceY(world, def.playerSpawn().x(), def.playerSpawn().z(), def.playerSpawn().y(), 6, 6, 2);
+            if (py == Integer.MIN_VALUE) problems.add("player spawn has no safe surface near configured Y");
+            for (var g : def.spawnGroups()) {
+                for (var loc : g.locations()) {
+                    int y = surfaceY(world, loc.x(), loc.z(), loc.y(), g.maxDrop(), g.maxRise(), g.headroom());
+                    if (y == Integer.MIN_VALUE) problems.add("spawn " + g.id() + " has no safe surface at " + loc);
+                }
+            }
+        } else {
+            problems.add("warning: world '" + def.worldName() + "' is not loaded; surface checks skipped");
+        }
         return problems;
+    }
+
+    private int surfaceY(org.bukkit.World world, int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
+        java.util.function.IntPredicate solid = yy -> {
+            var b = world.getBlockAt(x, yy, z);
+            return b.getType().isSolid() && !b.isLiquid();
+        };
+        java.util.function.IntPredicate clear = yy -> {
+            var b = world.getBlockAt(x, yy, z);
+            return b.isPassable() && !b.isLiquid();
+        };
+        return dev.laststand.core.SpawnAnimation.ground(startY, Math.max(0, maxDrop), Math.max(0, maxRise), Math.max(1, headroom), solid, clear);
     }
 
     private void sweepEntities() {

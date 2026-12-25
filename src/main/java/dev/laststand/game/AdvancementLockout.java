@@ -33,13 +33,18 @@ public final class AdvancementLockout implements Listener {
             """.formatted(DATA_PACK_FORMAT);
 
     private final Plugin plugin;
-    private final World world;
+    private volatile World world;
     private final boolean disableVanilla;
 
     public AdvancementLockout(Plugin plugin, World world, boolean disableVanilla) {
         this.plugin = plugin;
         this.world = world;
         this.disableVanilla = disableVanilla;
+    }
+
+    public void rebind(World newWorld) {
+        this.world = newWorld;
+        install();
     }
 
     /** Call once on enable: applies the gamerule and installs or removes the filter pack. */

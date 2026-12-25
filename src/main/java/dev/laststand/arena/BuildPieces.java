@@ -76,6 +76,11 @@ public final class BuildPieces implements Listener {
             task.cancel();
             task = null;
         }
+        clearAll();
+    }
+
+    /** Clears preview blocks for all tracked players (used on map switch). */
+    public void clearAll() {
         for (UUID id : new ArrayList<>(previews.keySet())) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) clear(player);

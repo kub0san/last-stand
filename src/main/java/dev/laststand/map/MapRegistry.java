@@ -24,16 +24,29 @@ public final class MapRegistry {
 
     public void load(FileConfiguration cfg) {
         maps.clear();
+        installBundledDefaults();
         if (mapsDir.isDirectory()) {
             File[] dirs = mapsDir.listFiles(File::isDirectory);
             if (dirs != null) {
                 List<File> sorted = new ArrayList<>(List.of(dirs));
                 sorted.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                Map<String, String> worldOwners = new java.util.HashMap<>();
                 for (File dir : sorted) {
                     File file = new File(dir, "map.yml");
                     if (!file.isFile()) continue;
                     try {
                         MapDefinition def = MapDefinition.load(file);
+                        String owner = worldOwners.get(def.worldName().toLowerCase(java.util.Locale.ROOT));
+                        if (owner != null) {
+                            plugin.getLogger().warning("Invalid map " + dir.getName() + ": world '" + def.worldName() + "' is already used by map '" + owner + "'");
+                            continue;
+                        }
+                        String main = plugin.getServer().getWorlds().isEmpty() ? "world" : plugin.getServer().getWorlds().get(0).getName();
+                        if (def.worldName().equalsIgnoreCase(main)) {
+                            plugin.getLogger().warning("Invalid map " + dir.getName() + ": refuses to use primary server world '" + def.worldName() + "'");
+                            continue;
+                        }
+                        worldOwners.put(def.worldName().toLowerCase(java.util.Locale.ROOT), def.id());
                         maps.put(def.id(), def);
                     } catch (Exception e) {
                         plugin.getLogger().warning("Invalid map " + dir.getName() + ": " + e.getMessage());
@@ -108,8 +121,25 @@ public final class MapRegistry {
 
     public MapDefinition active() {
         MapDefinition def = maps.get(activeId);
-        if (def == null) throw new IllegalStateException("No active map configured/found");
+        if (def == null) {
+            throw new IllegalStateException("No active map found. Configure active-map in config.yml and add maps/<id>/map.yml under "
+                    + mapsDir.getPath() + " (a bundled subway map is installed automatically on clean setups).");
+        }
         return def;
+    }
+
+    private void installBundledDefaults() {
+        File subway = new File(mapsDir, "subway/map.yml");
+        if (subway.isFile()) return;
+        try {
+            if (!mapsDir.exists() && !mapsDir.mkdirs()) return;
+            // saveResource writes to plugin data folder relative path
+            plugin.saveResource("maps/subway/map.yml", false);
+        } catch (IllegalArgumentException ignored) {
+            // resource not bundled in this build
+        } catch (Exception e) {
+            plugin.getLogger().warning("Could not install default map: " + e.getMessage());
+        }
     }
 
     public String activeId() { return activeId; }
