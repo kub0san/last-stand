@@ -62,6 +62,33 @@
    }
   ]
  },
+ "gun_m203": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:gun_m203",
+    "stream": false
+   }
+  ]
+ },
+ "reload_m203": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:reload_m203",
+    "stream": false
+   }
+  ]
+ },
+ "explosion": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "laststand:explosion",
+    "stream": false
+   }
+  ]
+ },
  "flame_ignite": {
   "category": "player",
   "sounds": [

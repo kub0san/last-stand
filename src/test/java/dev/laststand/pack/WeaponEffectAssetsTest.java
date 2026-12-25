@@ -27,7 +27,7 @@ class WeaponEffectAssetsTest {
         JsonObject sounds = JsonParser.parseString(
                 new String(files.get(base + "sounds.json"), StandardCharsets.UTF_8)).getAsJsonObject();
         for (WeaponStyle style : List.of(WeaponStyles.M9, WeaponStyles.M1911, WeaponStyles.SKORPION,
-                WeaponStyles.GRENADE, WeaponStyles.FLAME)) {
+                WeaponStyles.GRENADE, WeaponStyles.M203, WeaponStyles.EXPLOSION, WeaponStyles.FLAME)) {
             for (String event : new String[]{style.fireSound(), style.reloadSound(), style.ambientSound()}) {
                 if (event == null) continue;
                 assertTrue(event.startsWith("laststand:"), event);

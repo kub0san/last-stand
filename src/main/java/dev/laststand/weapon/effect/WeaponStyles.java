@@ -44,6 +44,23 @@ public final class WeaponStyles {
             .reload("laststand:launcher_reload", "item.crossbow.loading_middle", 0.8f, 0.75f)
             .build();
 
+    /** Compact single-shot 40mm launcher: sharper pop and a tighter, brighter flash. */
+    public static final WeaponStyle M203 = new WeaponStyle.Builder("m203")
+            .colors(0xFFEBC4, 0xFFA63C, 0xC24A1A, 0x422A20)
+            .muzzle("muzzle_flash", 0.8f)
+            .impact(null, 0f)
+            .fire("laststand:gun_m203", "item.crossbow.shoot", 1.0f, 0.9f)
+            .reload("laststand:reload_m203", "item.crossbow.loading_middle", 0.85f, 0.7f)
+            .build();
+
+    /** Shared blast identity for every explosive weapon: shockwave, fireball, embers, smoke. */
+    public static final WeaponStyle EXPLOSION = new WeaponStyle.Builder("explosion")
+            .colors(0xFFF6DC, 0xFFB23A, 0xC8461E, 0x3C2B24)
+            .muzzle(null, 0f)
+            .impact(null, 0f)
+            .fire("laststand:explosion", "entity.generic.explode", 1.4f, 0.8f)
+            .build();
+
     /** Hot white-orange cone with a continuously re-triggered roar. */
     public static final WeaponStyle FLAME = new WeaponStyle.Builder("flamethrower")
             .colors(0xFFF0B0, 0xFF8A2A, 0xC83614, 0x3A2420)

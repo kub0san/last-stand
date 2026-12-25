@@ -1,0 +1,9 @@
+{
+ "parent": "laststand:item/m203",
+ "textures": {
+  "l1": "laststand:item/lamp_off",
+  "l2": "laststand:item/lamp_off",
+  "l3": "laststand:item/lamp_off",
+  "l4": "laststand:item/lamp_off"
+ }
+}

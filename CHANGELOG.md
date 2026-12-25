@@ -6,6 +6,8 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Added
 
+- M203 kit launcher: a single-shot 40mm launcher (1-round magazine, 12 reserve, auto-reload after every shot, 2.8 s reload) with a bigger, harder-hitting blast than the Grenade Launcher (65 vs 45 damage, 5.5 vs 4.0 radius). Every value is configurable under `weapons.m203`.
+- Shared explosive VFX redesign: both launchers use one `ExplosionFx` timeline (flash, fireball, expanding shockwave ring, fire columns, embers and lingering smoke), a new `explosion_blast` BetterModel, and original `laststand:explosion`, `laststand:gun_m203` and `laststand:reload_m203` sounds.
 - Weapon VFX framework: every weapon has a `WeaponStyle` (palette, blazing tracer, muzzle flash, impact burst, custom fire/reload/ambient sounds with vanilla fallbacks). Hitscan guns use BetterModel `tracer_*` beams with particle fallback; the M9, M1911, Skorpion, Grenade Launcher and Flamethrower now share one `WeaponVfx` service, pack sounds (`sounds.json`) and particle styling.
 - Early-game hitscan guns: M9 pistol in the starting kit (replaces the stone sword), M1911 ($300) and Skorpion SMG ($450) sold in the shop. Damage, range falloff, spread/flare, magazines, reserve, supply cost and reload times are configurable under `weapons`.
 - Shared ammo system: magazine and reserve per gun, one team ammo box restocked in the shop. Fuel canisters and free dawn ammo are removed.
@@ -22,7 +24,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Changed
 
-- Weapon feel: all five guns now draw their colors, tracer/impact models and sounds from `WeaponStyles`; the Grenade Launcher and Flamethrower use the same styled muzzle/ignition/reload sounds and palette, and the flamethrower loop is a single 1 s retriggered cue.
+- Weapon feel: all six guns now draw their colors, tracer/impact models, blast or flame effects and sounds from `WeaponStyles`; the Grenade Launcher and M203 share one redesigned explosion look and sound, and the flamethrower loop is a single 1 s retriggered cue.
 - Nights now end at sunrise on a countdown instead of when a wave dies; each night is longer than the last (`match.night-base-seconds`, `night-growth-seconds`, `night-max-seconds`, defaults 60/24/400), and the last sunrise wins the match.
 - Zombies spawn continuously all night (a per-second drip that grows with night, team size and time toward sunrise, capped by `match.max-alive`) instead of one fixed wave; the type mix still follows the night's walker/climber/runner/bomber ratios with specials, and the Brute appears at the midpoint of every fifth night.
 - The day/night switch fades the world clock (sunset and sunrise) instead of jumping; at sunrise the remaining zombies burn in the daylight and are cleared a few seconds later.

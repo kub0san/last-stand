@@ -148,6 +148,23 @@ def skorpion():
         e.append(box([6.55, 9.8, z], [6.8, 10.6, z + 0.6], None, f"l{n+1}"))
         e.append(box([9.2, 9.8, z], [9.45, 10.6, z + 0.6], None, f"l{n+1}"))
     return e
+def m203():
+    e = [box([6.8, 8.4, -5], [9.2, 10.6, 5], "dark"),          # single-shot tube
+         box([6.2, 7.8, -6], [9.8, 11.2, -5], "steel"),        # muzzle ring
+         box([7, 8.6, -6.2], [9, 10.4, -6], "muzzle"),
+         box([6.2, 8.0, -2], [9.8, 11.0, 0], "olive"),         # handguard
+         box([6.4, 8.2, -1.8], [9.6, 10.8, -1.2], "hazard"),   # warning band
+         box([6.5, 8.2, 3.5], [9.5, 10.8, 5], "gunmetal"),     # breech
+         box([5.8, 7.6, 5], [10.2, 11.4, 6.5], "brass"),       # breech ring
+         box([6.8, 4.6, 6.5], [9.2, 10.8, 9.5], "gunmetal"),   # receiver
+         box([7.2, 3.0, 8.0], [8.8, 8.0, 11.0], "grip"),       # pistol grip
+         box([6.5, 11.0, -4.5], [9.5, 11.8, -3.5], "steel"),   # leaf sight
+         box([7.8, 11.8, -4.3], [8.2, 13.0, -3.7], "steel"),
+         box([6.4, 6.4, 6.8], [9.6, 7.2, 8.0], "dark")]        # trigger guard
+    for n in range(4):                                         # loaded-round lamps
+        z = 7.0 + n * 0.65
+        e.append(box([5.9, 8.6, z], [6.2, 10.0, z + 0.45], None, f"l{n+1}"))
+    return e
 def shell():
     return [box([6, 6, 5], [10, 10, 10], "olive"), box([6.5, 6.5, 3], [9.5, 9.5, 5], "steel"),
             box([7, 7, 2], [9, 9, 3], "orange"), box([5.8, 5.8, 8], [10.2, 10.2, 9], "brass"),
@@ -182,6 +199,7 @@ lamp("lamp_orange", (255, 160, 45), (120, 60, 15))
 lamp("lamp_green", (90, 230, 130), (25, 100, 55))
 lamp("lamp_off", (45, 46, 52), (22, 23, 27))
 weapon("grenade_launcher", launcher(), "lamp_orange", disp(0.55, [0.5, 0.5, 0]))
+weapon("m203", m203(), "lamp_orange", disp(0.62, [0.5, 0.8, 0]))
 weapon("flamethrower", flamer(), "lamp_green", disp(0.55, [0.5, 1, 0]))
 weapon("m9", m9(), "lamp_green", disp(0.85, [1.5, 2.5, 0]))
 weapon("m1911", m1911(), "lamp_orange", disp(0.85, [1.5, 2.5, 0]))
@@ -228,8 +246,8 @@ def puff(prefix, z, r):
             cube(prefix + "y", [0, -r, z - r], [0, r, z + r], PUFF),
             cube(prefix + "z", [-r, -r, z], [r, r, z], PUFF)]
 
-def keys(channel, points):
-    return [{"channel": channel, "time": t, "interpolation": "linear", "uuid": uid(f"k{channel}{t}{x}{y}{z}"),
+def keys(channel, points, salt=""):
+    return [{"channel": channel, "time": t, "interpolation": "linear", "uuid": uid(f"k{salt}{channel}{t}{x}{y}{z}"),
              "data_points": [{"x": str(x), "y": str(y), "z": str(z)}]} for t, (x, y, z) in points]
 
 def bbmodel(name, bones, anim, loop, length, texture=None):
@@ -264,17 +282,49 @@ def muzzle_flash():
     frames = keys("scale", [(0, (.3, .3, .3)), (.05, (1.3, 1.3, 1.3)), (.15, (.01, .01, .01))])
     bbmodel("muzzle_flash", [("flash", [0, 0, -4], puff("f", -4, 7), frames)], "flash", "once", 0.15)
 
-def grenade_blast():
+def puffs(prefix, center, r, uv=PUFF):
+    """Three crossed planes centred on a point."""
+    cx, cy, cz = center
+    return [cube(prefix + "x", [cx - r, cy, cz - r], [cx + r, cy, cz + r], uv),
+            cube(prefix + "y", [cx, cy - r, cz - r], [cx, cy + r, cz + r], uv),
+            cube(prefix + "z", [cx - r, cy - r, cz], [cx + r, cy + r, cz], uv)]
+
+def explosion_blast():
+    """Shared launcher blast: shockwave ring, hot flash, fireball, fire columns and embers."""
     ring = []
-    for i in range(16):   # radius 1 block at scale 1; the animation grows it to 4 blocks
-        a = math.tau * i / 16; x, z = round(16 * math.cos(a), 2), round(16 * math.sin(a), 2)
-        ring.append(cube(f"r{i}", [x - 2, 1, z - 2], [x + 2, 3, z + 2], HOT if i % 2 else EMBER))
-    ring_keys = keys("scale", [(0, (.25, 1, .25)), (.15, (2.6, 1, 2.6)), (.35, (3.8, .5, 3.8)), (.5, (4, .01, 4))])
-    core_keys = keys("scale", [(0, (.4, .4, .4)), (.1, (2.6, 2.6, 2.6)), (.3, (2, 2, 2)), (.5, (.01, .01, .01))])
-    bbmodel("grenade_blast", [("ring", [0, 1, 0], ring, ring_keys), ("core", [0, 8, 0],
-            [dict(c, **{"from": [c["from"][0], c["from"][1] + 8, c["from"][2]],
-                        "to": [c["to"][0], c["to"][1] + 8, c["to"][2]]}) for c in puff("c", 0, 9)], core_keys)],
-            "burst", "once", 0.5)
+    for i in range(20):
+        a = math.tau * i / 20
+        x, z = round(16 * math.cos(a), 2), round(16 * math.sin(a), 2)
+        ring.append(cube(f"r{i}", [x - 2.2, 0, z - 2.2], [x + 2.2, 3.2, z + 2.2], HOT if i % 2 else EMBER))
+    ring_keys = keys("scale", [(0, (.15, 1, .15)), (.12, (2.3, 1, 2.3)), (.3, (3.45, .6, 3.45)),
+                               (.5, (4.15, .15, 4.15)), (.68, (.01, .01, .01))], "ring")
+    flash_keys = keys("scale", [(0, (.3, .3, .3)), (.06, (2.8, 2.8, 2.8)), (.2, (1.2, 1.2, 1.2)),
+                                (.36, (.01, .01, .01))], "flash")
+    fireball_keys = keys("scale", [(0, (.25, .25, .25)), (.1, (2, 2, 2)), (.24, (2.7, 2.5, 2.7)),
+                                   (.42, (2.2, 1.8, 2.2)), (.68, (.01, .01, .01))], "fire")
+    bones = [("ring", [0, 1.5, 0], ring, ring_keys),
+             ("flash", [0, 9, 0], puffs("h", (0, 9, 0), 4, HOT), flash_keys),
+             ("fireball", [0, 9, 0], puffs("f", (0, 9, 0), 9), fireball_keys)]
+    for i in range(6):
+        a = math.tau * i / 6
+        x, z = round(13 * math.cos(a), 2), round(13 * math.sin(a), 2)
+        col = [cube(f"col{i}", [x - 2.5, 0, z - 2.5], [x + 2.5, 24, z + 2.5], EMBER),
+               cube(f"colh{i}", [x - 1.2, 0, z - 1.2], [x + 1.2, 20, z + 1.2], HOT)]
+        frames = keys("scale", [(0, (.2, .1, .2)), (.12 + i * .01, (1, 1.15, 1)),
+                                (.32, (.7, 1.5, .7)), (.55, (.1, .01, .1))], f"col{i}")
+        bones.append((f"column{i}", [x, 0, z], col, frames))
+    for i in range(12):
+        a = math.tau * i / 12 + .3
+        rr = 24 + (i % 4) * 4
+        x, z = round(rr * math.cos(a), 2), round(rr * math.sin(a), 2)
+        y = 8 + (i % 5) * 5
+        size = 1.4 + (i % 3) * .5
+        ember = [cube(f"e{i}", [x - size, y - size, z - size], [x + size, y + size, z + size],
+                      HOT if i % 2 else EMBER)]
+        frames = keys("scale", [(0, (.01, .01, .01)), (.1, (.9, .9, .9)), (.3, (1.25, 1.25, 1.25)),
+                                (.62, (.01, .01, .01))], f"e{i}")
+        bones.append((f"ember{i}", [x, y, z], ember, frames))
+    bbmodel("explosion_blast", bones, "burst", "once", 0.7)
 
 def tracer_texture(core, mid, edge):
     """32x16: left = hot core fading along the beam, right = softer glow for the halo planes."""
@@ -309,5 +359,5 @@ tracer("tracer_m1911", (255, 246, 222), (255, 122, 60), (176, 42, 28))
 tracer("tracer_skorpion", (240, 255, 208), (164, 240, 106), (62, 156, 78))
 impact_spark()
 
-flame_jet(); muzzle_flash(); grenade_blast()
+flame_jet(); muzzle_flash(); explosion_blast()
 print("bbmodels ok")

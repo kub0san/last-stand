@@ -25,6 +25,7 @@ import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.weapon.GrenadeListener;
 import dev.laststand.weapon.HitscanGun;
 import dev.laststand.weapon.HitscanListener;
+import dev.laststand.weapon.LauncherSpec;
 import dev.laststand.weapon.WeaponVfx;
 import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
@@ -103,7 +104,9 @@ public final class LastStandPlugin extends JavaPlugin {
         Arsenal arsenal = new Arsenal(this, game::canFire, game::notify);
         WeaponVfx vfx = new WeaponVfx(this, modelManager);
         GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
-                modelManager, arsenal, vfx);
+                modelManager, arsenal, vfx, LauncherSpec.GRENADE);
+        GrenadeLauncher m203 = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
+                modelManager, arsenal, vfx, LauncherSpec.M203);
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
                 modelManager, arsenal, vfx);
         HitscanGun m9 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
@@ -112,7 +115,7 @@ public final class LastStandPlugin extends JavaPlugin {
                 WeaponStyles.M1911, "M1911", Material.PAPER, false);
         HitscanGun skorpion = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
                 WeaponStyles.SKORPION, "Skorpion", Material.PAPER, true);
-        game.weapons(grenade, flame, m9, m1911, skorpion);
+        game.weapons(grenade, m203, flame, m9, m1911, skorpion);
         ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify);
         game.ammo(arsenal, ammoBox);
         ammoBox.start();
@@ -121,7 +124,7 @@ public final class LastStandPlugin extends JavaPlugin {
         buildPieces.start();
         game.buildTool(buildPieces);
         getServer().getPluginManager().registerEvents(buildPieces, this);
-        getServer().getPluginManager().registerEvents(new GrenadeListener(grenade), this);
+        getServer().getPluginManager().registerEvents(new GrenadeListener(grenade, m203), this);
         getServer().getPluginManager().registerEvents(new FlameListener(flame), this);
         getServer().getPluginManager().registerEvents(new HitscanListener(arsenal), this);
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);

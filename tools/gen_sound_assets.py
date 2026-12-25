@@ -95,6 +95,27 @@ event(buf, int(SR * 0.08), 1.0, 130, 0.045, 1.0)
 event(buf, int(SR * 0.45), 1.0, 190, 0.05, 0.9)
 write("launcher_reload", buf, 0.75)
 
+# M203: sharper, lighter 40mm pop than the grenade launcher.
+gunshot("gun_m203", 0.32, 150.0, 0.045, 0.028, 1.1, 61, 0.9)
+
+buf = np.zeros(int(SR * 0.75))
+event(buf, int(SR * 0.05), 0.8, 520, 0.02, 0.8)     # breech latch
+event(buf, int(SR * 0.30), 1.0, 240, 0.03, 0.9)     # shell seats
+event(buf, int(SR * 0.55), 1.0, 680, 0.04, 1.0)     # breech locks
+write("reload_m203", buf, 0.75)
+
+# Shared launcher explosion: sharp crack, deep thump, low rumble and debris tail.
+n = int(SR * 1.25)
+t = np.arange(n) / SR
+rng = np.random.default_rng(131)
+raw = noise(n, rng)
+crack = raw * np.exp(-t / 0.007) * 1.1
+boom = np.sin(2 * math.pi * 58 * t * (1 - 0.2 * t / 1.25)) * np.exp(-t / 0.28) * 1.5
+body = lowpass(raw, 1100.0) * np.exp(-t / 0.22) * 1.6
+rumble = lowpass(raw, 140.0) * np.exp(-t / 0.5) * 1.4
+env = 1 - np.exp(-t / 0.0015)
+write("explosion", env * (crack + boom + body + rumble), 0.95)
+
 # Flamethrower: ignition burst, seamless-ish 1 s loop and refuel.
 n = int(SR * 0.6)
 t = np.arange(n) / SR
@@ -128,6 +149,7 @@ sounds = {}
 for name, cat in [("gun_m9", "player"), ("gun_m1911", "player"), ("gun_skorpion", "player"),
                   ("reload_pistol", "player"), ("reload_smg", "player"),
                   ("launcher_fire", "player"), ("launcher_reload", "player"),
+                  ("gun_m203", "player"), ("reload_m203", "player"), ("explosion", "player"),
                   ("flame_ignite", "player"), ("flame_loop", "player"), ("refuel", "player")]:
     sounds[name] = {"category": cat, "sounds": [{"name": "laststand:" + name, "stream": False}]}
 with open(os.path.join(ROOT, "sounds.json"), "w", newline="\n") as f:

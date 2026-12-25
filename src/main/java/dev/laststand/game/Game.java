@@ -71,7 +71,7 @@ public final class Game implements ZombieHooks {
     private final ProfileStore profiles;
     private final boolean firstJoinTips, dawnTips;
     private final int nightBonus, shopRange;
-    private GrenadeLauncher grenade;
+    private GrenadeLauncher grenade, m203;
     private Flamethrower flame;
     private HitscanGun m9, m1911, skorpion;
     private Arsenal arsenal;
@@ -109,9 +109,10 @@ public final class Game implements ZombieHooks {
         // player spawn is derived from the active map definition
     }
 
-    public void weapons(GrenadeLauncher grenade, Flamethrower flame,
+    public void weapons(GrenadeLauncher grenade, GrenadeLauncher m203, Flamethrower flame,
                         HitscanGun m9, HitscanGun m1911, HitscanGun skorpion) {
         this.grenade = grenade;
+        this.m203 = m203;
         this.flame = flame;
         this.m9 = m9;
         this.m1911 = m1911;
@@ -262,6 +263,7 @@ public final class Game implements ZombieHooks {
         zombies.clear();
         zombies.sunburn(false);
         if (grenade != null) grenade.clear();
+        if (m203 != null) m203.clear();
         if (flame != null) flame.clear();
         if (m9 != null) m9.clear();
         if (m1911 != null) m1911.clear();
@@ -529,6 +531,7 @@ public final class Game implements ZombieHooks {
         kit.addAll(List.of(new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
                 new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8), token));
         if (grenade.enabled()) kit.add(grenade.item());
+        if (m203 != null && m203.enabled()) kit.add(m203.item());
         if (flame.enabled()) kit.add(flame.item());
         if (buildPieces != null && buildPieces.enabled()) kit.add(buildPieces.tool());
         return kit;

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class EffectModelsTest {
     @Test
     void everyCubeHasABoneAndTheAnimationExists() throws Exception {
-        for (var entry : Map.of("flame_jet", "burn", "grenade_blast", "burst", "muzzle_flash", "flash",
+        for (var entry : Map.of("flame_jet", "burn", "explosion_blast", "burst", "muzzle_flash", "flash",
                 "impact_spark", "burst", "tracer_m9", "blaze", "tracer_m1911", "blaze",
                 "tracer_skorpion", "blaze").entrySet()) {
             String path = "laststand/" + entry.getKey() + ".bbmodel";

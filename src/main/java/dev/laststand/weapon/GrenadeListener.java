@@ -1,5 +1,6 @@
 package dev.laststand.weapon;
 
+import java.util.List;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -9,16 +10,26 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 
-/** Drives the grenade launcher from player input and projectile hits. */
+/** Drives every launcher (Grenade Launcher, M203) from player input and projectile hits. */
 public final class GrenadeListener implements Listener {
-    private final GrenadeLauncher launcher;
+    private final List<GrenadeLauncher> launchers;
 
-    public GrenadeListener(GrenadeLauncher launcher) { this.launcher = launcher; }
+    public GrenadeListener(GrenadeLauncher... launchers) { this.launchers = List.of(launchers); }
+
+    private GrenadeLauncher launcherFor(ItemStack item) {
+        for (GrenadeLauncher launcher : launchers) {
+            if (launcher.isLauncher(item)) return launcher;
+        }
+        return null;
+    }
 
     @EventHandler
     public void onInteract(PlayerInteractEvent e) {
-        if (e.getHand() != EquipmentSlot.HAND || !launcher.isLauncher(e.getItem())) return;
+        if (e.getHand() != EquipmentSlot.HAND) return;
+        GrenadeLauncher launcher = launcherFor(e.getItem());
+        if (launcher == null) return;
         // Cancel both so the crossbow never starts charging an arrow.
         if (e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK) {
             e.setCancelled(true);
@@ -29,7 +40,8 @@ public final class GrenadeListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onInteractEntity(PlayerInteractEntityEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) return;
-        if (!launcher.isLauncher(e.getPlayer().getInventory().getItemInMainHand())) return;
+        GrenadeLauncher launcher = launcherFor(e.getPlayer().getInventory().getItemInMainHand());
+        if (launcher == null) return;
         e.setCancelled(true);
         launcher.fire(e.getPlayer());
     }
@@ -38,11 +50,11 @@ public final class GrenadeListener implements Listener {
     @EventHandler
     public void onShootBow(EntityShootBowEvent e) {
         if (!(e.getEntity() instanceof Player)) return;
-        if (launcher.isLauncher(e.getBow()) || launcher.isLauncher(e.getConsumable())) e.setCancelled(true);
+        if (launcherFor(e.getBow()) != null || launcherFor(e.getConsumable()) != null) e.setCancelled(true);
     }
 
     @EventHandler
     public void onHit(ProjectileHitEvent e) {
-        launcher.onHit(e);
+        for (GrenadeLauncher launcher : launchers) launcher.onHit(e);
     }
 }

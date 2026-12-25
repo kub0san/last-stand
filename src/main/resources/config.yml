@@ -58,7 +58,7 @@ ammo:
     price-per-unit: 1      # shop restock
     min-lot: 500           # one purchase adds up to max(min-lot, capacity / 4)
 weapons:
-  model-effects: true   # animated BetterModel flame and blast; false = particles only
+  model-effects: true   # animated BetterModel flame, blast, tracer and spark; false = particles only
   grenade-launcher:
     enabled: true
     projectile-speed: 1.25
@@ -70,6 +70,17 @@ weapons:
     reserve-ammo: 12
     supply-per-round: 10.0   # ammo box units one grenade costs
     reload-seconds: 2.5
+  m203:
+    enabled: true
+    projectile-speed: 1.45
+    damage: 65.0
+    radius: 5.5
+    knockback: 1.0
+    cooldown-ticks: 25
+    magazine: 1              # single-shot: reload after every round
+    reserve-ammo: 12
+    supply-per-round: 14.0   # ammo box units one 40mm round costs
+    reload-seconds: 2.8
   flamethrower:
     enabled: true
     range: 7.0

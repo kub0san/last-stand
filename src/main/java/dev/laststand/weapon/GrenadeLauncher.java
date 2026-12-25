@@ -5,7 +5,6 @@ import dev.laststand.core.GrenadeRules;
 import dev.laststand.core.Rounds;
 import dev.laststand.core.WeaponVisuals;
 import dev.laststand.model.ModelManager;
-import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,14 +34,13 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
-/** The grenade launcher: a crossbow that lobs explosive snowballs at the horde. */
+/** A launcher that lobs explosive snowballs; one instance per {@link LauncherSpec} (Grenade Launcher, M203). */
 public final class GrenadeLauncher implements Gun {
-    public static final String WEAPON_ID = "grenade-launcher";
-
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
     private final BiConsumer<Player, Component> notice;
     private final Arsenal arsenal;
+    private final LauncherSpec launcher;
     private final AmmoSpec spec;
     private final NamespacedKey weaponKey, grenadeKey, shooterKey, modelKey, shellKey;
     private final Plugin plugin;
@@ -63,7 +61,8 @@ public final class GrenadeLauncher implements Gun {
 
     public GrenadeLauncher(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
                            BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal,
-                           WeaponVfx vfx) {
+                           WeaponVfx vfx, LauncherSpec launcher) {
+        this.launcher = launcher;
         this.arsenal = arsenal;
         this.effects = new ModelEffects(plugin, models);
         this.vfx = vfx;
@@ -72,28 +71,29 @@ public final class GrenadeLauncher implements Gun {
         this.canFire = canFire;
         this.notice = notice;
         weaponKey = new NamespacedKey(plugin, "weapon");
-        grenadeKey = new NamespacedKey(plugin, "grenade");
+        grenadeKey = new NamespacedKey(plugin, launcher.id() + "_grenade");
         shooterKey = new NamespacedKey(plugin, "shooter");
-        modelKey = new NamespacedKey(plugin, "grenade_launcher");
+        modelKey = new NamespacedKey(plugin, launcher.modelKey());
         shellKey = new NamespacedKey(plugin, "grenade_shell");
         usePack = WeaponItems.usesPack(plugin);
 
         var cfg = plugin.getConfig();
-        String path = "weapons.grenade-launcher.";
+        String path = "weapons." + launcher.configKey() + ".";
         enabled = cfg.getBoolean(path + "enabled", true);
-        projectileSpeed = cfg.getDouble(path + "projectile-speed", 1.25);
-        damage = cfg.getDouble(path + "damage", 45.0);
-        radius = cfg.getDouble(path + "radius", 4.0);
-        knockback = cfg.getDouble(path + "knockback", 0.8);
-        cooldownTicks = cfg.getInt(path + "cooldown-ticks", 30);
-        spec = new AmmoSpec(cfg.getInt(path + "magazine", 4), cfg.getInt(path + "reserve-ammo", 12),
-                (int) Math.round(cfg.getDouble(path + "supply-per-round", 10.0) * 100),
-                (int) Math.round(cfg.getDouble(path + "reload-seconds", 2.5) * 20));
+        projectileSpeed = cfg.getDouble(path + "projectile-speed", launcher.projectileSpeed());
+        damage = cfg.getDouble(path + "damage", launcher.damage());
+        radius = cfg.getDouble(path + "radius", launcher.radius());
+        knockback = cfg.getDouble(path + "knockback", launcher.knockback());
+        cooldownTicks = cfg.getInt(path + "cooldown-ticks", launcher.cooldownTicks());
+        spec = new AmmoSpec(cfg.getInt(path + "magazine", launcher.magazine()),
+                cfg.getInt(path + "reserve-ammo", launcher.reserve()),
+                (int) Math.round(cfg.getDouble(path + "supply-per-round", launcher.supplyPerRound()) * 100),
+                (int) Math.round(cfg.getDouble(path + "reload-seconds", launcher.reloadSeconds()) * 20));
         arsenal.register(this);
     }
 
-    @Override public String id() { return WEAPON_ID; }
-    @Override public String label() { return "Grenade Launcher"; }
+    @Override public String id() { return launcher.id(); }
+    @Override public String label() { return launcher.label(); }
     @Override public boolean enabled() { return enabled; }
     @Override public AmmoSpec spec() { return spec; }
 
@@ -101,9 +101,9 @@ public final class GrenadeLauncher implements Gun {
     public ItemStack item() {
         ItemStack item = new ItemStack(Material.CROSSBOW);
         item.editMeta(meta -> {
-            meta.displayName(WeaponItems.title("Grenade Launcher", WeaponItems.ORDNANCE));
+            meta.displayName(WeaponItems.title(launcher.label(), WeaponItems.ORDNANCE));
             WeaponItems.model(meta, modelKey, usePack);
-            meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, WEAPON_ID);
+            meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, launcher.id());
         });
         arsenal.write(this, item, Rounds.full(spec));
         return item;
@@ -111,7 +111,7 @@ public final class GrenadeLauncher implements Gun {
 
     public boolean isLauncher(ItemStack item) {
         if (item == null || item.getType() != Material.CROSSBOW || !item.hasItemMeta()) return false;
-        return WEAPON_ID.equals(item.getItemMeta().getPersistentDataContainer()
+        return launcher.id().equals(item.getItemMeta().getPersistentDataContainer()
                 .get(weaponKey, PersistentDataType.STRING));
     }
 
@@ -136,7 +136,7 @@ public final class GrenadeLauncher implements Gun {
         if (last != null && last == now) return;
         if (last != null && !GrenadeRules.ready(last, now, cooldownTicks)) {
             notice.accept(player, WeaponItems.line("Reloading " + WeaponVisuals.meter(
-                    (int) (now - last), cooldownTicks, 8, '|', '·'), WeaponItems.MUTED));
+                    (int) (now - last), cooldownTicks, 8, '|', 'A'), WeaponItems.MUTED));
             return;
         }
         prune();
@@ -155,7 +155,7 @@ public final class GrenadeLauncher implements Gun {
         arsenal.write(this, held, left);
         player.getInventory().setItemInMainHand(held);
         lastShot.put(player.getUniqueId(), now);
-        vfx.muzzle(WeaponStyles.GRENADE, player.getWorld(), eye, eye.getDirection());
+        vfx.muzzle(launcher.style(), player.getWorld(), eye, eye.getDirection());
         arsenal.announce(player, this, left);
         if (left.magazine() == 0) arsenal.reload(player);
         startTrail();
@@ -197,7 +197,7 @@ public final class GrenadeLauncher implements Gun {
         }
 
         if (shooter != null && !hit.isEmpty()) vfx.confirm(shooter);
-        hit.forEach(GrenadeFx::struck);
+        hit.forEach(ExplosionFx::struck);
 
         // Debris reads as the ground the shell hit; air below the impact falls back to stone.
         Block ground = at.getBlock();
@@ -208,12 +208,14 @@ public final class GrenadeLauncher implements Gun {
         Location flat = at.clone();
         flat.setYaw(0);
         flat.setPitch(0);
-        // The model draws the shockwave; particles only do when it could not be spawned.
-        boolean modelled = effects.burst("grenade_blast", "burst", flat, (float) (radius / 4.0), 11);
-        for (int beat = 0; beat <= GrenadeFx.LAST_BEAT; beat++) {
+        // One shared blast model for both launchers; particles only draw the ring when it is missing.
+        boolean modelled = effects.burst("explosion_blast", "burst", flat, (float) (radius / 4.0), 14);
+        for (int beat = 0; beat <= ExplosionFx.LAST_BEAT; beat++) {
             int step = beat;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (generation == fxGeneration) GrenadeFx.impactBeat(world, at, radius, debris, step, modelled);
+                if (generation == fxGeneration) {
+                    ExplosionFx.impactBeat(vfx, world, at, radius, debris, step, modelled);
+                }
             }, beat);
         }
     }
@@ -250,8 +252,8 @@ public final class GrenadeLauncher implements Gun {
         if (trailTick++ % 2 != 0) return;
         int drawn = 0;
         for (GrenadeProjectile grenade : inFlight.values()) {
-            if (drawn++ >= GrenadeFx.TRAIL_CAP) break;
-            GrenadeFx.trail(grenade.snowball());
+            if (drawn++ >= ExplosionFx.TRAIL_CAP) break;
+            ExplosionFx.trail(grenade.snowball());
         }
     }
 
@@ -270,6 +272,6 @@ public final class GrenadeLauncher implements Gun {
 
     @Override
     public void reloadSound(Player player) {
-        vfx.reload(WeaponStyles.GRENADE, player);
+        vfx.reload(launcher.style(), player);
     }
 }

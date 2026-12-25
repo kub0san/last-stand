@@ -30,7 +30,7 @@ public final class BetterModelAssetLoader {
                     "laststand/zombie.bbmodel",
                     "laststand/boss.bbmodel",
                     "laststand/flame_jet.bbmodel",
-                    "laststand/grenade_blast.bbmodel",
+                    "laststand/explosion_blast.bbmodel",
                     "laststand/muzzle_flash.bbmodel",
                     "laststand/impact_spark.bbmodel",
                     "laststand/tracer_m9.bbmodel",
