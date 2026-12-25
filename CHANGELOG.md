@@ -50,6 +50,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Config: `map-presets` now defaults to `true` in code, matching the documented default; installs without the key can run the map presets again.
 - Dev: bad `/laststand` arguments print the usage line; map presets reset the subway overhang past the arena edge; a full inventory no longer loses the block refund on break; the first map slab step no longer overwrites the shop wall.
 - README: `blocks` values are the claw hits needed to break a block, not counts.
+- Player state: a failed inventory backup no longer clears the live inventory (join/start abort instead), a restore keeps the backup until the world, teleport and removal write succeed, and state writes roll back in memory if the file write fails.
 
 ## [0.1.0] - Unreleased
 

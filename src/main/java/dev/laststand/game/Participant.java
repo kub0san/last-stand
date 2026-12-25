@@ -1,6 +1,8 @@
 package dev.laststand.game;
 
 import dev.laststand.store.StateStore;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -25,23 +27,54 @@ final class Participant {
         this.store = store;
     }
 
-    void save() {
-        inventory = player.getInventory().getContents().clone();
-        location = player.getLocation();
-        mode = player.getGameMode();
-        store.savePlayer(player.getUniqueId(), inventory, location, mode);
+    /**
+     * Persists the pre-match inventory. The caller clears the live inventory only after this
+     * returns true.
+     *
+     * @return false when the backup could not be written; the live inventory is then left
+     *         untouched so the player cannot lose it by entering the match.
+     */
+    boolean save() {
+        ItemStack[] contents = player.getInventory().getContents().clone();
+        Location location = player.getLocation();
+        GameMode mode = player.getGameMode();
+        if (!store.savePlayer(player.getUniqueId(), contents, location, mode)) {
+            return false;
+        }
+        inventory = contents;
+        this.location = location;
+        this.mode = mode;
+        return true;
+    }
+
+    /** Clears the live inventory after the backup has been confirmed on disk. */
+    void clearInventory() {
         player.getInventory().clear();
     }
 
-    void restore() {
-        if (inventory == null) return;
-        normal();
-        player.getInventory().setContents(inventory);
-        player.teleport(location);
-        player.setGameMode(mode);
-        heal();
+    /**
+     * Restores the last saved state and removes the backup only after the restore succeeded.
+     *
+     * @return false when the backup had to be kept (unloaded world, failed teleport, or the
+     *         removal write failed). The caller should keep retrying on the next join.
+     */
+    boolean restore() {
+        if (inventory == null) return true;
+        StateStore.SavedPlayer saved = snapshot();
+        if (!store.apply(player, saved)) return false;
+        if (!store.removePlayer(player.getUniqueId())) return false;
         inventory = null;
-        store.removePlayer(player.getUniqueId()); // only after the state is back on the player
+        return true;
+    }
+
+    private StateStore.SavedPlayer snapshot() {
+        Map<Integer, ItemStack> items = new HashMap<>();
+        for (int slot = 0; slot < inventory.length; slot++) {
+            ItemStack item = inventory[slot];
+            if (item != null && !item.isEmpty()) items.put(slot, item);
+        }
+        return new StateStore.SavedPlayer(items, location.getWorld().getName(), location.getX(), location.getY(),
+                location.getZ(), location.getYaw(), location.getPitch(), mode);
     }
 
     void stand(Location at, double health) {
@@ -81,7 +114,7 @@ final class Participant {
         items.forEach(i -> player.getInventory().addItem(i));
     }
 
-    private void normal() {
+    void normal() {
         player.setWalkSpeed(0.2f);
         Game.setAttribute(player, Attribute.JUMP_STRENGTH, 0.42);
         player.setGlowing(false);
