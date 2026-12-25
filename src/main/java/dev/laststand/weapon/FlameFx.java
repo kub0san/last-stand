@@ -109,16 +109,26 @@ final class FlameFx {
     }
 
     static void struck(Zombie zombie) {
-        zombie.getWorld().spawnParticle(Particle.LAVA, zombie.getLocation().add(0, 1, 0), 1);
+        Location at = zombie.getLocation().add(0, 1, 0);
+        zombie.getWorld().spawnParticle(Particle.LAVA, at, 1);
+        zombie.getWorld().spawnParticle(Particle.FLAME, at, 8, 0.35, 0.25, 0.35, 0.01);
     }
 
-    /** Burn indicator above the head, thinning from flame to smoke as fade goes 1 -> 0. */
+    /** Burn indicator above the head and around the body, thinning from flame to smoke as fade goes 1 -> 0. */
     static void burn(Zombie zombie, double fade) {
         World world = zombie.getWorld();
-        Location at = zombie.getLocation().add(0, zombie.getBoundingBox().getHeight() + 0.15, 0);
+        Location at = zombie.getLocation().add(0, zombie.getHeight() + 0.15, 0);
         world.spawnParticle(Particle.SMALL_FLAME, at, 1 + (int) Math.round(3 * fade), 0.18, 0.1, 0.18, 0.01);
         world.spawnParticle(Particle.DUST_COLOR_TRANSITION, at.clone().subtract(0, 0.7, 0),
                 2, 0.25, 0.4, 0.25, 0, fade > 0.5 ? HOT : COOLING);
         if (fade <= 0.33) world.spawnParticle(Particle.SMOKE, at, 2, 0.15, 0.1, 0.15, 0.01);
+        // Body-level flames so the burn reads on the zombie, not just above its head.
+        Location center = zombie.getLocation().add(0, zombie.getHeight() * 0.5, 0);
+        double width = zombie.getWidth();
+        world.spawnParticle(Particle.FLAME, center, 2, width * 0.45, 0.35, width * 0.45, 0.01);
+        world.spawnParticle(Particle.FLAME, center.clone().subtract(width * 0.3, 0, 0), 1,
+                width * 0.2, 0.2, width * 0.2, 0);
+        world.spawnParticle(Particle.FLAME, center.clone().add(width * 0.3, 0, 0), 1,
+                width * 0.2, 0.2, width * 0.2, 0);
     }
 }
