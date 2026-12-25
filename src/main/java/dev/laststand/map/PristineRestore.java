@@ -142,7 +142,10 @@ public final class PristineRestore {
     }
 
     public static boolean isUsableWorld(Path dir) {
-        return dir != null && Files.isRegularFile(dir.resolve("level.dat"));
+        if (dir == null || !Files.isDirectory(dir)) return false;
+        return Files.isRegularFile(dir.resolve("level.dat"))
+                || Files.isDirectory(dir.resolve("region"))
+                || Files.isRegularFile(dir.resolve("paper-world.yml"));
     }
 
     private static void moveTree(Path src, Path dst) throws IOException {
