@@ -18,7 +18,15 @@ its API is unavailable, or it does not recognise the server version. Registratio
 listener; failed removals stay flagged and are retried on a later cleanup, and both listeners are
 still attempted when one removal fails. Cleanup failures are logged with the listener identity and
 full exception. Registration rollback covers `RuntimeException` and `LinkageError` and attempts both
-listeners independently.
+listeners independently. `onDisable` makes a bounded second unregister attempt; if a removal still
+fails, the listener remains flagged and logged, with no further automatic retry (see below).
+
+### Shutdown retry semantics
+
+- `unregister()` is idempotent per listener and retries any listener still flagged as registered.
+- `LastStandPlugin.onDisable()` calls it twice: a bounded second attempt for a genuinely failed removal.
+- If both attempts fail, the listener remains flagged and the failure is logged. There is no further
+  automatic retry (no asynchronous cleanup); a later explicit `unregister()` on the same manager would retry.
 
 ## Threading rules
 
@@ -33,8 +41,9 @@ listeners independently.
   delayed removal are Bukkit scheduler tasks, and removal is only scheduled after a successful send.
   Sender state is immutable, so it is safe to share.
 - `PacketManager` lifecycle is deterministic: registration tracks each listener, rollback unregisters
-  both listeners independently on failure, and a failed removal stays flagged for a later cleanup
-  retry with a warning log.
+  both listeners independently on failure, and a failed removal stays flagged with a warning log.
+  `onDisable` makes a bounded second unregister attempt; if that also fails, there is no further
+  automatic retry (documented under “Shutdown retry semantics”).
 
 ## Advancement packet invariants
 

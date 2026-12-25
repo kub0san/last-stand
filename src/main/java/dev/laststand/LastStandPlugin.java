@@ -162,7 +162,12 @@ public final class LastStandPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (buildPieces != null) buildPieces.stop();
-        if (packets != null) packets.unregister();
+        if (packets != null) {
+            // Bounded second attempt for a genuinely failed removal. The manager keeps the
+            // listener flagged and logs if it still fails; there is no further automatic retry.
+            packets.unregister();
+            packets.unregister();
+        }
         if (store != null) store.cancelFlush();
         if (game != null) game.stop();
         if (ammoBox != null) ammoBox.stop();

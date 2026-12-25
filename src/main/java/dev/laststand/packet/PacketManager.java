@@ -20,10 +20,12 @@ import java.util.logging.Logger;
  * hand immutable data (UUIDs) to thread-safe sinks; Bukkit state is touched on the server
  * thread by the gameplay code that receives it.
  *
- * <p>Registration and removal state is tracked per listener. A failed removal stays flagged so
- * a later cleanup retries it, while the other listener is still attempted. Registration rollback
- * covers both exceptions and errors, and never leaves one listener registered without the
- * other unless removal itself genuinely failed (which is logged and retried later).
+ * <p>Registration and removal state is tracked per listener. A failed removal stays flagged so a
+ * later cleanup retries it, while the other listener is still attempted. LastStand's shutdown
+ * makes a bounded second unregister attempt; if that also fails, the listener remains flagged and
+ * logged with no further automatic retry. Registration rollback covers both exceptions and errors,
+ * and never leaves one listener registered without the other unless removal itself genuinely failed
+ * (which is logged and retried by the next cleanup attempt).
  */
 public final class PacketManager {
     /** Registration seam so listener lifecycle can be tested without a live server. */
