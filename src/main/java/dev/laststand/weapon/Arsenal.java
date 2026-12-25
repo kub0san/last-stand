@@ -70,14 +70,16 @@ public final class Arsenal {
 
     public boolean reloading(UUID id) { return reloads.containsKey(id); }
 
-    /** Starts reloading the gun in the main hand. Switching slot or going down cancels it. */
-    public void reload(Player player) {
+    /** Starts reloading the gun in the main hand. Switching slot or going down cancels it.
+     * @return true when a reload task was started, false when it could not be (already
+     * reloading, unusable, full magazine, or no reserve). */
+    public boolean reload(Player player) {
         UUID id = player.getUniqueId();
-        if (reloads.containsKey(id) || !canUse.test(player)) return;
+        if (reloads.containsKey(id) || !canUse.test(player)) return false;
         int slot = player.getInventory().getHeldItemSlot();
         ItemStack held = player.getInventory().getItem(slot);
         Gun gun = gun(held);
-        if (gun == null || !rounds(held).canReload(gun.spec())) return;
+        if (gun == null || !rounds(held).canReload(gun.spec())) return false;
         AmmoSpec spec = gun.spec();
         gun.reloadSound(player);
         int[] elapsed = {0};
@@ -86,6 +88,9 @@ public final class Arsenal {
             if (!player.isOnline() || !canUse.test(player)
                     || player.getInventory().getHeldItemSlot() != slot || gun(now) != gun) {
                 cancel(id);
+                if (player.isOnline()) {
+                    notice.accept(player, WeaponItems.line("Reload cancelled", WeaponItems.MUTED));
+                }
                 return;
             }
             elapsed[0] += 2;
@@ -101,6 +106,7 @@ public final class Arsenal {
             gun.reloadSound(player);
             cancel(id);
         }, 2, 2));
+        return true;
     }
 
     /** "label  magazine | reserve" on the action bar. */

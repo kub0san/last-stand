@@ -49,6 +49,7 @@ public final class GrenadeLauncher implements Gun {
     private final WeaponVfx vfx;
 
     private final boolean enabled;
+    private final boolean autoReload;
     private final double projectileSpeed, damage, radius, knockback;
     private final int cooldownTicks;
 
@@ -80,6 +81,7 @@ public final class GrenadeLauncher implements Gun {
         var cfg = plugin.getConfig();
         String path = "weapons." + launcher.configKey() + ".";
         enabled = cfg.getBoolean(path + "enabled", true);
+        autoReload = cfg.getBoolean(path + "auto-reload", true);
         projectileSpeed = cfg.getDouble(path + "projectile-speed", launcher.projectileSpeed());
         damage = cfg.getDouble(path + "damage", launcher.damage());
         radius = cfg.getDouble(path + "radius", launcher.radius());
@@ -122,12 +124,7 @@ public final class GrenadeLauncher implements Gun {
         if (arsenal.reloading(player.getUniqueId())) return;
         Rounds rounds = arsenal.rounds(held);
         if (rounds.magazine() <= 0) {
-            if (rounds.canReload(spec)) {
-                arsenal.reload(player);
-            } else {
-                notice.accept(player, WeaponItems.line("Out of ammo - use the ammo box", NamedTextColor.RED));
-                vfx.dryFire(player);
-            }
+            handleEmpty(player, true);
             return;
         }
         long now = Bukkit.getCurrentTick();
@@ -157,8 +154,23 @@ public final class GrenadeLauncher implements Gun {
         lastShot.put(player.getUniqueId(), now);
         vfx.muzzle(launcher.style(), player.getWorld(), eye, eye.getDirection());
         arsenal.announce(player, this, left);
-        if (left.magazine() == 0) arsenal.reload(player);
+        if (left.magazine() == 0) handleEmpty(player, false);
         startTrail();
+    }
+
+    /** Deals with an empty magazine: auto-reload when enabled, otherwise tell the player to
+     *  press F. A failed reload (no reserve) reports why instead of failing silently. */
+    private void handleEmpty(Player player, boolean dryFire) {
+        if (!autoReload) {
+            notice.accept(player, WeaponItems.line("Empty magazine - press F to reload", NamedTextColor.YELLOW));
+            if (dryFire) vfx.dryFire(player);
+            return;
+        }
+        if (arsenal.reloading(player.getUniqueId())) return;
+        if (!arsenal.reload(player)) {
+            notice.accept(player, WeaponItems.line("Out of ammo - use the ammo box", NamedTextColor.RED));
+            if (dryFire) vfx.dryFire(player);
+        }
     }
 
     private ItemStack shell() {
