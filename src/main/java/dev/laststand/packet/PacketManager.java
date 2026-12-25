@@ -1,6 +1,7 @@
 package dev.laststand.packet;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.EventManager;
 import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import dev.laststand.packet.listener.AdvancementPacketListener;
@@ -18,8 +19,16 @@ import java.util.function.Predicate;
  * thread by the gameplay code that receives it.
  */
 public final class PacketManager {
+    /** Registration seam so listener lifecycle can be tested without a live server. */
+    interface ListenerControl {
+        PacketListenerCommon register(PacketListenerCommon listener);
+
+        void unregister(PacketListenerCommon listener);
+    }
+
     private PacketListenerCommon input;
     private PacketListenerCommon advancements;
+    private ListenerControl control;
     private boolean registered;
 
     /**
@@ -27,6 +36,12 @@ public final class PacketManager {
      * @param inMatch thread-safe participant predicate (see {@code Game.inMatch})
      */
     public PacketManager(Consumer<UUID> onUse, Predicate<UUID> inMatch) {
+        this(null, onUse, inMatch);
+    }
+
+    /** Test seam: supplies a registration control instead of the PacketEvents event manager. */
+    PacketManager(ListenerControl control, Consumer<UUID> onUse, Predicate<UUID> inMatch) {
+        this.control = control;
         this.input = new InputPacketListener(onUse);
         this.advancements = new AdvancementPacketListener(inMatch);
     }
@@ -34,6 +49,29 @@ public final class PacketManager {
     /** Registers both listeners. Throws if PacketEvents is unavailable or the version is unsupported. */
     public void register() {
         if (registered) return;
+        if (control == null) control = realControl();
+        try {
+            input = control.register(input);
+            advancements = control.register(advancements);
+            registered = true;
+        } catch (RuntimeException | LinkageError e) {
+            // Never leave a half-registered packet layer behind, even when registration throws an Error.
+            unregisterQuietly(input);
+            unregisterQuietly(advancements);
+            registered = false;
+            throw e;
+        }
+    }
+
+    /** Unregisters both listeners best-effort; safe to call more than once and when never registered. */
+    public void unregister() {
+        if (control == null) return;
+        unregisterQuietly(input);
+        unregisterQuietly(advancements);
+        registered = false;
+    }
+
+    private static ListenerControl realControl() {
         var api = PacketEvents.getAPI();
         if (api == null) {
             throw new IllegalStateException("PacketEvents plugin is loaded but its API is unavailable");
@@ -42,28 +80,33 @@ public final class PacketManager {
             throw new IllegalStateException(
                     "PacketEvents does not recognise this server version; update PacketEvents");
         }
-        var events = api.getEventManager();
+        return new PacketEventsControl(api.getEventManager());
+    }
+
+    private void unregisterQuietly(PacketListenerCommon listener) {
+        if (listener == null || control == null) return;
         try {
-            input = events.registerListener(input);
-            advancements = events.registerListener(advancements);
-            registered = true;
-        } catch (RuntimeException e) {
-            // Never leave a half-registered packet layer behind.
-            if (input != null) events.unregisterListener(input);
-            if (advancements != null) events.unregisterListener(advancements);
-            registered = false;
-            throw new IllegalStateException("Failed to register PacketEvents listeners", e);
+            control.unregister(listener);
+        } catch (RuntimeException | LinkageError ignored) {
+            // Best effort: one failure must not prevent removing the other listener.
         }
     }
 
-    /** Unregisters every listener; safe to call more than once and when registration never happened. */
-    public void unregister() {
-        if (!registered) return;
-        registered = false;
-        var api = PacketEvents.getAPI();
-        if (api == null) return;
-        var events = api.getEventManager();
-        events.unregisterListener(input);
-        events.unregisterListener(advancements);
+    private static final class PacketEventsControl implements ListenerControl {
+        private final EventManager events;
+
+        private PacketEventsControl(EventManager events) {
+            this.events = events;
+        }
+
+        @Override
+        public PacketListenerCommon register(PacketListenerCommon listener) {
+            return events.registerListener(listener);
+        }
+
+        @Override
+        public void unregister(PacketListenerCommon listener) {
+            events.unregisterListener(listener);
+        }
     }
 }

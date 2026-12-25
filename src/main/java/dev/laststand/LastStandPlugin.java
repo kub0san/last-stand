@@ -32,6 +32,7 @@ import dev.laststand.weapon.WeaponVfx;
 import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.Objects;
+import java.util.logging.Level;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -146,6 +147,7 @@ public final class LastStandPlugin extends JavaPlugin {
             packets.register();
         } catch (RuntimeException | LinkageError e) {
             getLogger().severe("PacketEvents integration failed to start: " + e.getMessage());
+            getLogger().log(Level.SEVERE, "PacketEvents registration failure", e);
             getServer().getPluginManager().disablePlugin(this);
             return;
         }

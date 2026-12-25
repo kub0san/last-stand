@@ -27,8 +27,10 @@ import org.bukkit.plugin.Plugin;
  *
  * <p>The definitions live in the {@code laststand} namespace and are never granted through
  * Bukkit's advancement API, so the server's advancement progress (and the vanilla lockout) is
- * untouched. Definitions are removed from the client after the toast and again on join, which
- * keeps a reconnecting client from accumulating stale synthetic entries.
+ * untouched. They are root advancements (no parent) sent as incremental updates, never resets,
+ * so unlocking one cannot clear the client's existing advancement state. Definitions are
+ * removed from the client after the toast and again on join, which keeps a reconnecting client
+ * from accumulating stale synthetic entries.
  */
 public final class AdvancementPacketSender {
     static final String NAMESPACE = "laststand";
@@ -40,26 +42,47 @@ public final class AdvancementPacketSender {
         this.plugin = plugin;
     }
 
-    /** Awards one advancement to a single client. */
+    /** Packet inputs for one synthetic award, kept free of PacketEvents runtime types so the
+     *  protocol-critical values (root parent, incremental reset/show flags) are unit-testable. */
+    record AwardRequest(
+            ResourceLocation id,
+            ResourceLocation parent,
+            String title,
+            String description,
+            String icon,
+            String criterion,
+            List<List<String>> requirements,
+            boolean reset,
+            boolean showAdvancements) {}
+
+    static AwardRequest request(Advancement advancement) {
+        Presentation presentation = presentation(advancement);
+        return new AwardRequest(id(advancement), null, presentation.title(), presentation.description(),
+                presentation.icon(), presentation.criterion(), List.of(List.of(presentation.criterion())),
+                false, true);
+    }
+
+    /** Awards one advancement to a single client as an incremental, root advancement. */
     public void award(Player player, Advancement advancement) {
         if (player == null || !player.isOnline()) return;
-        ResourceLocation id = id(advancement);
+        AwardRequest request = request(advancement);
         long now = System.currentTimeMillis();
         AdvancementProgress progress = new AdvancementProgress(Map.of(
-                advancement.criterion().name(), new CriterionProgress(now)));
+                request.criterion(), new CriterionProgress(now)));
         send(player, new WrapperPlayServerUpdateAdvancements(
-                true,
-                List.of(new AdvancementHolder(id, definition(advancement))),
+                // (reset, addedAdvancements, removedAdvancements, progress, showAdvancements)
+                request.reset(),
+                List.of(new AdvancementHolder(request.id(), definition(request))),
                 Set.of(),
-                Map.of(id, progress),
-                false));
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> remove(player, id), CLEANUP_DELAY_TICKS);
+                Map.of(request.id(), progress),
+                request.showAdvancements()));
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> remove(player, request.id()), CLEANUP_DELAY_TICKS);
     }
 
     /** Removes one synthetic definition from a client. Does not touch server-side progress. */
     public void remove(Player player, ResourceLocation id) {
         if (player == null || !player.isOnline()) return;
-        send(player, new WrapperPlayServerUpdateAdvancements(false, List.of(), Set.of(id), Map.of(), false));
+        send(player, removal(Set.of(id)));
     }
 
     /** Clears synthetic leftovers from a client (for example after a restart or a failed cleanup). */
@@ -73,7 +96,12 @@ public final class AdvancementPacketSender {
         if (!player.isOnline()) return;
         Set<ResourceLocation> removed = new LinkedHashSet<>();
         for (Advancement advancement : AdvancementCatalog.all()) removed.add(id(advancement));
-        send(player, new WrapperPlayServerUpdateAdvancements(false, List.of(), removed, Map.of(), false));
+        send(player, removal(removed));
+    }
+
+    private static WrapperPlayServerUpdateAdvancements removal(Set<ResourceLocation> removed) {
+        // (reset, addedAdvancements, removedAdvancements, progress, showAdvancements)
+        return new WrapperPlayServerUpdateAdvancements(false, List.of(), removed, Map.of(), false);
     }
 
     public static ResourceLocation id(Advancement advancement) {
@@ -88,21 +116,20 @@ public final class AdvancementPacketSender {
                 advancement.icon(), advancement.criterion().name());
     }
 
-    static com.github.retrooper.packetevents.protocol.advancements.Advancement definition(Advancement advancement) {
-        Presentation presentation = presentation(advancement);
+    static com.github.retrooper.packetevents.protocol.advancements.Advancement definition(AwardRequest request) {
         AdvancementDisplay display = new AdvancementDisplay(
-                Component.text(presentation.title()),
-                Component.text(presentation.description()),
-                icon(presentation.icon()),
+                Component.text(request.title()),
+                Component.text(request.description()),
+                icon(request.icon()),
                 AdvancementType.CHALLENGE,
                 null,
                 true,
                 false,
                 0f,
                 0f);
+        // Advancement's first constructor argument is the parent; AdvancementHolder carries the id.
         return new com.github.retrooper.packetevents.protocol.advancements.Advancement(
-                id(advancement), display, List.of(presentation.criterion),
-                List.of(List.of(presentation.criterion)), false);
+                request.parent(), display, List.of(request.criterion()), request.requirements(), false);
     }
 
     private static ItemStack icon(String material) {

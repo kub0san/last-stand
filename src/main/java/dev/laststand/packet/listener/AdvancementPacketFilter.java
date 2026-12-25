@@ -1,9 +1,6 @@
 package dev.laststand.packet.listener;
 
 import com.github.retrooper.packetevents.resources.ResourceLocation;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Function;
 
 /**
  * Filtering rules for outgoing advancement packets, kept free of PacketEvents runtime state so
@@ -29,12 +26,16 @@ final class AdvancementPacketFilter {
         return false;
     }
 
-    /** Returns the entries whose identifier is in the LastStand namespace, preserving order. */
-    static <T> List<T> lastStandOnly(Iterable<T> items, Function<T, ResourceLocation> identifier) {
-        List<T> kept = new ArrayList<>();
-        for (T item : items) {
-            if (isLastStand(identifier.apply(item))) kept.add(item);
-        }
-        return kept;
+    /**
+     * True when the packet has no synthetic entry and its toast flag should be hidden.
+     *
+     * <p>Packets containing a synthetic advancement are left completely untouched: the sender
+     * owns the reset/show flags and sends synthetic updates isolated. Rewriting a mixed packet
+     * would discard unrelated vanilla entries, which is why mixed packets pass through rather
+     * than being silently filtered. Synthetic packets are expected to be isolated; if that ever
+     * changes, split the packet deliberately instead of dropping data here.
+     */
+    static boolean suppressToast(Iterable<ResourceLocation> ids) {
+        return !containsLastStand(ids);
     }
 }

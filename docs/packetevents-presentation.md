@@ -9,8 +9,8 @@ or `terminate()` and never shades the library.
 | Area | Implementation | Why packets |
 | --- | --- | --- |
 | Weapon input (flamethrower, Skorpion) | `packet/listener/InputPacketListener` | Observes `USE_ITEM` / `PLAYER_BLOCK_PLACEMENT` to refresh hold-to-fire state. Bukkit has no reliable raw input event. |
-| Advancement suppression | `packet/listener/AdvancementPacketListener` | Drops vanilla `UPDATE_ADVANCEMENTS` toasts for participants while forwarding `laststand:` entries. |
-| Advancement toasts | `packet/outbound/AdvancementPacketSender` | Sends a synthetic `laststand:<id>` definition plus progress so the client shows a real toast. |
+| Advancement suppression | `packet/listener/AdvancementPacketListener` | Hides the toast flag on packets without synthetic entries for participants; synthetic and mixed packets pass through unchanged. |
+| Advancement toasts | `packet/outbound/AdvancementPacketSender` | Sends a synthetic root `laststand:<id>` definition plus progress as an incremental update so the client shows a real toast. |
 | Cleanup | `packet/listener/AdvancementCleanupListener` + sender | Removes synthetic definitions after the toast and on join, so reconnects do not accumulate client state. |
 
 `packet/PacketManager` owns registration and lifecycle: it fails startup when PacketEvents is missing,
@@ -29,6 +29,17 @@ if the second registration fails.
   delayed removal are Bukkit scheduler tasks. Sender state is immutable, so it is safe to share.
 - `PacketManager` registration cleanup is deterministic: a failure while registering the second listener
   unregisters whatever was registered.
+
+## Advancement packet invariants
+
+- Synthetic advancements are roots: the PacketEvents `Advancement` parent is `null`, and the
+  `AdvancementHolder` carries the `laststand:<id>` identifier (the `Advancement` object has no id field).
+- Awards are incremental: `reset=false`, `showAdvancements=true`. They never clear the client's
+  existing advancement state or definitions.
+- The listener only clears the toast flag when a packet has no synthetic entries. Synthetic packets
+  pass through untouched, and mixed packets pass through too rather than being silently filtered;
+  if mixed packets ever occur, split them deliberately.
+- Removal/cleanup packets use `reset=false` and `showAdvancements=false` and only carry ids.
 
 ## What stays Bukkit/Adventure/BetterModel
 

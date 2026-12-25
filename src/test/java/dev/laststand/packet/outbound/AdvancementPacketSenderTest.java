@@ -1,56 +1,61 @@
 package dev.laststand.packet.outbound;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.laststand.core.Advancement;
 import dev.laststand.core.AdvancementCatalog;
 import dev.laststand.core.Criterion;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class AdvancementPacketSenderTest {
     @Test
-    void idsUseTheDedicatedLastStandNamespace() {
+    void awardRequestIsRootIncrementalWithToast() {
         Advancement advancement = AdvancementCatalog.all().get(0);
 
-        var id = AdvancementPacketSender.id(advancement);
+        var request = AdvancementPacketSender.request(advancement);
 
-        assertEquals("laststand", id.getNamespace());
-        assertEquals(advancement.id(), id.getKey());
+        // These are the values award() passes to the wrapper in constructor order:
+        // reset, addedAdvancements, removedAdvancements, progress, showAdvancements.
+        assertNull(request.parent()); // root advancement, not self-parented
+        assertFalse(request.reset()); // incremental update, never clears client state
+        assertTrue(request.showAdvancements()); // packet-wide toast flag
+        assertEquals("laststand", request.id().getNamespace());
+        assertEquals(advancement.id(), request.id().getKey());
     }
 
     @Test
-    void presentationKeepsTitleDescriptionIconAndCriterion() {
+    void awardRequestCriteriaAndRequirementsAgree() {
+        var request = AdvancementPacketSender.request(AdvancementCatalog.all().get(0));
+
+        assertEquals(List.of(request.criterion()), request.requirements().get(0));
+        assertTrue(request.requirements().get(0).contains(request.criterion()));
+    }
+
+    @Test
+    void awardRequestKeepsPresentationMetadata() {
         Advancement advancement = new Advancement("first_kill", "First Blood", "Kill your first zombie",
                 "IRON_SWORD", Criterion.FIRST_KILL, 1);
 
-        var presentation = AdvancementPacketSender.presentation(advancement);
+        var request = AdvancementPacketSender.request(advancement);
 
-        assertEquals("First Blood", presentation.title());
-        assertEquals("Kill your first zombie", presentation.description());
-        assertEquals("IRON_SWORD", presentation.icon());
-        assertEquals("FIRST_KILL", presentation.criterion());
+        assertEquals("First Blood", request.title());
+        assertEquals("Kill your first zombie", request.description());
+        assertEquals("IRON_SWORD", request.icon());
+        assertEquals("FIRST_KILL", request.criterion());
     }
 
     @Test
-    void catalogPresentationIsComplete() {
+    void catalogRequestsAreComplete() {
         for (Advancement advancement : AdvancementCatalog.all()) {
-            var presentation = AdvancementPacketSender.presentation(advancement);
-            assertEquals(advancement.title(), presentation.title());
-            assertEquals(advancement.description(), presentation.description());
-            assertEquals(advancement.icon(), presentation.icon());
-            assertEquals(advancement.criterion().name(), presentation.criterion());
-            assertNotEquals("", presentation.icon());
+            var request = AdvancementPacketSender.request(advancement);
+            assertFalse(request.title().isBlank());
+            assertFalse(request.description().isBlank());
+            assertFalse(request.icon().isBlank());
+            assertEquals(List.of(request.criterion()), request.requirements().get(0));
         }
-    }
-
-    @Test
-    void syntheticIdsAreNotVanillaAdvancements() {
-        Advancement advancement = AdvancementCatalog.all().get(0);
-
-        assertNotEquals("minecraft:" + advancement.id(),
-                AdvancementPacketSender.id(advancement).toString());
-        assertTrue(AdvancementPacketSender.id(advancement).getNamespace().equals("laststand"));
     }
 }

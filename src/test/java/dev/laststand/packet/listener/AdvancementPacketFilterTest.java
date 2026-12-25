@@ -1,6 +1,5 @@
 package dev.laststand.packet.listener;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,23 +22,21 @@ class AdvancementPacketFilterTest {
     }
 
     @Test
-    void detectsLastStandAmongVanillaEntries() {
-        assertTrue(AdvancementPacketFilter.containsLastStand(List.of(VANILLA, LAST_STAND)));
-        assertFalse(AdvancementPacketFilter.containsLastStand(List.of(VANILLA, LOOKALIKE)));
-        assertFalse(AdvancementPacketFilter.containsLastStand(List.of()));
+    void suppressesVanillaOnlyPackets() {
+        assertTrue(AdvancementPacketFilter.suppressToast(List.of(VANILLA)));
+        assertTrue(AdvancementPacketFilter.suppressToast(List.of(VANILLA, LOOKALIKE)));
+        assertTrue(AdvancementPacketFilter.suppressToast(List.of()));
     }
 
     @Test
-    void keepsOnlyLastStandEntriesInOrder() {
-        List<ResourceLocation> mixed = List.of(VANILLA, LAST_STAND, LOOKALIKE);
-
-        assertEquals(List.of(LAST_STAND), AdvancementPacketFilter.lastStandOnly(mixed, id -> id));
-        assertTrue(AdvancementPacketFilter.lastStandOnly(List.of(VANILLA, LOOKALIKE), id -> id).isEmpty());
+    void passesSyntheticOnlyPacketsThrough() {
+        assertFalse(AdvancementPacketFilter.suppressToast(List.of(LAST_STAND)));
     }
 
     @Test
-    void handlesEmptyCollections() {
-        assertFalse(AdvancementPacketFilter.containsLastStand(List.of()));
-        assertTrue(AdvancementPacketFilter.lastStandOnly(List.<ResourceLocation>of(), id -> id).isEmpty());
+    void passesMixedPacketsThroughWithoutDroppingData() {
+        // Explicit limitation: mixed packets are not expected (the sender sends isolated
+        // updates). Rewriting them would discard unrelated vanilla entries, so they pass through.
+        assertFalse(AdvancementPacketFilter.suppressToast(List.of(VANILLA, LAST_STAND)));
     }
 }
