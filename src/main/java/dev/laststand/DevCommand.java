@@ -157,7 +157,7 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 (s, a) -> { zombies.clear(); arena.removePlaced(); sweepEntities(); s.sendMessage("Reset done"); }, Subcommand.NO_COMPLETION));
         register(new Subcommand("regenerate", ADMIN, "/laststand regenerate", "Restore active map from pristine source (or soft reset)", true, false,
                 (s, a) -> s.sendMessage(lifecycle.regenerateActive()), Subcommand.NO_COMPLETION));
-        register(new Subcommand("map", ADMIN, "/laststand map <list|info|select|reload|validate> ...", "Manage data-driven maps", false, false,
+        register(new Subcommand("map", ADMIN, "/laststand map <list|info|select|reload|validate|regenerate> ...", "Manage data-driven maps", false, false,
                 this::mapCommand,
                 (s, a) -> switch (a.length) {
                     case 2 -> CommandArgs.matching(List.of("list", "info", "select", "reload", "validate", "regenerate"), a[1]);
@@ -173,7 +173,7 @@ final class DevCommand implements CommandExecutor, TabCompleter {
     }
 
     private void mapCommand(CommandSender sender, String[] args) {
-        if (args.length < 2) { sender.sendMessage("usage: /laststand map <list|info|select|reload|validate>"); return; }
+        if (args.length < 2) { sender.sendMessage("usage: /laststand map <list|info|select|reload|validate|regenerate>"); return; }
         String action = args[1].toLowerCase(Locale.ROOT);
         switch (action) {
             case "list" -> {
@@ -209,7 +209,7 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                 if (args.length < 3) { sender.sendMessage("usage: /laststand map select <id>"); return; }
                 sender.sendMessage(lifecycle.activate(args[2]));
             }
-            default -> sender.sendMessage("usage: /laststand map <list|info|select|reload|validate>");
+            default -> sender.sendMessage("usage: /laststand map <list|info|select|reload|validate|regenerate>");
         }
     }
 
@@ -306,13 +306,5 @@ final class DevCommand implements CommandExecutor, TabCompleter {
             return;
         }
         sender.sendMessage("No help for " + args[1]);
-    }
-
-    /** A subcommand: name, permission (null = everyone), usage/summary, lobby/map guards, handler, completer. */
-    private record Subcommand(String name, String permission, String usage, String summary,
-                              boolean lobbyOnly, boolean mapPresets, Handler handler, Completer completer) {
-        static final Completer NO_COMPLETION = (s, a) -> List.of();
-        @FunctionalInterface interface Handler { void run(CommandSender sender, String[] args); }
-        @FunctionalInterface interface Completer { List<String> complete(CommandSender sender, String[] args); }
     }
 }

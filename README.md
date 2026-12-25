@@ -11,7 +11,7 @@ A Paper zombie-defense minigame plugin. Players build defenses during the day, s
 
 Last Stand runs a single match on one configured arena. A match alternates between a build phase and a zombie night: during the day players place defenses and prepare, at night zombies keep spawning and path toward the shop core until sunrise. The match ends when the configured nights are survived, the shop is destroyed, or no player is left standing.
 
-The plugin is unreleased (version `0.1.0`). Everything is configured through `config.yml`; there is no database, and placed blocks and saved inventories persist to `plugins/LastStand/state.yml` so they survive a crash.
+Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/<id>/map.yml`. There is no database, and placed blocks and saved inventories persist to `plugins/LastStand/state.yml` so they survive a crash. The plugin is unreleased (version `0.1.0`).
 
 ## Features
 
@@ -22,37 +22,39 @@ The plugin is unreleased (version `0.1.0`). Everything is configured through `co
 - **Shop core** — has its own health pool; zombies damage it when they reach it.
 - **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
 - **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
-- **Weapons** — the kit supplies a Grenade Launcher (4-round, ballistic arc, area blast), an M203 (single-shot, bigger harder-hitting blast, 1 + 12 rounds) and a Flamethrower (short-range cone with burn over time); all only hurt the horde, never blocks or players, and the launchers share one explosion VFX design. Guns reload from a carried reserve, which players refill from one shared ammo box; tune it under `weapons` and `ammo` in `config.yml`.
+- **Weapons** — the kit supplies an M9 pistol, bow/arrows, a Grenade Launcher (4 + 12), an M203 (single-shot, 1 + 12) and a Flamethrower; the shop sells the M1911 and Skorpion. The launchers share one explosion VFX design, guns use a carried reserve, and one shared ammo box restocks the team. Tune everything under `weapons` and `ammo` in `config.yml`.
 - **Advancement toasts** — unlocking an achievement shows a genuine Minecraft advancement toast through a synthetic `laststand:` advancement definition, while vanilla advancements stay locked. Definitions are client-only and removed after the toast / on rejoin.
 - **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with a gun held it reloads (or refills when you are looking at the ammo box), and with the Shop emerald held it opens the shop. The action bar says what F would do.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
-- **Build rules** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist.
-- **Map presets** — `testmap` (flat default arena), `firstmap` (arena with shop hall, lanes and cover) and `subwaymap` (underground subway station).
-- **Admin/dev commands** — start (optionally as a dry run), stop, skip day, spawn zombies, place a wall, inspect status, clear zombies and reset placed blocks.
+- **Build rules and building pieces** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist; the build tool can place wall/ramp/floor pieces as one piece when `building.pieces` is enabled.
+- **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones and build materials. `active-map` selects the map; a bundled `testmap` is installed on clean setups. `/laststand map` lists, inspects, selects, reloads and validates maps, and `/laststand regenerate` restores from pristine or performs a soft reset.
+- **Admin/dev commands** — start (optionally dry), stop, skip, spawn zombies, status, ammobox, clear, reset, regenerate, map management and help. Map-preset/wall/setup commands were removed when maps became data-driven.
 
 ## Requirements
 
-- **Required: [PacketEvents 2.15.1](https://www.spigotmc.org/resources/packetevents-api.80279/)** (plugin id `packetevents`). Last Stand declares it a hard dependency (`depend` in `plugin.yml`), so the server refuses to load Last Stand without it. PacketEvents is not shaded: the server installs and owns its lifecycle.
+- **Required: [BetterModel](https://github.com/Toxicity188/BetterModel) (plugin id `BetterModel`) and [PacketEvents 2.15.1](https://www.spigotmc.org/resources/packetevents-api.80279/) (plugin id `packetevents`).** Last Stand declares both as hard dependencies (`depend` in `plugin.yml`) and does not shade them; install both before the server.
 - **Paper 26.3** (`api-version: '26.3'` in `plugin.yml`).
 - **Java 25** (the Gradle build uses a Java 25 toolchain).
 
 ## Installation
 
 1. Build the jar (see [Building from source](#building-from-source)).
-2. Place `LastStand-0.1.0.jar` in your server's `plugins/` folder.
-3. Start the server once to generate `plugins/LastStand/config.yml`. With the shipped `world: auto` the plugin creates and owns a void world named `laststand` on boot; run `/laststand setup [testmap\|firstmap\|subwaymap]` to build a map and lock the world down. To keep using an existing world instead, set `world` to its name and adjust the arena coordinates.
-4. Restart or reload the server.
+2. Place `LastStand-0.1.0.jar` in your server's `plugins/` folder together with BetterModel and PacketEvents.
+3. Start the server once to generate `plugins/LastStand/config.yml`. On a clean setup the plugin also installs the bundled `maps/testmap/map.yml`. It loads the map named by `active-map` (default `testmap`) and ensures that map's world exists. If `maps/<id>/world` or `maps/<id>/pristine.zip` is present it uses that source; otherwise it creates an empty void world and logs a warning. Import a prebuilt world or pristine archive for full restoration.
+4. Edit `config.yml` and/or map files as needed, then use `/laststand map list`, `/laststand map info <id>`, `/laststand map select <id>`, `/laststand map reload`, `/laststand map validate <id>` and `/laststand regenerate`. Restart or reload the server.
+
+The old flat config keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, `map-presets`) and the old `/laststand setup`, `testmap`, `firstmap`, `subwaymap` and `wall` commands are no longer part of the current model/commands. Maps are the source of truth.
 
 ## Building from source
 
 Build and test with the Gradle wrapper from the repository root:
 
 ```powershell
-.\gradlew.bat build
+.\gradlew.bat clean build
 .\gradlew.bat test
 ```
 
-The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin and copies PacketEvents into `run/plugins` automatically (Last Stand now requires it):
+The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin and copies PacketEvents into `run/plugins` automatically (Last Stand requires it):
 
 ```powershell
 .\gradlew.bat runServer
@@ -60,81 +62,108 @@ The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a loc
 
 ## Commands
 
-All commands are under `/laststand` (alias `/lstand`). `join`, `leave`, `ready` and `help` are available to players; every other subcommand requires `laststand.admin`. Tab completion suggests the subcommands you can use and their arguments (zombie types, modifiers, materials, numbers).
+All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `leave`, `ready`, `advancements` and `help`; every other subcommand requires `laststand.admin`. Tab completion suggests the subcommands you can use and their arguments (zombie types, modifiers, map ids, materials, numbers).
 
 | Command | Description |
 |---------|-------------|
 | `/laststand join` | Join the match |
 | `/laststand leave` | Leave the match |
 | `/laststand ready` | Toggle ready to skip the rest of the day |
+| `/laststand advancements` | Open your advancement progress |
 | `/laststand start [dry]` | Start a match; `dry` runs without players (console-friendly) |
 | `/laststand stop` | Stop the current match |
 | `/laststand skip` | Skip the current day |
 | `/laststand modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
-| `/laststand status` | Show phase, night, shop health, placed blocks and live zombies |
+| `/laststand status` | Show phase, night, shop health, map/world, placed blocks and live zombies |
+| `/laststand ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
 | `/laststand spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
-| `/laststand wall <z> <height> [material]` | Place a wall across the arena at `z` |
 | `/laststand clear` | Remove all live zombies |
 | `/laststand reset` | Remove zombies and all player-placed blocks (lobby only) |
-| `/laststand testmap` | Build the flat test arena (lobby only) |
-| `/laststand firstmap` | Build the first map preset (lobby only) |
-| `/laststand subwaymap` | Build the subway map preset (lobby only) |
-| `/laststand setup [testmap\|firstmap\|subwaymap]` | Lock the world down and build a map preset (default `subwaymap`; lobby only) |
-| `/laststand help [topic]` | List the subcommands you can use, or show one topic |
+| `/laststand regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
+| `/laststand map <list\|info\|select\|reload\|validate\|regenerate> [args]` | Manage data-driven maps (`info`/`validate` take an id, `select` takes an id) |
+| `/laststand help [topic]` | List the subcommands/topics you can use, or show one |
 
-The map presets overwrite blocks inside the configured arena. Run them in the lobby before starting a match, and only when `map-presets: true` (they are refused otherwise). They only ever write in the arena world.
+`/laststand map` subcommands: `list`, `info <id>`, `select <id>`, `reload`, `validate <id>`, and `regenerate` (restore/soft-reset the active map). Map selection/reload/validate/regenerate are admin actions; selecting a map or regenerating requires the lobby. Maps are loaded from `maps/<id>/map.yml`; `/laststand map select` changes `active-map`. There are no map-preset overwrite commands — edit the map file or select another map.
 
 ## Permissions
 
 | Permission | Default | Description |
 |------------|---------|-------------|
-| `laststand.admin` | op | Use admin/dev subcommands (start, stop, skip, map presets, spawn, wall, status, clear, reset) |
+| `laststand.admin` | op | Use admin/dev subcommands (start, stop, skip, spawn, modifier, status, ammobox, clear, reset, regenerate, map, admin help topics) |
 | `laststand.bypass` | op | Ignore building rules while in creative mode |
 
 ## Configuration
 
-`config.yml` is generated in `plugins/LastStand/` on first run:
+`config.yml` is generated in `plugins/LastStand/` on first run. The authoritative defaults and every nested key are in `src/main/resources/config.yml`; copy/merge that file when upgrading. Current global areas:
 
-| Key | Default | Purpose |
-|-----|---------|---------|
-| `world` | `auto` | `auto` = the plugin-owned void world `laststand` (created if missing); or an existing world name, which keeps the old behaviour |
-| `world-settings.lock-gamerules` | `true` | Apply the reviewed gamerule lockdown (no natural regen/fall damage/mob spawns/fire/weather cycle, no raids, keep inventory, ...) to the plugin-owned world only |
-| `arena.min` / `arena.max` | see file | Arena bounds (`[x, y, z]`) |
-| `core` | `[0, 100, 0]` | Shop core position that zombies walk to |
-| `no-build` | see file | List of cuboids where blocks cannot be placed |
-| `spawns` | see file | Zombie spawn points (`at` + `radius`) |
-| `blocks` | see file | Allowed building materials and the claw hits needed to break each |
-| `player-spawn` | `[0, 100, 8]` | Player spawn/spectate position |
-| `match.nights` | `15` | Nights to survive |
-| `match.day-seconds` | `60` | Length of each build phase |
-| `match.night-base-seconds` | `60` | Night 1 length |
-| `match.night-growth-seconds` | `24` | Seconds added to each following night |
-| `match.night-max-seconds` | `400` | Night length cap (~6.6 min) |
-| `match.shop-health` | `1000` | Shop core health |
-| `match.shop-hit` | `5` | Damage a zombie deals to the shop |
-| `match.max-alive` | `30` | Maximum simultaneous zombies |
-| `match.revive-seconds` | `5` | Time needed to revive a downed player |
-| `match.bleed-seconds` | `30` | Bleed-out time before a downed player is out |
-| `stragglers` | see file | Seconds idle before a straggler glows (`45`) and is removed (`90`) |
-| `map-presets` | `true` | Allow `testmap`/`firstmap`/`subwaymap` to overwrite the arena |
-| `boss.scale` | `1.4` | Brute size; lower it (`1.0`) on maps with low ceilings |
-| `shop.range` | `12` | Maximum distance from the core to use the shop |
-| `shop.night-bonus` | `100` | Cash for surviving a night |
-| `shop.prices.*` | optional | Per-item price overrides (`planks`, `cobble`, `bricks`, `arrows`, `bread`, `sword`, `crossbow`, `armor`, `repair`) |
-| `rewards.*` | optional | Kill reward overrides per zombie type (`walker`, `climber`, `runner`, `bomber`, `boss`) |
-| `modifiers.enabled` | `true` | Enable night modifiers |
-| `modifiers.from-night` | `3` | First night a modifier can appear |
-| `zombies.disabled` | `[]` | Special types that never spawn (`crawler`, `armored`, `spitter`, `boomer`, `toxic`, `longarm`, `riot`, `flamer`, `electric`, `guardian`) |
-| `zombies.spawn-animation-ticks` | `20` | Ticks a zombie spends emerging from the ground; `0` spawns it instantly |
-| `resource-pack.enabled` | `true` | Serve the bundled resource pack and push it to joining players |
-| `resource-pack.port` | `34367` | Port of the self-hosted pack HTTP responder |
-| `resource-pack.host` | `""` | Address clients can reach; empty auto-detects; set `127.0.0.1` explicitly for local testing |
+| Area | Keys |
+|------|------|
+| Map/runtime | `active-map`, `hub.world`, `hub.x`, `hub.y`, `hub.z` |
+| Match | `match.nights`, `match.day-seconds`, `match.night-base-seconds`, `match.night-growth-seconds`, `match.night-max-seconds`, `match.night-spawn-delay-seconds`, `match.shop-health`, `match.shop-hit`, `match.max-alive`, `match.revive-seconds`, `match.bleed-seconds` |
+| Stragglers/building/instructions | `stragglers.glow-seconds`, `stragglers.remove-seconds`, `building.pieces`, `instructions.first-join`, `instructions.dawn-tips` |
+| Boss/shop/modifiers/advancements/hud | `boss.scale`, `shop.range`, `shop.night-bonus`, `modifiers.enabled`, `modifiers.from-night`, `advancements.enabled`, `advancements.vanilla`, `hud.boss-bar`, `hud.sidebar`, `hud.tab`, `hud.notices` |
+| Zombies/resource pack/ammo | `zombies.disabled`, `zombies.spawn-animation-ticks`, `zombies.step-height`, `resource-pack.enabled`, `resource-pack.port`, `resource-pack.host`, `ammo.box.capacity`, `ammo.box.refill-seconds`, `ammo.box.range`, `ammo.box.price-per-unit`, `ammo.box.min-lot` |
+| Weapons | `weapons.model-effects`, `weapons.grenade-launcher.*`, `weapons.m203.*`, `weapons.flamethrower.*`, `weapons.m9.*`, `weapons.m1911.*`, `weapons.skorpion.*` |
+
+Notable current settings: `match.max-alive` caps the living horde; `match.night-spawn-delay-seconds` delays the first spawns after night starts; `ammo.box` configures the shared team resupply; `weapons.<gun>` configures magazine/reserve/reload/damage/range/spread; `building.pieces` enables piece building; `advancements.vanilla` controls vanilla advancement locking; `hud.*` controls the boss bar/sidebar/tab/notices.
+
+### Map files (`maps/<id>/map.yml`)
+
+Each map is self-contained; the global config only selects it with `active-map` and defines the hub. A minimal current example (the bundled test map) looks like:
+
+```yaml
+id: testmap
+world:
+  name: laststand_testmap
+bounds:
+  min: [-5, 95, -55]
+  max: [5, 115, 15]
+objectives:
+  core:
+    at: [0, 100, 10]
+    reach: 1.8
+  ammo-box: { at: [2, 100, 9], yaw: 180 }
+player-spawns:
+  - at: [0, 100, 7]
+    yaw: 180
+    surface: { headroom: 2, max-rise: 4, max-drop: 6 }
+spawn-groups:
+  - id: main
+    locations: [[0, 100, -45]]
+    radius: 2
+    weight: 1
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    surface: { headroom: 3, max-rise: 4, max-drop: 6, tolerance: 8 }
+no-build:
+  - min: [-4, 95, 5]
+    max: [4, 115, 14]
+build:
+  materials:
+    OAK_PLANKS: 10
+    COBBLESTONE: 18
+  max-height: 110
+```
+
+Field notes:
+
+- `bounds` is the inclusive arena cuboid. Build limits and automatic no-build pads are constrained by it.
+- `objectives.core.at`/`reach` define the shop core; `objectives.ammo-box.at`/`yaw` is optional (defaults near the core).
+- `player-spawns`: the first entry is the player spawn. `surface` is the vertical search (`headroom`, `max-rise`, `max-drop`) used at runtime and for the automatic player-spawn no-build pad. The entry's `yaw` is the spawn facing.
+- `spawn-groups`: `id`, `locations` (or `at`), `radius` (automatic no-build pad radius), `weight`, `no-build` (enable the automatic pad), `from-night`/`to-night`, optional `zombie-types`/`modifiers`, and `surface` (`headroom`, `max-rise`, `max-drop`, `tolerance`) for zombie spawn resolution. The automatic pad extends from `location.y - maxDrop` to the arena top and covers the group radius; the player spawn gets a small pad from its surface range. Negative surface limits are rejected.
+- `no-build` is an explicit list of cuboids; it is additive with the automatic spawn pads.
+- `build.materials` maps a block to its toughness/claw hits; `build.max-height` is the build ceiling.
+- World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, an empty void world is created and `/laststand regenerate` can only soft-reset. `/laststand regenerate` restores from pristine when available, or soft-resets and re-acquires arena chunk tickets.
+
+The old flat keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, global `no-build`, `map-presets`) are not the map model; use `maps/<id>/map.yml`.
 
 ## Development and testing
 
-- Unit tests live in `src/test` and run with `.\gradlew.bat test` (JUnit 5).
-- `test-results/` contains tracked evidence from manual in-game test rounds (`MASTER_TEST_PLAN.md`, `LEDGER.md`, `defects.md` and per-round logs). It is not generated by Gradle, and the Gradle `test` report lives under `build/`.
-- `IMPLEMENTATION_GUIDE.md`, `IMPLEMENTATION_GUIDE_STEP2.md` and `TESTING_PLAN.md` document the implementation and the manual test plan.
+- Unit tests live in `src/test` and run with `.\gradlew.bat test` (JUnit 6). `.\gradlew.bat clean build` runs the full build and tests.
+- Manual playtest evidence is kept under `test-results/` (for example `g4/g4b2/d3-retest/screenshots`); it is not generated by Gradle, and the Gradle test report lives under `build/`.
+- `IMPLEMENTATION_GUIDE.md`, `IMPLEMENTATION_GUIDE_STEP2.md` and `TESTING_PLAN.md` document implementation and manual test plans.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for build setup and contribution conventions.
 

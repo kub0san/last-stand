@@ -34,7 +34,7 @@ public enum HelpTopic {
             "Hold right-click to spray flame; fuel drains while you do",
             "F reloads; right-click the ammo box to refill your reserve"),
     ADMIN("admin", "Admin", true,
-            "Dev tools: /laststand start|stop|skip|setup|spawn|modifier|status ...");
+            "Dev tools: /laststand start|stop|skip|spawn|modifier|status|ammobox|clear|reset|regenerate|map|help ...");
 
     private final String id;
     private final String title;
