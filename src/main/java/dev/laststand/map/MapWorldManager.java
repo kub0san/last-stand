@@ -94,7 +94,42 @@ public final class MapWorldManager {
                 world.getBlockAt(x, y, z).setType(org.bukkit.Material.STONE, false);
             }
         }
+        // Simple side/back walls to keep the lane readable.
+        for (int z = min.z(); z <= max.z(); z++) {
+            wallColumn(world, min.x(), y + 1, z, 4);
+            wallColumn(world, max.x(), y + 1, z, 4);
+        }
+        for (int x = min.x(); x <= max.x(); x++) {
+            wallColumn(world, x, y + 1, max.z(), 4);
+        }
+        buildTestBase(world, def, y);
         plugin.getLogger().info("Built test floor for map " + def.id() + " at y=" + y);
+    }
+
+    private void wallColumn(World world, int x, int y, int z, int height) {
+        for (int dy = 0; dy < height; dy++) {
+            world.getBlockAt(x, y + dy, z).setType(org.bukkit.Material.STONE_BRICKS, false);
+        }
+    }
+
+    /** Small base/shop marker around the core: simple shelter with a north-facing opening. */
+    private void buildTestBase(World world, MapDefinition def, int floorY) {
+        int cx = def.core().x();
+        int cz = def.core().z();
+        int top = floorY + 3;
+        for (int x = cx - 2; x <= cx + 2; x++) {
+            for (int z = cz - 2; z <= cz + 2; z++) {
+                boolean edge = x == cx - 2 || x == cx + 2 || z == cz - 2 || z == cz + 2;
+                boolean door = z == cz - 2 && Math.abs(x - cx) <= 0; // opening toward zombies (-z)
+                if (edge && !door) {
+                    for (int y = floorY + 1; y <= top; y++) {
+                        world.getBlockAt(x, y, z).setType(org.bukkit.Material.COBBLESTONE, false);
+                    }
+                }
+            }
+        }
+        // Core marker inside the base.
+        world.getBlockAt(cx, floorY, cz).setType(org.bukkit.Material.GLOWSTONE, false);
     }
 
     File resolveWorldFolder(String worldName) {

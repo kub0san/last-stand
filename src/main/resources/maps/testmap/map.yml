@@ -4,22 +4,22 @@ display-name: "Test Map"
 world:
   name: laststand_testmap
 bounds:
-  - min: [-40, 90, -60]
-    max: [40, 120, 40]
+  - min: [-5, 95, -55]
+    max: [5, 115, 15]
 objectives:
   core:
-    at: [0, 100, 0]
+    at: [0, 100, 10]
     reach: 1.8
-  ammo-box: { at: [3, 100, 3], yaw: 0 }
+  ammo-box: { at: [2, 100, 9], yaw: 180 }
 player-spawns:
-  - at: [0, 100, 8]
+  - at: [0, 100, 7]
     yaw: 180
     surface: { mode: derive, headroom: 2, max-rise: 4, max-drop: 6 }
 spawn-groups:
   - id: main
     locations:
-      - [0, 100, -30]
-    radius: 4
+      - [0, 100, -45]
+    radius: 2
     weight: 1
     no-build: true
     from-night: 1
@@ -27,11 +27,11 @@ spawn-groups:
     modifiers: [NONE, FOG, SWARM, CLIMBERS]
     surface: { mode: derive, headroom: 3, max-rise: 4, max-drop: 6, tolerance: 8 }
 no-build:
-  - min: [-5, 95, -5]
-    max: [5, 120, 5]
+  - min: [-4, 95, 5]
+    max: [4, 115, 14]
 build:
   materials:
     OAK_PLANKS: 10
     COBBLESTONE: 18
     STONE_BRICKS: 24
-  max-height: 120
+  max-height: 110
