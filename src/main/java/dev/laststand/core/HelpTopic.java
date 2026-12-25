@@ -24,13 +24,13 @@ public enum HelpTopic {
             "Sneak next to a downed teammate to revive them"),
     WEAPONS("weapons", "Weapons", false,
             "Your kit: sword, bow and arrows, grenade launcher, flamethrower",
-            "Ammo and fuel are restocked at dawn; the shop sells more arrows"),
+            "Guns share one ammo box; F reloads, the shop restocks the box"),
     GRENADE("grenade", "Grenade launcher", false,
             "Right-click the crossbow to lob an explosive grenade",
-            "Ammo is shown on the item and restocks at dawn"),
+            "F reloads; right-click the ammo box to refill your reserve"),
     FLAMETHROWER("flamethrower", "Flamethrower", false,
             "Hold right-click to spray flame; fuel drains while you do",
-            "Press F with the Flamethrower to refuel from a canister in your inventory"),
+            "F reloads; right-click the ammo box to refill your reserve"),
     ADMIN("admin", "Admin", true,
             "Dev tools: /laststand start|stop|skip|setup|spawn|modifier|status ...");
 

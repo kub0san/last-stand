@@ -10,6 +10,7 @@ objectives:
   core:
     at: [0, 100, 0]
     reach: 1.8
+  ammo-box: { at: [3, 100, 3], yaw: 0 }
 player-spawns:
   - at: [0, 100, 8]
     yaw: 0

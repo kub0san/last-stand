@@ -21,7 +21,9 @@ enum ShopItem {
     ARMOR("Iron armor set", Material.IRON_CHESTPLATE, 1, 500,
             "Wear the set to survive more hits"),
     REPAIR("Repair shop +100", Material.ANVIL, 1, 150,
-            "Patch the core back up by 100");
+            "Patch the core back up by 100"),
+    AMMO("Restock the ammo box", Material.CHEST, 1, 0,
+            "Refill the team's shared ammo supply");
 
     final String label;
     final String description;

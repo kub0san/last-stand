@@ -13,7 +13,7 @@ final class ShopMenu implements InventoryHolder {
     private final Inventory inventory;
 
     ShopMenu(int cash, ToIntFunction<ShopItem> price) {
-        inventory = Bukkit.createInventory(this, 9, Component.text("Shop - you have $" + cash));
+        inventory = Bukkit.createInventory(this, 18, Component.text("Shop - you have $" + cash));
         for (ShopItem item : ShopItem.values()) {
             ItemStack icon = new ItemStack(item.icon, item.amount);
             icon.editMeta(meta -> {

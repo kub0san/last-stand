@@ -8,7 +8,7 @@ public final class Tips {
             "Shop is open - right-click your emerald near the core",
             "Sneak next to a downed teammate to revive",
             "Ready up to skip the day",
-            "Refuel: hold the Flamethrower and press F with a canister");
+            "Refill: right-click the ammo box while holding a gun");
 
     private Tips() {}
 

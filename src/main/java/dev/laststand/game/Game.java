@@ -1,5 +1,6 @@
 package dev.laststand.game;
 
+import dev.laststand.ammo.AmmoBox;
 import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.core.BindRules;
@@ -10,6 +11,7 @@ import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
 import dev.laststand.core.ReviveRule;
 import dev.laststand.core.Rewards;
+import dev.laststand.core.Rounds;
 import dev.laststand.core.ShopRules;
 import dev.laststand.core.SkyTime;
 import dev.laststand.core.SpawnCurve;
@@ -18,8 +20,10 @@ import dev.laststand.core.Wallet;
 import dev.laststand.core.Wave;
 import dev.laststand.store.ProfileStore;
 import dev.laststand.store.StateStore;
+import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
+import dev.laststand.weapon.Gun;
 import dev.laststand.zombie.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,6 +72,10 @@ public final class Game implements ZombieHooks {
     private final int nightBonus, shopRange;
     private GrenadeLauncher grenade;
     private Flamethrower flame;
+    private Arsenal arsenal;
+    private AmmoBox ammoBox;
+    /** Ammo of players who left mid-match, so rejoining is not a free refill. */
+    private final Map<UUID, Map<String, Rounds>> savedAmmo = new HashMap<>();
     private BuildPieces buildPieces;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store) {
@@ -104,6 +112,11 @@ public final class Game implements ZombieHooks {
         this.flame = flame;
     }
 
+    public void ammo(Arsenal arsenal, AmmoBox ammoBox) {
+        this.arsenal = arsenal;
+        this.ammoBox = ammoBox;
+    }
+
     public void buildTool(BuildPieces pieces) {
         this.buildPieces = pieces;
     }
@@ -133,9 +146,10 @@ public final class Game implements ZombieHooks {
         participantIds.add(player.getUniqueId());
         if (match.running()) {
             enter(p);
-            // Grant kit/catch-up once per match; rejoin keeps restored inventory.
+            // The kit is safe to repeat: it only leaves with the restored pre-match inventory.
+            p.give(kit());
+            arsenal.apply(player, savedAmmo.getOrDefault(player.getUniqueId(), Map.of()));
             if (granted.add(player.getUniqueId())) {
-                p.give(kit());
                 wallet.add(player.getUniqueId(), nightBonus * (match.night() - 1)); // catch up
             }
             if (match.phase() == Match.Phase.NIGHT) p.out();
@@ -171,7 +185,12 @@ public final class Game implements ZombieHooks {
         ready.remove(player.getUniqueId());
         if (p == null) return false;
         hud.leave(player);
-        if (match.phase() != Match.Phase.LOBBY) p.restore();
+        arsenal.cancel(player.getUniqueId());
+        ammoBox.cancel(player.getUniqueId());
+        if (match.phase() != Match.Phase.LOBBY) {
+            if (match.running()) savedAmmo.put(player.getUniqueId(), arsenal.snapshot(player));
+            p.restore();
+        }
         // The only unready player left: skip the day instead of waiting out the clock.
         if (match.phase() == Match.Phase.DAY && standingCount() > 0 && readyCount() >= standingCount()) {
             announce("Everyone is ready", "Skipping to night");
@@ -208,6 +227,9 @@ public final class Game implements ZombieHooks {
         arena.removePlaced();
         match.start();
         ready.clear();
+        savedAmmo.clear();
+        arsenal.clear();
+        ammoBox.reset();
         players.values().forEach(this::enter);
         wallet.clear();
         granted.clear();
@@ -235,6 +257,8 @@ public final class Game implements ZombieHooks {
         zombies.sunburn(false);
         if (grenade != null) grenade.clear();
         if (flame != null) flame.clear();
+        if (arsenal != null) arsenal.clear();
+        savedAmmo.clear();
         mix = List.of();
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
@@ -252,6 +276,7 @@ public final class Game implements ZombieHooks {
         arena.removePlaced();
         match.reset();
         endingIn = 0;
+        if (ammoBox != null) ammoBox.reset();
     }
 
     // ---- loop ----
@@ -367,11 +392,7 @@ public final class Game implements ZombieHooks {
             if (p.state != Participant.State.STANDING) p.stand(arena.playerSpawn(), 20);
             p.heal();
             wallet.add(p.player.getUniqueId(), nightBonus);
-            grenade.refill(p.player);
-            List<ItemStack> dawn = new ArrayList<>();
-            dawn.add(new ItemStack(Material.ARROW, 8));
-            if (flame.enabled()) dawn.add(flame.fuelItem());
-            p.give(dawn);
+            p.give(List.of(new ItemStack(Material.ARROW, 8)));
             p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
@@ -498,10 +519,7 @@ public final class Game implements ZombieHooks {
                 new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
                 new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8), token));
         if (grenade.enabled()) kit.add(grenade.item());
-        if (flame.enabled()) {
-            kit.add(flame.item());
-            kit.add(flame.fuelItem());
-        }
+        if (flame.enabled()) kit.add(flame.item());
         if (buildPieces != null && buildPieces.enabled()) kit.add(buildPieces.tool());
         return kit;
     }
@@ -514,7 +532,25 @@ public final class Game implements ZombieHooks {
     }
 
     private int price(ShopItem item) {
+        if (item == ShopItem.AMMO) return ammoLot(Integer.MAX_VALUE) * ammoPrice();
         return Math.max(0, plugin.getConfig().getInt("shop.prices." + item.name().toLowerCase(Locale.ROOT), item.price));
+    }
+
+    private int ammoPrice() {
+        return Math.max(0, plugin.getConfig().getInt("ammo.box.price-per-unit", 1));
+    }
+
+    private int ammoLot(int cash) {
+        return ammoBox.supply().purchasable(plugin.getConfig().getInt("ammo.box.min-lot", 500), cash, ammoPrice());
+    }
+
+    /** $1 per unit by default; buys as much of the lot as the player can pay for. */
+    private String buyAmmo(UUID id) {
+        if (ammoBox.supply().used() == 0) return "The ammo box is already full";
+        int lot = ammoLot(wallet.balance(id));
+        if (lot == 0) return "Not enough money";
+        wallet.spend(id, ammoBox.restock(lot) * ammoPrice());
+        return null;
     }
 
     /** @return why this player cannot shop now, or null */
@@ -554,6 +590,7 @@ public final class Game implements ZombieHooks {
     /** Takes money only after every check has passed. @return the refusal, or null on success */
     private String purchase(Player player, ShopItem item) {
         UUID id = player.getUniqueId();
+        if (item == ShopItem.AMMO) return buyAmmo(id);
         int price = price(item);
         String refusal = ShopRules.money(wallet.balance(id), price);
         if (refusal != null) return refusal;
@@ -774,12 +811,13 @@ public final class Game implements ZombieHooks {
         return match.phase() != Match.Phase.LOBBY && participant(player) != null;
     }
 
-    /** F: reload the held flamethrower or open the shop, decided by the held item. */
+    /** F: refill at the box, reload the held gun, or open the shop. */
     void bind(Player player) {
         if (!match.running()) return;
         BindRules.Decision decision = bindDecision(player);
         switch (decision.action()) {
-            case RELOAD -> reload(player);
+            case RELOAD -> arsenal.reload(player);
+            case REFILL -> ammoBox.refill(player);
             case SHOP -> openShop(player);
             case NONE -> showHint(player, decision);
         }
@@ -802,17 +840,9 @@ public final class Game implements ZombieHooks {
     private BindRules.Decision bindDecision(Player player, ItemStack held) {
         Participant p = participant(player);
         boolean standing = p != null && p.state == Participant.State.STANDING;
-        boolean rodHeld = flame.isFlamethrower(held);
-        return BindRules.decide(standing, rodHeld, rodHeld ? flame.fuel(held) : 0, flame.fuelCapacity(),
-                rodHeld ? flame.canisters(player) : 0, isShopToken(held));
-    }
-
-    private void reload(Player player) {
-        if (!flame.reload(player)) return;
-        ItemStack rod = player.getInventory().getItemInMainHand();
-        hud.notice(player, Notices.Priority.NORMAL, Component.text("Fuel " + flame.fuel(rod) + "/" + flame.fuelCapacity()
-                + " (" + flame.canisters(player) + " left)"));
-        player.playSound(player.getLocation(), Sound.ITEM_BUCKET_FILL_LAVA, 0.6f, 1.4f);
+        Gun gun = arsenal.gun(held);
+        return BindRules.decide(standing, gun == null ? null : gun.spec(), arsenal.rounds(held),
+                ammoBox.aimedAt(player), isShopToken(held));
     }
 
     /** The offhand is a bind surface: anything that still reached it goes back to storage, or the floor. */

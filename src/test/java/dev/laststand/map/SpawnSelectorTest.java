@@ -20,7 +20,8 @@ class SpawnSelectorTest {
         SpawnGroup late = new SpawnGroup("late", List.of(new BlockPos(4,1,4)), 1, 1, true, 3, 10,
                 Set.of("WALKER"), Set.of("NONE"), 3, 4, 4, 4);
         MapDefinition def = new MapDefinition("t", "t", "laststand_t", bounds, new BlockPos(1,1,1), 1.8,
-                new BlockPos(2,1,2), 0f, List.of(early, late), List.of(), Map.of(Material.OAK_PLANKS, 10), 10, new File("."));
+                new BlockPos(2,1,2), 0f, List.of(early, late), List.of(), Map.of(Material.OAK_PLANKS, 10), 10, new File("."),
+                new BlockPos(0,0,0), 0f);
         assertEquals("early", SpawnSelector.groupFor(def, 1, "NONE", "WALKER").id());
         assertEquals("late", SpawnSelector.groupFor(def, 5, "NONE", "WALKER").id());
         assertNull(SpawnSelector.groupFor(def, 1, "FOG", "WALKER"));

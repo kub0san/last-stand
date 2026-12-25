@@ -29,11 +29,16 @@ public final class MapDefinition {
     private final Map<Material, Integer> buildMaterials;
     private final int maxHeight;
     private final File sourceFile;
+    private final BlockPos ammoBox;
+    private final float ammoBoxYaw;
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
                          double coreReach, BlockPos playerSpawn, float playerYaw,
                          List<SpawnGroup> spawnGroups, List<Cuboid> noBuild,
-                         Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile) {
+                         Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
+                         BlockPos ammoBox, float ammoBoxYaw) {
+        this.ammoBox = ammoBox;
+        this.ammoBoxYaw = ammoBoxYaw;
         this.id = id;
         this.displayName = displayName;
         this.worldName = worldName;
@@ -100,8 +105,14 @@ public final class MapDefinition {
         Map<Material, Integer> materials = readMaterials(cfg, id);
         int maxHeight = cfg.getInt("build.max-height", bounds.max().y());
 
+        BlockPos ammoBox = cfg.get("objectives.ammo-box.at") != null
+                ? pos(cfg.get("objectives.ammo-box.at"), "objectives.ammo-box.at", id)
+                : new BlockPos(core.x() + 3, core.y(), core.z());
+        requireInBounds(bounds, ammoBox, "objectives.ammo-box.at", id);
+        float ammoBoxYaw = (float) cfg.getDouble("objectives.ammo-box.yaw", 0);
+
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
-                groups, noBuild, materials, maxHeight, file);
+                groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw);
     }
 
     private static Cuboid readBounds(YamlConfiguration cfg, String id) {
@@ -264,4 +275,6 @@ public final class MapDefinition {
     public Map<Material, Integer> buildMaterials() { return buildMaterials; }
     public int maxHeight() { return maxHeight; }
     public File sourceFile() { return sourceFile; }
+    public BlockPos ammoBox() { return ammoBox; }
+    public float ammoBoxYaw() { return ammoBoxYaw; }
 }

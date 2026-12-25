@@ -2,7 +2,7 @@ package dev.laststand.core;
 
 /** What the offhand key (F) does, kept free of Bukkit so it can be unit-tested. */
 public final class BindRules {
-    public enum Action { NONE, RELOAD, SHOP }
+    public enum Action { NONE, RELOAD, REFILL, SHOP }
 
     /** The action plus the action-bar hint (null = say nothing). */
     public record Decision(Action action, String hint) {
@@ -11,13 +11,19 @@ public final class BindRules {
 
     private BindRules() {}
 
-    public static Decision decide(boolean standing, boolean rodHeld, int fuel, int capacity,
-                                  int canisters, boolean tokenHeld) {
+    /**
+     * @param spec     the held gun's numbers, or null when no gun is held
+     * @param rounds   what that gun holds, ignored when {@code spec} is null
+     * @param atBox    the player is in range of the ammo box and looking at it
+     */
+    public static Decision decide(boolean standing, AmmoSpec spec, Rounds rounds, boolean atBox,
+                                  boolean tokenHeld) {
         if (!standing) return Decision.NONE;
-        if (rodHeld) {
-            if (fuel >= capacity) return new Decision(Action.NONE, "F: fuel full");
-            if (canisters <= 0) return new Decision(Action.NONE, "F: no canisters");
-            return new Decision(Action.RELOAD, "F: reload (" + canisters + ")");
+        if (spec != null) {
+            if (atBox && rounds.missing(spec) > 0) return new Decision(Action.REFILL, "F: refill");
+            if (rounds.canReload(spec)) return new Decision(Action.RELOAD, "F: reload");
+            if (rounds.magazine() >= spec.magazine()) return new Decision(Action.NONE, "F: magazine full");
+            return new Decision(Action.NONE, "No reserve ammo - use the ammo box");
         }
         if (tokenHeld) return new Decision(Action.SHOP, "F: shop");
         return Decision.NONE;

@@ -50,6 +50,13 @@ resource-pack:
   enabled: true
   port: 34367
   host: ""         # address CLIENTS can reach; empty = auto-detect; a set 127.0.0.1 is honored for local testing
+ammo:
+  box:
+    capacity: 500          # shared by the whole team, full at match start
+    refill-seconds: 2.0    # for a completely empty reserve
+    range: 3.5
+    price-per-unit: 1      # shop restock
+    min-lot: 500           # one purchase adds up to max(min-lot, capacity / 4)
 weapons:
   model-effects: true   # animated BetterModel flame and blast; false = particles only
   grenade-launcher:
@@ -59,8 +66,10 @@ weapons:
     radius: 4.0
     knockback: 0.8
     cooldown-ticks: 30
-    initial-ammo: 4
-    dawn-ammo: 2
+    magazine: 4
+    reserve-ammo: 12
+    supply-per-round: 10.0   # ammo box units one grenade costs
+    reload-seconds: 2.5
   flamethrower:
     enabled: true
     range: 7.0
@@ -68,8 +77,10 @@ weapons:
     damage-per-second: 12.0
     burn-duration-ticks: 40
     burn-damage-per-second: 6.0
-    fuel-capacity: 100
+    magazine: 100
+    reserve-ammo: 300
+    supply-per-round: 0.25
+    reload-seconds: 2.0
     fuel-consumption-per-second: 20
-    refuel-amount: 100
     knockback: 0.15
     damage-interval-ticks: 5

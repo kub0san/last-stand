@@ -3,41 +3,27 @@ package dev.laststand.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.laststand.core.BindRules.Action;
-import dev.laststand.core.BindRules.Decision;
 import org.junit.jupiter.api.Test;
 
 class BindRulesTest {
+    private final AmmoSpec spec = new AmmoSpec(4, 12, 1000, 50);
+
     @Test
-    void reloadsTheHeldFlamethrowerFromInventoryCanisters() {
-        Decision d = BindRules.decide(true, true, 20, 100, 2, false);
-        assertEquals(Action.RELOAD, d.action());
-        assertEquals("F: reload (2)", d.hint());
+    void refillsOnlyWhenAimingAtTheBoxWithRoom() {
+        assertEquals(Action.REFILL, BindRules.decide(true, spec, new Rounds(1, 5), true, false).action());
+        assertEquals(Action.RELOAD, BindRules.decide(true, spec, new Rounds(1, 12), true, false).action());
+        assertEquals(Action.RELOAD, BindRules.decide(true, spec, new Rounds(1, 5), false, false).action());
     }
 
     @Test
-    void explainsWhyReloadIsImpossible() {
-        Decision full = BindRules.decide(true, true, 100, 100, 2, false);
-        assertEquals(Action.NONE, full.action());
-        assertEquals("F: fuel full", full.hint());
-        Decision empty = BindRules.decide(true, true, 20, 100, 0, false);
-        assertEquals(Action.NONE, empty.action());
-        assertEquals("F: no canisters", empty.hint());
+    void explainsWhyNothingHappens() {
+        assertEquals("F: magazine full", BindRules.decide(true, spec, new Rounds(4, 5), false, false).hint());
+        assertEquals(Action.NONE, BindRules.decide(true, spec, new Rounds(0, 0), false, false).action());
     }
 
     @Test
-    void shopTokenBindsWhenNoWeaponIsHeld() {
-        Decision d = BindRules.decide(true, false, 0, 100, 0, true);
-        assertEquals(Action.SHOP, d.action());
-        assertEquals("F: shop", d.hint());
-    }
-
-    @Test
-    void nothingBindsWhileNotStanding() {
-        assertEquals(Decision.NONE, BindRules.decide(false, true, 10, 100, 2, true));
-    }
-
-    @Test
-    void emptyHandSaysNothing() {
-        assertEquals(Decision.NONE, BindRules.decide(true, false, 0, 100, 0, false));
+    void shopTokenAndDownedPlayers() {
+        assertEquals(Action.SHOP, BindRules.decide(true, null, new Rounds(0, 0), false, true).action());
+        assertEquals(BindRules.Decision.NONE, BindRules.decide(false, spec, new Rounds(0, 9), true, true));
     }
 }

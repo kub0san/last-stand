@@ -13,10 +13,6 @@ public final class FlameRules {
         return Math.max(0, fuel - (int) Math.round(perSecond * intervalTicks / 20.0));
     }
 
-    public static int refuel(int fuel, int amount, int capacity) {
-        return Math.min(capacity, fuel + amount);
-    }
-
     /** A refresh, never additive: burning again extends from now. */
     public static long burnExpiry(long now, int durationTicks) {
         return now + durationTicks;

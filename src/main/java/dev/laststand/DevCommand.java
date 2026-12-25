@@ -1,5 +1,6 @@
 package dev.laststand;
 
+import dev.laststand.ammo.AmmoBox;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.CommandArgs;
@@ -43,10 +44,12 @@ final class DevCommand implements CommandExecutor, TabCompleter {
     private final MapWorldManager worlds;
     private final MapLifecycle lifecycle;
     private final JavaPlugin plugin;
+    private final AmmoBox ammoBox;
     private final Map<String, Subcommand> subs = new LinkedHashMap<>();
 
     DevCommand(Arena arena, ZombieSpawner zombies, Game game, MapRegistry registry,
-               MapWorldManager worlds, MapLifecycle lifecycle, JavaPlugin plugin) {
+               MapWorldManager worlds, MapLifecycle lifecycle, JavaPlugin plugin, AmmoBox ammoBox) {
+        this.ammoBox = ammoBox;
         this.arena = arena;
         this.zombies = zombies;
         this.game = game;
@@ -131,6 +134,21 @@ final class DevCommand implements CommandExecutor, TabCompleter {
                     s.sendMessage("placed=" + arena.placed().size() + " zombies=" + zombies.alive().size());
                     zombies.alive().forEach(z -> s.sendMessage(String.format(Locale.ROOT, "%s %.1f %.1f %.1f",
                             z.getName(), z.getX(), z.getY(), z.getZ())));
+                }, Subcommand.NO_COMPLETION));
+        register(new Subcommand("ammobox", ADMIN, "/laststand ammobox",
+                "Show the ammo box stock and the map.yml lines for your position", false, false,
+                (s, a) -> {
+                    var def = arena.definition();
+                    s.sendMessage("ammo=" + ammoBox.supply().units() + "/" + ammoBox.supply().capacity()
+                            + " at=" + def.ammoBox() + " yaw=" + def.ammoBoxYaw());
+                    if (s instanceof Player p) {
+                        var l = p.getLocation();
+                        float yaw = Math.floorMod(Math.round((l.getYaw() + 180) / 90f), 4) * 90f;
+                        s.sendMessage("To move it here (the front will face behind you), put under objectives: in " + def.id()
+                                + "/map.yml, then map reload and map select:");
+                        s.sendMessage("  ammo-box: { at: [" + l.getBlockX() + ", " + l.getBlockY() + ", "
+                                + l.getBlockZ() + "], yaw: " + yaw + " }");
+                    }
                 }, Subcommand.NO_COMPLETION));
         register(new Subcommand("clear", ADMIN, "/laststand clear", "Remove all live zombies", false, false,
                 (s, a) -> zombies.clear(), Subcommand.NO_COMPLETION));

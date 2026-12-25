@@ -108,10 +108,6 @@ def shell():
     return [box([6, 6, 5], [10, 10, 10], "olive"), box([6.5, 6.5, 3], [9.5, 9.5, 5], "steel"),
             box([7, 7, 2], [9, 9, 3], "orange"), box([5.8, 5.8, 8], [10.2, 10.2, 9], "brass"),
             box([6.5, 6.5, 10], [9.5, 9.5, 11], "dark")]
-def canister():
-    return [box([5, 1, 5], [11, 11, 11], "red"), box([4.8, 3, 4.8], [11.2, 4, 11.2], "dark"),
-            box([4.8, 8, 4.8], [11.2, 9, 11.2], "hazard"), box([6, 11, 6], [10, 12, 10], "steel"),
-            box([7, 12, 7], [9, 14, 9], "brass")]
 
 def item_json(base, stages):
     model = {"type": "minecraft:model", "model": f"laststand:item/{base}"}
@@ -144,7 +140,6 @@ lamp("lamp_off", (45, 46, 52), (22, 23, 27))
 weapon("grenade_launcher", launcher(), "lamp_orange", disp(0.55, [0.5, 0.5, 0]))
 weapon("flamethrower", flamer(), "lamp_green", disp(0.55, [0.5, 1, 0]))
 simple("grenade_shell", shell(), disp(1.2, [0, 0, 0]))
-simple("fuel_canister", canister(), disp(1.0, [0, 0, 0], 0.6))
 print("ok")
 
 # ---- BetterModel effect models (.bbmodel). Forward is -Z, origin is the tracker location, 16 units = 1 block ----

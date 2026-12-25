@@ -22,7 +22,7 @@ public final class FlameListener implements Listener {
         use(e.getPlayer(), e.getItem(), () -> e.setCancelled(true));
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onEntity(PlayerInteractEntityEvent e) {
         if (e.getHand() == null) return;
         use(e.getPlayer(), e.getPlayer().getInventory().getItem(e.getHand()), () -> e.setCancelled(true));

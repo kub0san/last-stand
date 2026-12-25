@@ -26,7 +26,7 @@ public final class GrenadeListener implements Listener {
         if (e.getAction() == Action.RIGHT_CLICK_AIR) launcher.fire(e.getPlayer());
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onInteractEntity(PlayerInteractEntityEvent e) {
         if (e.getHand() != EquipmentSlot.HAND) return;
         if (!launcher.isLauncher(e.getPlayer().getInventory().getItemInMainHand())) return;

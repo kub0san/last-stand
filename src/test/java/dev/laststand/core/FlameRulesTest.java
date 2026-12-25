@@ -14,12 +14,6 @@ class FlameRulesTest {
     }
 
     @Test
-    void refuelIsClampedToCapacity() {
-        assertEquals(100, FlameRules.refuel(40, 100, 100));
-        assertEquals(70, FlameRules.refuel(40, 30, 100));
-    }
-
-    @Test
     void coneWidensWithDistance() {
         assertTrue(FlameRules.coneHit(3, 1.0, 7, 0.65));   // 0.65 * 3 = 1.95 allowed
         assertFalse(FlameRules.coneHit(3, 2.5, 7, 0.65));

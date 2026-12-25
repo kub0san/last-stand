@@ -1,8 +1,10 @@
 package dev.laststand.weapon;
 
+import dev.laststand.core.AmmoSpec;
 import dev.laststand.core.BurnCurve;
 import dev.laststand.core.FlameRules;
 import dev.laststand.core.HoldRule;
+import dev.laststand.core.Rounds;
 import dev.laststand.core.WeaponVisuals;
 import dev.laststand.model.ModelManager;
 import dev.laststand.zombie.ZombieSpawner;
@@ -36,7 +38,7 @@ import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 /** The flamethrower: fuel, cone damage and lingering burns. Main thread only. */
-public final class Flamethrower {
+public final class Flamethrower implements Gun {
     /** One zombie's burn: when it ends, when it next hurts, and who gets the kill. */
     private static final class Burn {
         long expiry;
@@ -60,10 +62,9 @@ public final class Flamethrower {
     private final Predicate<Player> canFire;
     private final BiConsumer<Player, Component> notice;
     private final NamespacedKey weaponKey;
-    private final NamespacedKey fuelKey;
-    private final NamespacedKey canisterKey;
+    private final Arsenal arsenal;
+    private final AmmoSpec spec;
     private final NamespacedKey modelKey;
-    private final NamespacedKey canisterModelKey;
     private final boolean enabled;
     private final boolean usePack;
     private final ModelEffects effects;
@@ -73,8 +74,6 @@ public final class Flamethrower {
     private final double burnDamagePerSecond;
     private final double knockback;
     private final int burnDurationTicks;
-    private final int fuelCapacity;
-    private final int refuelAmount;
     private final int interval;
     private final int consumptionPerSecond;
     private final Map<UUID, Burst> bursts = new HashMap<>();
@@ -85,7 +84,8 @@ public final class Flamethrower {
     private BukkitTask burnTask;
 
     public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
-                        BiConsumer<Player, Component> notice, ModelManager models) {
+                        BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal) {
+        this.arsenal = arsenal;
         this.effects = new ModelEffects(plugin, models);
         this.plugin = plugin;
         this.zombies = zombies;
@@ -93,10 +93,7 @@ public final class Flamethrower {
         this.notice = notice;
         var cfg = plugin.getConfig();
         weaponKey = new NamespacedKey(plugin, "weapon");
-        fuelKey = new NamespacedKey(plugin, "fuel");
-        canisterKey = new NamespacedKey(plugin, "fuel-canister");
         modelKey = new NamespacedKey(plugin, "flamethrower");
-        canisterModelKey = new NamespacedKey(plugin, "fuel_canister");
         usePack = WeaponItems.usesPack(plugin);
         enabled = cfg.getBoolean("weapons.flamethrower.enabled", true);
         range = cfg.getDouble("weapons.flamethrower.range", 7.0);
@@ -104,54 +101,37 @@ public final class Flamethrower {
         damagePerSecond = cfg.getDouble("weapons.flamethrower.damage-per-second", 12.0);
         burnDurationTicks = cfg.getInt("weapons.flamethrower.burn-duration-ticks", 40);
         burnDamagePerSecond = cfg.getDouble("weapons.flamethrower.burn-damage-per-second", 6.0);
-        fuelCapacity = cfg.getInt("weapons.flamethrower.fuel-capacity", 100);
         consumptionPerSecond = cfg.getInt("weapons.flamethrower.fuel-consumption-per-second", 20);
-        refuelAmount = cfg.getInt("weapons.flamethrower.refuel-amount", 100);
         knockback = cfg.getDouble("weapons.flamethrower.knockback", 0.15);
         interval = Math.max(1, cfg.getInt("weapons.flamethrower.damage-interval-ticks", 5));
+        String path = "weapons.flamethrower.";
+        spec = new AmmoSpec(cfg.getInt(path + "magazine", 100), cfg.getInt(path + "reserve-ammo", 300),
+                (int) Math.round(cfg.getDouble(path + "supply-per-round", 0.25) * 100),
+                (int) Math.round(cfg.getDouble(path + "reload-seconds", 2.0) * 20));
+        arsenal.register(this);
     }
 
-    public boolean enabled() {
-        return enabled;
-    }
+    @Override public String id() { return "flamethrower"; }
+    @Override public String label() { return "Flamethrower"; }
+    @Override public boolean enabled() { return enabled; }
+    @Override public AmmoSpec spec() { return spec; }
 
-    public int fuelCapacity() {
-        return fuelCapacity;
-    }
-
+    @Override
     public ItemStack item() {
         ItemStack rod = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = rod.getItemMeta();
         meta.displayName(WeaponItems.title("Flamethrower", WeaponItems.IGNITE));
         WeaponItems.model(meta, modelKey, usePack);
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, "flamethrower");
-        meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuelCapacity);
-        meta.lore(fuelLore(fuelCapacity));
-        WeaponItems.stage(meta, fuelCapacity, fuelCapacity);
         rod.setItemMeta(meta);
+        arsenal.write(this, rod, Rounds.full(spec));
         return rod;
-    }
-
-    public ItemStack fuelItem() {
-        ItemStack canister = new ItemStack(Material.BLAZE_POWDER);
-        ItemMeta meta = canister.getItemMeta();
-        meta.displayName(WeaponItems.title("Fuel Canister", WeaponItems.IGNITE));
-        meta.lore(List.of(WeaponItems.line("Hold the Flamethrower and press F to refuel", WeaponItems.MUTED)));
-        WeaponItems.model(meta, canisterModelKey, usePack);
-        meta.getPersistentDataContainer().set(canisterKey, PersistentDataType.BYTE, (byte) 1);
-        canister.setItemMeta(meta);
-        return canister;
     }
 
     public boolean isFlamethrower(ItemStack item) {
         return item != null && item.hasItemMeta()
                 && "flamethrower".equals(item.getItemMeta().getPersistentDataContainer()
                         .get(weaponKey, PersistentDataType.STRING));
-    }
-
-    public boolean isFuel(ItemStack item) {
-        return item != null && item.hasItemMeta()
-                && item.getItemMeta().getPersistentDataContainer().has(canisterKey, PersistentDataType.BYTE);
     }
 
     /** A use was seen for this player, from a packet thread or the main thread. */
@@ -164,51 +144,23 @@ public final class Flamethrower {
         sawUse(player.getUniqueId()); // before the guards: repeats refresh the hold
         if (!enabled || !canFire.test(player)) return;
         UUID id = player.getUniqueId();
-        if (bursts.containsKey(id)) return;
+        if (bursts.containsKey(id) || arsenal.reloading(id)) return;
         ItemStack rod = rod(player);
         if (rod == null) return;
-        if (fuel(rod) <= 0) {
-            notice.accept(player, WeaponItems.line("No fuel", NamedTextColor.RED));
-            FlameFx.sputter(player);
+        Rounds rounds = arsenal.rounds(rod);
+        if (rounds.magazine() <= 0) {
+            if (rounds.canReload(spec)) {
+                arsenal.reload(player);
+            } else {
+                notice.accept(player, WeaponItems.line("Out of fuel - use the ammo box", NamedTextColor.RED));
+                FlameFx.sputter(player);
+            }
             return;
         }
         Burst burst = new Burst();
         bursts.put(id, burst);
         burst.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(player, burst), 0, 1);
         FlameFx.ignite(player);
-    }
-
-    /** Consumes one canister from the inventory and tops up the held flamethrower. @return true when a canister was used */
-    public boolean reload(Player player) {
-        ItemStack rod = rod(player);
-        if (rod == null) return false;
-        int fuel = fuel(rod);
-        if (fuel >= fuelCapacity) return false;
-        int slot = canisterSlot(player);
-        if (slot < 0) return false;
-        int after = FlameRules.refuel(fuel, refuelAmount, fuelCapacity);
-        if (after == fuel) return false; // refuel-amount 0: never eat a canister for nothing
-        setFuel(rod, after);
-        player.getInventory().setItem(rodSlot(player), rod);
-        FlameFx.refuel(player);
-        ItemStack canister = player.getInventory().getItem(slot);
-        canister.setAmount(canister.getAmount() - 1);
-        player.getInventory().setItem(slot, canister.getAmount() <= 0 ? null : canister);
-        return true;
-    }
-
-    /** Fuel canisters in storage (hotbar + main), for the hint and tests. */
-    public int canisters(Player player) {
-        int count = 0;
-        for (ItemStack item : player.getInventory().getStorageContents()) if (isFuel(item)) count += item.getAmount();
-        return count;
-    }
-
-    private int canisterSlot(Player player) {
-        // Storage index == inventory slot 0-35 for a PlayerInventory; armor and offhand are not storage.
-        ItemStack[] storage = player.getInventory().getStorageContents();
-        for (int slot = 0; slot < storage.length; slot++) if (isFuel(storage[slot])) return slot;
-        return -1;
     }
 
     /** Stops every burst and drops all burns, for a match end or disable. */
@@ -244,33 +196,34 @@ public final class Flamethrower {
     /** The gameplay beat: stop checks, fuel, damage. @return false when the burst ended */
     private boolean pulse(Player player, Burst burst) {
         ItemStack rod = rod(player);
-        int fuel = fuel(rod);
+        Rounds rounds = arsenal.rounds(rod);
+        int fuel = rounds.magazine();
         long grace = TimeUnit.MILLISECONDS.toNanos(50L * holdGraceTicks());
         boolean stop = rod == null || fuel <= 0 || !canFire.test(player)
+                || arsenal.reloading(player.getUniqueId())
                 || !HoldRule.holding(lastUseNanos.getOrDefault(player.getUniqueId(), 0L),
                         System.nanoTime(), grace);
         if (!stop) {
             int before = fuel;
             fuel = FlameRules.fuelSpent(fuel, consumptionPerSecond, interval);
-            setFuel(rod, fuel);
+            rounds = rounds.withMagazine(fuel);
+            arsenal.write(this, rod, rounds);
             player.getInventory().setItem(rodSlot(player), rod);
             spit(player, burst.step++);
             // Only on a segment change, so kill rewards are not buried on every pulse.
-            if (burst.step == 1 || WeaponVisuals.filled(before, fuelCapacity, 10)
-                    != WeaponVisuals.filled(fuel, fuelCapacity, 10)) {
-                notice.accept(player, WeaponItems.line("Fuel " + WeaponItems.meter(fuel, fuelCapacity),
-                        WeaponItems.IGNITE));
+            if (burst.step == 1 || WeaponVisuals.filled(before, spec.magazine(), 10)
+                    != WeaponVisuals.filled(fuel, spec.magazine(), 10)) {
+                notice.accept(player, WeaponItems.line("Fuel " + WeaponItems.meter(fuel, spec.magazine())
+                        + "  | " + rounds.reserve(), WeaponItems.IGNITE));
             }
-        } else if (rod != null) {
-            setFuel(rod, fuel);
-            player.getInventory().setItem(rodSlot(player), rod);
         }
         if (stop || fuel <= 0) {
-            if (rod != null && fuel <= 0) {
-                notice.accept(player, WeaponItems.line("Flamethrower empty", NamedTextColor.RED));
-            }
             FlameFx.sputter(player);
             finish(player.getUniqueId());
+            if (rod != null && fuel <= 0) {
+                if (rounds.canReload(spec)) arsenal.reload(player);
+                else notice.accept(player, WeaponItems.line("Flamethrower empty", NamedTextColor.RED));
+            }
             return false;
         }
         return true;
@@ -363,22 +316,16 @@ public final class Flamethrower {
         }
     }
 
-    public int fuel(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return 0;
-        Integer fuel = item.getItemMeta().getPersistentDataContainer().get(fuelKey, PersistentDataType.INTEGER);
-        return fuel == null ? 0 : fuel;
+    @Override
+    public void decorate(ItemMeta meta, Rounds rounds) {
+        meta.lore(WeaponItems.lore("Fuel", rounds.magazine(), spec.magazine(), WeaponItems.IGNITE,
+                "Reserve " + rounds.reserve() + "/" + spec.reserve(),
+                "Hold right-click to spray, F to reload", "Refill at the ammo box"));
+        WeaponItems.stage(meta, rounds.magazine(), spec.magazine());
     }
 
-    private void setFuel(ItemStack item, int fuel) {
-        ItemMeta meta = item.getItemMeta();
-        meta.getPersistentDataContainer().set(fuelKey, PersistentDataType.INTEGER, fuel);
-        meta.lore(fuelLore(fuel));
-        WeaponItems.stage(meta, fuel, fuelCapacity);
-        item.setItemMeta(meta);
-    }
-
-    private List<Component> fuelLore(int fuel) {
-        return WeaponItems.lore("Fuel", fuel, fuelCapacity, WeaponItems.IGNITE,
-                "Hold right-click to spray", "Refuel: hold this and press F");
+    @Override
+    public void reloadSound(Player player) {
+        FlameFx.refuel(player);
     }
 }

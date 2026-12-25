@@ -22,7 +22,7 @@ class WeaponAssetsTest {
         }
         Map<String, byte[]> files = pack.entries();
         String base = "assets/laststand/";
-        for (String id : List.of("grenade_launcher", "flamethrower", "grenade_shell", "fuel_canister")) {
+        for (String id : List.of("grenade_launcher", "flamethrower", "grenade_shell")) {
             assertTrue(files.containsKey(base + "items/" + id + ".json"), id);
         }
         for (var entry : files.entrySet()) {

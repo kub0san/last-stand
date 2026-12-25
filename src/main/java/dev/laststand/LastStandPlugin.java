@@ -1,5 +1,7 @@
 package dev.laststand;
 
+import dev.laststand.ammo.AmmoBox;
+import dev.laststand.ammo.AmmoBoxListener;
 import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildListener;
 import dev.laststand.arena.BuildPieces;
@@ -16,6 +18,7 @@ import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
 import dev.laststand.packet.PacketSupport;
 import dev.laststand.store.StateStore;
+import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.FlameListener;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
@@ -33,6 +36,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private PackManager pack;
     private ModelManager modelManager;
     private BuildPieces buildPieces;
+    private AmmoBox ammoBox;
     private MapRegistry maps;
     private MapWorldManager worlds;
 
@@ -91,11 +95,16 @@ public final class LastStandPlugin extends JavaPlugin {
         game = new Game(this, arena, zombies, store);
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
+        Arsenal arsenal = new Arsenal(this, game::canFire, game::notify);
         GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
-                modelManager);
+                modelManager, arsenal);
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
-                modelManager);
+                modelManager, arsenal);
         game.weapons(grenade, flame);
+        ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify);
+        game.ammo(arsenal, ammoBox);
+        ammoBox.start();
+        getServer().getPluginManager().registerEvents(new AmmoBoxListener(ammoBox), this);
         buildPieces = new BuildPieces(this, arena, game::mayEdit);
         buildPieces.start();
         game.buildTool(buildPieces);
@@ -108,7 +117,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(zombies, this);
         PacketSupport.install(this, flame::sawUse, game::inMatch);
         MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces);
-        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, lifecycle, this);
+        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, lifecycle, this, ammoBox);
         var command = Objects.requireNonNull(getCommand("laststand"));
         command.setExecutor(dev);
         command.setTabCompleter(dev);
@@ -121,6 +130,7 @@ public final class LastStandPlugin extends JavaPlugin {
         PacketSupport.uninstall();
         if (store != null) store.cancelFlush();
         if (game != null) game.stop();
+        if (ammoBox != null) ammoBox.stop();
         if (zombies != null) zombies.clear();
         if (modelManager != null) modelManager.shutdown();
         if (arena != null) {
