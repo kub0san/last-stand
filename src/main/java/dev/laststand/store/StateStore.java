@@ -35,6 +35,15 @@ public class StateStore {
     public record SavedPlayer(Map<Integer, ItemStack> items, String world,
                               double x, double y, double z, float yaw, float pitch, GameMode mode) {}
 
+    /** A batch of pre-match states written in one atomic state.yml update. */
+    public record PlayerSave(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+        public PlayerSave {
+            contents = contents.clone();
+        }
+    }
+
+    private static final String PENDING_RECOVERY = "recovery-pending";
+
     private final Logger logger;
     private final File file;
     private final WorldResolver worlds;
@@ -94,12 +103,29 @@ public class StateStore {
     }
 
     /**
-     * Writes the entry immediately, before the caller clears the live inventory.
+     * Writes one entry immediately, before the caller clears the live inventory.
      *
      * @return true only when the new entry is on disk. On failure the previous entry is left
      *         both on disk and in memory, so the caller must not clear the live inventory.
      */
     public boolean savePlayer(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+        return savePlayers(List.of(new PlayerSave(id, contents, location, mode)));
+    }
+
+    /**
+     * Writes all supplied entries in one atomic state.yml update.
+     *
+     * @return true only when every entry is on disk. On any failure the previous file and
+     *         in-memory state are restored, so a batch can never leave partial backups.
+     */
+    public boolean savePlayers(List<PlayerSave> saves) {
+        if (saves.isEmpty()) return true;
+        return mutatingWrite(() -> {
+            for (PlayerSave save : saves) setEntry(save.id(), save.contents(), save.location(), save.mode());
+        });
+    }
+
+    private void setEntry(UUID id, ItemStack[] contents, Location location, GameMode mode) {
         String world = location.getWorld().getName();
         double x = location.getX();
         double y = location.getY();
@@ -107,7 +133,6 @@ public class StateStore {
         float yaw = location.getYaw();
         float pitch = location.getPitch();
         String base = "players." + id;
-        YamlConfiguration backup = snapshot(yaml);
         yaml.set(base, null);
         yaml.set(base + ".world", world);
         yaml.set(base + ".x", x);
@@ -120,6 +145,18 @@ public class StateStore {
             ItemStack item = contents[slot];
             if (item == null || item.isEmpty()) continue;
             yaml.set(base + ".items." + slot, item);
+        }
+    }
+
+    /** Runs a mutation and writes it atomically, restoring the previous state on any failure. */
+    private boolean mutatingWrite(Runnable mutation) {
+        YamlConfiguration backup = snapshot(yaml);
+        try {
+            mutation.run();
+        } catch (RuntimeException e) {
+            yaml = backup;
+            logger.severe("Could not update state.yml: " + e.getMessage());
+            return false;
         }
         if (!write()) {
             yaml = backup;
@@ -167,6 +204,22 @@ public class StateStore {
             return false;
         }
         return true;
+    }
+
+    /** Marks that a backup was applied and its removal is still pending in this boot. */
+    public boolean markRecoveryPending(UUID id, String bootId) {
+        return mutatingWrite(() -> yaml.set(PENDING_RECOVERY + "." + id, bootId));
+    }
+
+    public boolean clearRecoveryPending(UUID id) {
+        String base = PENDING_RECOVERY + "." + id;
+        if (yaml.get(base) == null) return true;
+        return mutatingWrite(() -> yaml.set(base, null));
+    }
+
+    /** @return the boot id that pending recovery belongs to, or null */
+    public String pendingBootId(UUID id) {
+        return yaml.getString(PENDING_RECOVERY + "." + id);
     }
 
     /** Puts a saved inventory back by slot, with its location and game mode.

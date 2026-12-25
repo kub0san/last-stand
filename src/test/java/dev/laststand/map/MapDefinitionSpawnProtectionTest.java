@@ -27,6 +27,14 @@ class MapDefinitionSpawnProtectionTest {
         assertTrue(contains(pads, new BlockPos(0, 100, 0)), "pad must cover the configured player spawn");
     }
 
+    @Test
+    void spawnGroupRejectsNegativeSurfaceLimits() {
+        assertThrows(IllegalArgumentException.class, () -> new SpawnGroup("g", List.of(new BlockPos(0, 0, 0)),
+                1, 1, true, 1, 99, Set.of(), Set.of(), 3, 4, -1, 4));
+        assertThrows(IllegalArgumentException.class, () -> new SpawnGroup("g", List.of(new BlockPos(0, 0, 0)),
+                1, 1, true, 1, 99, Set.of(), Set.of(), 3, -4, 4, 4));
+    }
+
     private static boolean contains(List<Cuboid> pads, BlockPos p) {
         return pads.stream().anyMatch(c -> c.contains(p));
     }

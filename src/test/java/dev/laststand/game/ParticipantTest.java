@@ -9,6 +9,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 import java.util.logging.Logger;
 import org.bukkit.GameMode;
@@ -86,6 +87,112 @@ class ParticipantTest {
         assertNotNull(store.player(player.id), "the backup must survive an unloaded world");
     }
 
+    @Test
+    void failedDeletionPendsRecoveryAndSkipsReapplyUntilRemovalSucceeds() {
+        FailingRemoveStore store = failingRemoveStore();
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-a");
+        assertEquals(RecoveryCoordinator.Result.PENDING, coordinator.recover(player.player));
+        assertNotNull(store.player(player.id), "the backup must survive a failed deletion");
+        assertEquals("boot-a", store.pendingBootId(player.id));
+        int clearsAfterApply = player.clears();
+
+        player.clearInventory(); // newer state while recovery is pending
+        assertTrue(player.clears() > clearsAfterApply);
+
+        assertEquals(RecoveryCoordinator.Result.PENDING, coordinator.recover(player.player));
+        assertEquals(clearsAfterApply + 1, player.clears(),
+                "same-boot pending recovery must not reapply the stale backup");
+
+        store.failRemoval = false;
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.player(player.id));
+        assertNull(store.pendingBootId(player.id));
+        assertEquals(clearsAfterApply + 1, player.clears(),
+                "successful removal must not reapply the backup");
+    }
+
+    @Test
+    void failedApplyReturnsFailedAndKeepsBackup() {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        player.teleportOk = false;
+        assertTrue(seedBackup(store, player));
+
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-a");
+        assertEquals(RecoveryCoordinator.Result.FAILED, coordinator.recover(player.player));
+        assertNotNull(store.player(player.id), "the backup must survive a failed apply");
+        assertNull(store.pendingBootId(player.id));
+    }
+
+    @Test
+    void newBootReappliesPendingRecoveryBeforeRemovingIt() {
+        FailingRemoveStore store = failingRemoveStore();
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+
+        RecoveryCoordinator first = new RecoveryCoordinator(store, "boot-a");
+        assertEquals(RecoveryCoordinator.Result.PENDING, first.recover(player.player));
+        int clearsAfterApply = player.clears();
+
+        store.failRemoval = false;
+        RecoveryCoordinator second = new RecoveryCoordinator(store, "boot-b");
+        assertEquals(RecoveryCoordinator.Result.OK, second.recover(player.player));
+        assertTrue(player.clears() > clearsAfterApply, "a new boot must reapply the backup");
+        assertNull(store.player(player.id));
+        assertNull(store.pendingBootId(player.id));
+    }
+
+    @Test
+    void multiPlayerStartSaveIsAtomicWhenOneWriteFails() {
+        StateStore live = store();
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        UUID c = UUID.randomUUID();
+        ItemStack[] empty = new ItemStack[41];
+        Location oldA = new Location(world(), 1, 2, 3);
+        Location oldB = new Location(world(), 4, 5, 6);
+        assertTrue(live.savePlayer(a, empty, oldA, GameMode.SURVIVAL));
+        assertTrue(live.savePlayer(b, empty, oldB, GameMode.SURVIVAL));
+
+        StateStore failing = failingStore();
+        List<StateStore.PlayerSave> saves = List.of(
+                new StateStore.PlayerSave(a, empty, new Location(world(), 10, 20, 30), GameMode.SURVIVAL),
+                new StateStore.PlayerSave(b, empty, new Location(world(), 40, 50, 60), GameMode.SURVIVAL),
+                new StateStore.PlayerSave(c, empty, new Location(world(), 70, 80, 90), GameMode.SURVIVAL));
+
+        assertFalse(failing.savePlayers(saves));
+        StateStore.SavedPlayer savedA = failing.player(a);
+        StateStore.SavedPlayer savedB = failing.player(b);
+        assertNotNull(savedA);
+        assertNotNull(savedB);
+        assertEquals(1.0, savedA.x());
+        assertEquals(4.0, savedB.x());
+        assertNull(failing.player(c), "a failed batch must not create partial backups");
+    }
+
+    @Test
+    void multiPlayerStartSaveWritesEveryEntry() {
+        StateStore store = store();
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        UUID c = UUID.randomUUID();
+        ItemStack[] empty = new ItemStack[41];
+
+        boolean ok = store.savePlayers(List.of(
+                new StateStore.PlayerSave(a, empty, new Location(world(), 1, 2, 3), GameMode.SURVIVAL),
+                new StateStore.PlayerSave(b, empty, new Location(world(), 4, 5, 6), GameMode.SURVIVAL),
+                new StateStore.PlayerSave(c, empty, new Location(world(), 7, 8, 9), GameMode.SURVIVAL)));
+
+        assertTrue(ok);
+        assertNotNull(store.player(a));
+        assertNotNull(store.player(b));
+        assertNotNull(store.player(c));
+        assertEquals(7.0, store.player(c).x());
+    }
+
     private StateStore store() {
         Parts parts = parts();
         return new StateStore(parts.file(), parts.logger(), parts.worlds());
@@ -94,6 +201,15 @@ class ParticipantTest {
     private StateStore failingStore() {
         Parts parts = parts();
         return new FailingStore(parts.file(), parts.logger(), parts.worlds());
+    }
+
+    private FailingRemoveStore failingRemoveStore() {
+        Parts parts = parts();
+        return new FailingRemoveStore(parts.file(), parts.logger(), parts.worlds());
+    }
+
+    private boolean seedBackup(StateStore store, FakePlayer player) {
+        return store.savePlayer(player.id, new ItemStack[41], player.location, GameMode.SURVIVAL);
     }
 
     private record Parts(File file, Logger logger, WorldResolver worlds) {}
@@ -138,6 +254,10 @@ class ParticipantTest {
 
         int clears() {
             return inventory.clears;
+        }
+
+        void clearInventory() {
+            inventory.inventory().clear();
         }
     }
 
@@ -205,6 +325,20 @@ class ParticipantTest {
         if (type == byte.class) return (byte) 0;
         if (type == char.class) return (char) 0;
         return null;
+    }
+
+    private static final class FailingRemoveStore extends StateStore {
+        boolean failRemoval = true;
+
+        FailingRemoveStore(File file, Logger logger, WorldResolver worlds) {
+            super(file, logger, worlds);
+        }
+
+        @Override
+        public boolean removePlayer(UUID id) {
+            if (failRemoval) return false;
+            return super.removePlayer(id);
+        }
     }
 
     private static final class FailingStore extends StateStore {

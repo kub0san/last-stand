@@ -52,6 +52,17 @@ final class Participant {
         player.getInventory().clear();
     }
 
+    StateStore.PlayerSave capture() {
+        return new StateStore.PlayerSave(player.getUniqueId(),
+                player.getInventory().getContents().clone(), player.getLocation(), player.getGameMode());
+    }
+
+    void installSaved(StateStore.PlayerSave save) {
+        this.inventory = save.contents();
+        this.location = save.location();
+        this.mode = save.mode();
+    }
+
     /**
      * Restores the last saved state and removes the backup only after the restore succeeded.
      *

@@ -49,6 +49,7 @@ public final class Game implements ZombieHooks {
     private final Arena arena;
     private final ZombieSpawner zombies;
     private final StateStore store;
+    private final RecoveryCoordinator recovery;
     private final Match match;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
     /** Mirrors players for netty threads: packet listeners must not read the main-thread map. */
@@ -90,6 +91,7 @@ public final class Game implements ZombieHooks {
         this.arena = arena;
         this.zombies = zombies;
         this.store = store;
+        this.recovery = new RecoveryCoordinator(store, UUID.randomUUID().toString());
         this.hud = new Hud(plugin);
         var cfg = plugin.getConfig();
         this.profiles = new ProfileStore(plugin);
@@ -155,7 +157,17 @@ public final class Game implements ZombieHooks {
         UUID id = player.getUniqueId();
         if (players.containsKey(id)) return false;
         // State left by a crash: give it back before the normal join flow saves it again.
-        if (!restoreLeftover(player)) return false;
+        RecoveryCoordinator.Result recovered = restoreLeftover(player);
+        if (recovered != RecoveryCoordinator.Result.OK) {
+            if (recovered == RecoveryCoordinator.Result.PENDING) {
+                player.sendMessage(Component.text("Your inventory is still being recovered. Please try again shortly; if this persists, contact an admin.",
+                        NamedTextColor.RED));
+            } else {
+                player.sendMessage(Component.text("Your saved inventory could not be restored. Contact an admin.",
+                        NamedTextColor.RED));
+            }
+            return false;
+        }
         Participant p = new Participant(player, store);
         if (match.running()) {
             // Persist first: only clear the live inventory once the backup is on disk.
@@ -183,22 +195,9 @@ public final class Game implements ZombieHooks {
         return true;
     }
 
-    /** Gives back state left by a crash. @return false when the backup had to be kept */
-    public boolean restoreLeftover(Player player) {
-        StateStore.SavedPlayer leftover = store.player(player.getUniqueId());
-        if (leftover == null) return true;
-        if (!store.apply(player, leftover)) {
-            player.sendMessage(Component.text("Your saved inventory could not be restored yet; it has been kept.",
-                    NamedTextColor.RED));
-            return false;
-        }
-        if (!store.removePlayer(player.getUniqueId())) {
-            plugin.getLogger().warning("Restored inventory for " + player.getUniqueId()
-                    + " but could not remove the backup; it will be retried on the next join.");
-            player.sendMessage(Component.text("Your inventory was restored; the backup could not be removed yet.",
-                    NamedTextColor.YELLOW));
-        }
-        return true;
+    /** Gives back state left by a crash. @return OK only when the backup was applied and removed */
+    public RecoveryCoordinator.Result restoreLeftover(Player player) {
+        return recovery.recover(player);
     }
 
     /** The essentials, once per player. */
@@ -266,12 +265,21 @@ public final class Game implements ZombieHooks {
         if (match.phase() != Match.Phase.LOBBY) return "A match is already running";
         if (players.isEmpty() && !dry) return "Nobody has joined";
         if (arena.world().getDifficulty() == Difficulty.PEACEFUL) return "Difficulty is peaceful";
-        // Persist every pre-match inventory before clearing any of them; abort without
-        // starting if one backup fails, so no player loses state by starting the match.
-        for (Participant p : players.values()) {
-            if (!p.save()) return "Could not save every player's inventory; the match was not started";
+        // Persist every pre-match inventory in one atomic write before clearing any of them.
+        // If any backup fails, the whole batch is rolled back and no player is left with an
+        // orphaned recovery record.
+        List<Participant> starting = new ArrayList<>(players.values());
+        for (Participant p : starting) {
+            UUID id = p.player.getUniqueId();
+            if (store.player(id) != null && store.pendingBootId(id) != null) {
+                return "Recovery is pending for " + p.player.getName() + "; resolve it before starting";
+            }
         }
-        for (Participant p : players.values()) p.clearInventory();
+        List<StateStore.PlayerSave> saves = new ArrayList<>(starting.size());
+        for (Participant p : starting) saves.add(p.capture());
+        if (!store.savePlayers(saves)) return "Could not save every player's inventory; the match was not started";
+        for (int i = 0; i < starting.size(); i++) starting.get(i).installSaved(saves.get(i));
+        for (Participant p : starting) p.clearInventory();
         dryRun = dry;
         zombies.clear();
         arena.removePlaced();
