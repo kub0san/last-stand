@@ -23,7 +23,7 @@ dependencies {
     // Tests reference Bukkit types through PackManager; compileOnly is not on the test classpath.
     testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
     testImplementation("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
-    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testRuntimeOnly("io.github.toxicity188:bettermodel-bukkit-api:3.8.0")
