@@ -225,10 +225,12 @@ public final class Game implements ZombieHooks {
         ammoBox.cancel(player.getUniqueId());
         if (match.phase() != Match.Phase.LOBBY) {
             if (match.running()) savedAmmo.put(player.getUniqueId(), arsenal.snapshot(player));
-            if (p.restore()) {
-                p.normal();
-                p.heal();
-            } else {
+            boolean restored = p.restore();
+            // Restore lobby attributes/health even if the backup removal failed, as before;
+            // the backup itself is kept and retried on the next join.
+            p.normal();
+            p.heal();
+            if (!restored) {
                 plugin.getLogger().warning("Could not fully restore inventory for " + player.getUniqueId()
                         + "; the backup was kept and will be retried on the next join.");
             }
@@ -319,10 +321,10 @@ public final class Game implements ZombieHooks {
         if (match.phase() != Match.Phase.LOBBY) {
             players.values().forEach(p -> {
                 hud.leave(p.player);
-                if (p.restore()) {
-                    p.normal();
-                    p.heal();
-                } else {
+                boolean restored = p.restore();
+                p.normal();
+                p.heal();
+                if (!restored) {
                     plugin.getLogger().warning("Could not fully restore inventory for " + p.player.getUniqueId()
                             + "; the backup was kept and will be retried on the next join.");
                 }
