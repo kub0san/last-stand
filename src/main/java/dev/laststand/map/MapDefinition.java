@@ -51,11 +51,16 @@ public final class MapDefinition {
 
     public static MapDefinition load(File file) {
         YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        int schema = cfg.getInt("schema", 1);
+        if (schema != 1) throw new IllegalArgumentException("Unsupported map schema: " + schema + " (expected 1)");
         String id = MapIds.requireValid(cfg.getString("id", file.getParentFile() == null ? "map" : file.getParentFile().getName()));
         String displayName = cfg.getString("display-name", id);
         String worldName = str(cfg, "world.name", "laststand_" + id);
         if (!MapIds.isSafeFolderName(worldName)) {
             throw new IllegalArgumentException("map " + id + ": unsafe world name '" + worldName + "'");
+        }
+        if ("world".equalsIgnoreCase(worldName) || "world_nether".equalsIgnoreCase(worldName) || "world_the_end".equalsIgnoreCase(worldName)) {
+            throw new IllegalArgumentException("map " + id + ": refuses to claim server world '" + worldName + "'");
         }
 
         Cuboid bounds = readBounds(cfg, id);
@@ -80,6 +85,10 @@ public final class MapDefinition {
 
         List<SpawnGroup> groups = readSpawnGroups(cfg, id, bounds);
         if (groups.isEmpty()) throw new IllegalArgumentException("map " + id + ": at least one spawn group is required");
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (SpawnGroup g : groups) {
+            if (!seen.add(g.id())) throw new IllegalArgumentException("map " + id + ": duplicate spawn group id '" + g.id() + "'");
+        }
 
         List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups);
         Map<Material, Integer> materials = readMaterials(cfg, id);
@@ -92,8 +101,11 @@ public final class MapDefinition {
     private static Cuboid readBounds(YamlConfiguration cfg, String id) {
         // preferred: bounds: [{min,max}] or bounds.min/max
         List<?> list = cfg.getList("bounds");
-        if (list != null && !list.isEmpty() && list.get(0) instanceof Map<?, ?> m) {
-            return cuboid(m, "bounds[0]", id);
+        if (list != null && !list.isEmpty()) {
+            if (list.size() > 1) {
+                throw new IllegalArgumentException("map " + id + ": multiple bounds entries are not supported; use a single cuboid");
+            }
+            if (list.get(0) instanceof Map<?, ?> m) return cuboid(m, "bounds[0]", id);
         }
         ConfigurationSection sec = cfg.getConfigurationSection("bounds");
         if (sec != null && sec.contains("min") && sec.contains("max")) {

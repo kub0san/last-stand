@@ -1,6 +1,7 @@
 package dev.laststand.arena;
 
 import dev.laststand.core.*;
+import dev.laststand.core.SpawnAnimation;
 import dev.laststand.map.MapDefinition;
 import dev.laststand.map.SpawnGroup;
 import java.util.*;
@@ -25,7 +26,8 @@ public final class Arena {
         this.world = Objects.requireNonNull(world, "world");
         Set<String> names = new HashSet<>();
         def.buildMaterials().keySet().forEach(m -> names.add(m.name()));
-        this.rules = new BuildRules(def.bounds(), def.noBuild(), Set.copyOf(names));
+        this.rules = new BuildRules(def.bounds(), def.noBuild(), Set.copyOf(names), def.maxHeight());
+        this.placed.clear(); // map-scoped: never carry placed blocks across maps
     }
 
     public static BlockPos pos(Block b) { return new BlockPos(b.getX(), b.getY(), b.getZ()); }
@@ -52,8 +54,21 @@ public final class Arena {
 
     public Location playerSpawn() {
         BlockPos p = def.playerSpawn();
-        Location loc = new Location(world, p.x() + 0.5, p.y(), p.z() + 0.5, def.playerYaw(), 0f);
-        return loc;
+        int y = resolveSurfaceY(p.x(), p.z(), p.y(), 6, 6, 2);
+        if (y == Integer.MIN_VALUE) y = p.y();
+        return new Location(world, p.x() + 0.5, y, p.z() + 0.5, def.playerYaw(), 0f);
+    }
+
+    public int resolveSurfaceY(int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
+        java.util.function.IntPredicate solid = yy -> {
+            var b = world.getBlockAt(x, yy, z);
+            return b.getType().isSolid() && !b.isLiquid();
+        };
+        java.util.function.IntPredicate clear = yy -> {
+            var b = world.getBlockAt(x, yy, z);
+            return b.isPassable() && !b.isLiquid();
+        };
+        return SpawnAnimation.ground(startY, Math.max(0, maxDrop), Math.max(0, maxRise), Math.max(1, headroom), solid, clear);
     }
 
     public void removePlaced() {

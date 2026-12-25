@@ -8,6 +8,7 @@ import dev.laststand.game.Game;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
 import dev.laststand.map.MapDefinition;
+import dev.laststand.map.MapLifecycle;
 import dev.laststand.map.MapRegistry;
 import dev.laststand.map.MapWorldManager;
 import dev.laststand.model.ModelManager;
@@ -96,7 +97,8 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         PacketSupport.install(this, flame::sawUse, game::inMatch);
-        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, this);
+        MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces);
+        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, lifecycle, this);
         var command = Objects.requireNonNull(getCommand("laststand"));
         command.setExecutor(dev);
         command.setTabCompleter(dev);

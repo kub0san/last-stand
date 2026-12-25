@@ -173,6 +173,13 @@ public final class StateStore {
         flush = Bukkit.getScheduler().runTaskTimer(owner, () -> flush(world, placed), 100, 100);
     }
 
+    /** Rebind flush to a different active world/map (used on map switch). */
+    public void rebind(Plugin owner, World world, PlacedBlocks placed) {
+        cancelFlush();
+        flushedVersion = -1;
+        startFlush(owner, world, placed);
+    }
+
     public void flush(World world, PlacedBlocks placed) {
         if (placed.version() == flushedVersion) return;
         List<List<Integer>> positions = placed.all().stream()
