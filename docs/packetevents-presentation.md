@@ -38,7 +38,8 @@ fails, the listener remains flagged and logged, with no further automatic retry 
   flag cleared and are re-encoded by PacketEvents; the filter reads packet data and the participant
   predicate only.
 - Synthetic advancement sends happen on the server thread (from `Advancements.record`); cleanup and
-  delayed removal are Bukkit scheduler tasks, and removal is only scheduled after a successful send.
+  delayed removal are Bukkit scheduler tasks, and removal is only scheduled after a successful
+  submission (PacketEvents accepted the packet; delivery/rendering is not confirmed).
   Sender state is immutable, so it is safe to share.
 - `PacketManager` lifecycle is deterministic: registration tracks each listener, rollback unregisters
   both listeners independently on failure, and a failed removal stays flagged with a warning log.

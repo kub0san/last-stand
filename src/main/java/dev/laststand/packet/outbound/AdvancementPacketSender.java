@@ -31,7 +31,8 @@ import org.bukkit.plugin.Plugin;
  * untouched. They are root advancements (no parent) sent as incremental updates, never resets,
  * so unlocking one cannot clear the client's existing advancement state. Icons are built for
  * each recipient's PacketEvents client version (falling back to the server version when the
- * recipient version is unknown), and cleanup is only scheduled after a successful send.
+ * recipient version is unknown), and cleanup is only scheduled after a successful submission
+ * (PacketEvents accepted the packet; delivery/rendering is not confirmed).
  * Definitions are removed from the client after the toast and again on join, which keeps a
  * reconnecting client from accumulating stale synthetic entries.
  */

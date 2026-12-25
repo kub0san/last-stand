@@ -13,7 +13,7 @@ Code reading is not evidence; never mark PASS without running the case.
 - Repo: `C:\Projects\last-stand`.
 - Build: `.\gradlew.bat clean build` (must be green before testing).
 - Server: Paper 26.3, Java 25, `difficulty=normal`, `pause-when-empty-seconds=-1`.
-- Required plugin: **BetterModel 3.8.0** (`depend`). Required: **PacketEvents 2.15.1** (`depend`).
+- Required plugins: **BetterModel 3.8.0** and **PacketEvents 2.15.1** (`depend`).
 - Test map: `testmap` (flat, disposable). Use a client with the LastStand resource pack accepted.
 - Existing mctest instance from earlier weapon tests:
   - Start: `& "C:\Tools\mctest\mctest.exe" server start 1fe89678d3323bf9e55fdca7eca6ddeb`
