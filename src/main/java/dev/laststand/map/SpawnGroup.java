@@ -31,6 +31,9 @@ public record SpawnGroup(
             throw new IllegalArgumentException("spawn group " + id + " has invalid night range");
         }
         if (headroom < 1) throw new IllegalArgumentException("spawn group " + id + " headroom must be >= 1");
+        if (maxRise < 0 || maxDrop < 0) {
+            throw new IllegalArgumentException("spawn group " + id + " surface rise/drop must be >= 0");
+        }
     }
 
     public boolean active(int night, String modifier, String zombieType) {

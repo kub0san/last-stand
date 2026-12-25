@@ -9,8 +9,12 @@ public record Cuboid(BlockPos min, BlockPos max) {
     }
 
     public static Cuboid around(BlockPos c, int radius, int top) {
-        return new Cuboid(new BlockPos(c.x() - radius, c.y(), c.z() - radius),
-                new BlockPos(c.x() + radius, top, c.z() + radius));
+        return around(c, radius, c.y(), top);
+    }
+
+    public static Cuboid around(BlockPos c, int radius, int bottom, int top) {
+        return new Cuboid(new BlockPos(c.x() - radius, Math.min(bottom, top), c.z() - radius),
+                new BlockPos(c.x() + radius, Math.max(bottom, top), c.z() + radius));
     }
 
     public boolean contains(BlockPos p) {

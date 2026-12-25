@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -29,34 +30,49 @@ import org.bukkit.scheduler.BukkitTask;
  * Survives crashes: saved player state and placed blocks live in state.yml.
  * Main thread only; every write rewrites the small file.
  */
-public final class StateStore {
+public class StateStore {
     /** A player's pre-match state. Item slots keep their exact inventory index. */
     public record SavedPlayer(Map<Integer, ItemStack> items, String world,
                               double x, double y, double z, float yaw, float pitch, GameMode mode) {}
 
-    private final JavaPlugin plugin;
+    /** A batch of pre-match states written in one atomic state.yml update. */
+    public record PlayerSave(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+        public PlayerSave {
+            contents = contents.clone();
+        }
+    }
+
+    private static final String PENDING_RECOVERY = "recovery-pending";
+
+    private final Logger logger;
     private final File file;
+    private final WorldResolver worlds;
     private YamlConfiguration yaml = new YamlConfiguration();
     private BukkitTask flush;
     private long flushedVersion = -1;
 
     public StateStore(JavaPlugin plugin) {
-        this.plugin = plugin;
-        this.file = new File(plugin.getDataFolder(), "state.yml");
+        this(new File(plugin.getDataFolder(), "state.yml"), plugin.getLogger(), Bukkit::getWorld);
+    }
+
+    public StateStore(File file, Logger logger, WorldResolver worlds) {
+        this.file = file;
+        this.logger = logger;
+        this.worlds = worlds;
         if (!file.exists()) return;
         YamlConfiguration loaded = new YamlConfiguration();
         try {
             loaded.load(file);
             yaml = loaded;
         } catch (IOException | InvalidConfigurationException e) {
-            plugin.getLogger().severe("Could not read state.yml: " + e.getMessage());
+            logger.severe("Could not read state.yml: " + e.getMessage());
             // Keep the unreadable file instead of overwriting it with the next write.
-            file.renameTo(new File(plugin.getDataFolder(), "state.yml.corrupt"));
+            file.renameTo(new File(file.getParentFile(), "state.yml.corrupt"));
         }
     }
 
-    private boolean write() {
-        File folder = plugin.getDataFolder();
+    protected boolean write() {
+        File folder = file.getParentFile();
         File tmp = new File(folder, "state.yml.tmp");
         try {
             if (!folder.exists() && !folder.mkdirs()) throw new IOException("cannot create " + folder);
@@ -69,30 +85,84 @@ public final class StateStore {
             }
             return true;
         } catch (IOException e) {
-            plugin.getLogger().severe("Could not write state.yml: " + e.getMessage());
+            logger.severe("Could not write state.yml: " + e.getMessage());
             return false;
         }
     }
 
     // ---- saved players ----
 
-    /** Writes the entry immediately, before the inventory is cleared. */
-    public void savePlayer(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+    private static YamlConfiguration snapshot(YamlConfiguration source) {
+        try {
+            YamlConfiguration copy = new YamlConfiguration();
+            copy.loadFromString(source.saveToString());
+            return copy;
+        } catch (InvalidConfigurationException e) {
+            throw new IllegalStateException("Could not snapshot state.yml", e);
+        }
+    }
+
+    /**
+     * Writes one entry immediately, before the caller clears the live inventory.
+     *
+     * @return true only when the new entry is on disk. On failure the previous entry is left
+     *         both on disk and in memory, so the caller must not clear the live inventory.
+     */
+    public boolean savePlayer(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+        return savePlayers(List.of(new PlayerSave(id, contents, location, mode)));
+    }
+
+    /**
+     * Writes all supplied entries in one atomic state.yml update.
+     *
+     * @return true only when every entry is on disk. On any failure the previous file and
+     *         in-memory state are restored, so a batch can never leave partial backups.
+     */
+    public boolean savePlayers(List<PlayerSave> saves) {
+        if (saves.isEmpty()) return true;
+        return mutatingWrite(() -> {
+            for (PlayerSave save : saves) setEntry(save.id(), save.contents(), save.location(), save.mode());
+        });
+    }
+
+    private void setEntry(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+        String world = location.getWorld().getName();
+        double x = location.getX();
+        double y = location.getY();
+        double z = location.getZ();
+        float yaw = location.getYaw();
+        float pitch = location.getPitch();
         String base = "players." + id;
         yaml.set(base, null);
-        yaml.set(base + ".world", location.getWorld().getName());
-        yaml.set(base + ".x", location.getX());
-        yaml.set(base + ".y", location.getY());
-        yaml.set(base + ".z", location.getZ());
-        yaml.set(base + ".yaw", location.getYaw());
-        yaml.set(base + ".pitch", location.getPitch());
+        yaml.set(base + ".world", world);
+        yaml.set(base + ".x", x);
+        yaml.set(base + ".y", y);
+        yaml.set(base + ".z", z);
+        yaml.set(base + ".yaw", yaw);
+        yaml.set(base + ".pitch", pitch);
         yaml.set(base + ".mode", mode.name());
         for (int slot = 0; slot < contents.length; slot++) {
             ItemStack item = contents[slot];
             if (item == null || item.isEmpty()) continue;
             yaml.set(base + ".items." + slot, item);
         }
-        write();
+    }
+
+    /** Runs a mutation and writes it atomically, restoring the previous state on any failure. */
+    private boolean mutatingWrite(Runnable mutation) {
+        YamlConfiguration backup = snapshot(yaml);
+        try {
+            mutation.run();
+        } catch (RuntimeException e) {
+            yaml = backup;
+            logger.severe("Could not update state.yml: " + e.getMessage());
+            return false;
+        }
+        if (!write()) {
+            yaml = backup;
+            return false;
+        }
+        return true;
     }
 
     /** @return the saved entry, or null */
@@ -123,24 +193,56 @@ public final class StateStore {
                 (float) section.getDouble("yaw"), (float) section.getDouble("pitch"), mode);
     }
 
-    public void removePlayer(UUID id) {
-        if (yaml.get("players." + id) == null) return;
-        yaml.set("players." + id, null);
-        write();
+    /** @return true when the entry is gone (or was already absent) and the file is written */
+    public boolean removePlayer(UUID id) {
+        String base = "players." + id;
+        if (yaml.get(base) == null) return true;
+        YamlConfiguration backup = snapshot(yaml);
+        yaml.set(base, null);
+        if (!write()) {
+            yaml = backup;
+            return false;
+        }
+        return true;
     }
 
-    /** Puts a saved inventory back by slot, with its location and game mode. @return false if nothing was applied */
-    public static boolean apply(Player player, SavedPlayer saved) {
-        World world = saved.world() == null ? null : Bukkit.getWorld(saved.world());
+    /** Marks that a backup was applied and its removal is still pending in this boot. */
+    public boolean markRecoveryPending(UUID id, String bootId) {
+        return mutatingWrite(() -> yaml.set(PENDING_RECOVERY + "." + id, bootId));
+    }
+
+    public boolean clearRecoveryPending(UUID id) {
+        String base = PENDING_RECOVERY + "." + id;
+        if (yaml.get(base) == null) return true;
+        return mutatingWrite(() -> yaml.set(base, null));
+    }
+
+    /** @return the boot id that pending recovery belongs to, or null */
+    public String pendingBootId(UUID id) {
+        return yaml.getString(PENDING_RECOVERY + "." + id);
+    }
+
+    /** Puts a saved inventory back by slot, with its location and game mode.
+     *
+     * <p>Returns false when the world is unavailable or the teleport fails, so the caller keeps
+     * the backup. On a teleport failure the inventory has already been restored; retrying will
+     * re-apply it and then remove the backup only once the teleport succeeds.
+     */
+    public boolean apply(Player player, SavedPlayer saved) {
+        World world = saved.world() == null ? null : worlds.resolve(saved.world());
         // Unknown or unloaded world: the entry is incomplete, so leave the player untouched.
         if (world == null) return false;
+        int size = player.getInventory().getSize();
+        for (Integer slot : saved.items().keySet()) {
+            if (slot == null || slot < 0 || slot >= size) return false;
+        }
         // Slot by slot: never rely on getSize(), which could leave armour or offhand behind.
         player.getInventory().clear();
-        int size = player.getInventory().getSize();
         saved.items().forEach((slot, item) -> {
             if (slot >= 0 && slot < size) player.getInventory().setItem(slot, item);
         });
-        player.teleport(new Location(world, saved.x(), saved.y(), saved.z(), saved.yaw(), saved.pitch()));
+        Location target = new Location(world, saved.x(), saved.y(), saved.z(), saved.yaw(), saved.pitch());
+        if (!player.teleport(target)) return false;
         player.setGameMode(saved.mode());
         return true;
     }
@@ -151,7 +253,7 @@ public final class StateStore {
     public void clearLeftoverBlocks(World world) {
         String stored = yaml.getString("blocks-world");
         if (!WorldPolicy.leftoversBelongTo(stored, world.getName())) {
-            plugin.getLogger().warning("Leftover blocks belong to world " + stored + ", not "
+            logger.warning("Leftover blocks belong to world " + stored + ", not "
                     + world.getName() + ": not clearing them here");
             return;
         }

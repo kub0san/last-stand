@@ -9,6 +9,7 @@ import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
 import dev.laststand.game.Game;
 import dev.laststand.map.MapDefinition;
+import dev.laststand.map.MapDefinition.SpawnSurface;
 import dev.laststand.map.MapLifecycle;
 import dev.laststand.map.MapRegistry;
 import dev.laststand.map.MapWorldManager;
@@ -238,7 +239,9 @@ final class DevCommand implements CommandExecutor, TabCompleter {
         // runtime checks when world is loaded
         org.bukkit.World world = plugin.getServer().getWorld(def.worldName());
         if (world != null) {
-            int py = surfaceY(world, def.playerSpawn().x(), def.playerSpawn().z(), def.playerSpawn().y(), 6, 6, 2);
+            SpawnSurface surface = def.playerSurface();
+            int py = surfaceY(world, def.playerSpawn().x(), def.playerSpawn().z(), def.playerSpawn().y(),
+                    surface.maxDrop(), surface.maxRise(), surface.headroom());
             if (py == Integer.MIN_VALUE) problems.add("player spawn has no safe surface near configured Y");
             for (var g : def.spawnGroups()) {
                 for (var loc : g.locations()) {

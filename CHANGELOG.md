@@ -50,6 +50,13 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Config: `map-presets` now defaults to `true` in code, matching the documented default; installs without the key can run the map presets again.
 - Dev: bad `/laststand` arguments print the usage line; map presets reset the subway overhang past the arena edge; a full inventory no longer loses the block refund on break; the first map slab step no longer overwrites the shop wall.
 - README: `blocks` values are the claw hits needed to break a block, not counts.
+- Player state: a failed inventory backup no longer clears the live inventory (join/start abort instead), a restore keeps the backup until the world, teleport and removal write succeed, and state writes roll back in memory if the file write fails.
+- Combat: non-participant players can no longer damage active participants, while mobs such as zombies can still damage them; teammates still cannot hurt each other. Hanging map decorations can no longer be damaged or broken during a match.
+- Map lifecycle: soft regeneration re-acquires the arena chunk tickets after the reset; the state-file flush stays bound to the same world/placed objects.
+- Maps: automatic spawn no-build pads now cover the full vertical surface-search range (including below the configured block) for spawn groups and the player spawn, and player-spawn surface limits from map.yml are honored for spawn resolution.
+- Recovery: a failed backup deletion now marks the recovery pending and blocks/kicks the player on join; same-boot retries delete the stale backup without reapplying it, while a new boot reapplies it before retrying. Multi-player match start now writes all backups in one atomic batch, rolling back every entry if any write fails, so a late failure cannot leave orphaned backups.
+- Hanging entities: only participant-caused breaks are cancelled during a match via `HangingBreakByEntityEvent`; explosions remain protected by the existing handler, and other removers follow the documented map-integrity policy.
+- Maps: spawn groups reject negative surface rise/drop values instead of silently disagreeing with the resolver.
 
 ## [0.1.0] - Unreleased
 

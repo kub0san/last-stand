@@ -129,6 +129,9 @@ public final class MapLifecycle {
         if (!worlds.hasPristine(def)) {
             teardownRuntime(oldWorld);
             sweepEntities(oldWorld, def);
+            // Soft reset keeps the same world/placed objects, so the flush stays bound; the
+            // chunk tickets were released by teardownRuntime and must be re-acquired.
+            arena.holdChunks(plugin);
             return "Soft reset complete (no pristine world source found for " + def.id() + "; add maps/" + def.id() + "/world or pristine.zip for full restoration)";
         }
 
