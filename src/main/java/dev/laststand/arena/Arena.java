@@ -3,6 +3,7 @@ package dev.laststand.arena;
 import dev.laststand.core.*;
 import dev.laststand.core.SpawnAnimation;
 import dev.laststand.map.MapDefinition;
+import dev.laststand.map.MapDefinition.SpawnSurface;
 import dev.laststand.map.SpawnGroup;
 import java.util.*;
 import org.bukkit.Location;
@@ -54,7 +55,8 @@ public final class Arena {
 
     public Location playerSpawn() {
         BlockPos p = def.playerSpawn();
-        int y = resolveSurfaceY(p.x(), p.z(), p.y(), 6, 6, 2);
+        SpawnSurface surface = def.playerSurface();
+        int y = resolveSurfaceY(p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom());
         if (y == Integer.MIN_VALUE) {
             throw new IllegalStateException("No safe player spawn surface for map " + def.id() + " near " + p);
         }

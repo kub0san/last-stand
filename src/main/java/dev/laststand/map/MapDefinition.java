@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -16,6 +17,13 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Immutable map metadata loaded from maps/<id>/map.yml. */
 public final class MapDefinition {
+    /** Vertical search bounds for a player spawn surface, derived from map.yml. */
+    public record SpawnSurface(int headroom, int maxRise, int maxDrop) {
+        public SpawnSurface {
+            if (headroom < 1) throw new IllegalArgumentException("spawn surface headroom must be >= 1");
+            if (maxRise < 0 || maxDrop < 0) throw new IllegalArgumentException("spawn surface rise/drop must be >= 0");
+        }
+    }
     private final String id;
     private final String displayName;
     private final String worldName;
@@ -31,12 +39,24 @@ public final class MapDefinition {
     private final File sourceFile;
     private final BlockPos ammoBox;
     private final float ammoBoxYaw;
+    private final SpawnSurface playerSurface;
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
                          double coreReach, BlockPos playerSpawn, float playerYaw,
                          List<SpawnGroup> spawnGroups, List<Cuboid> noBuild,
                          Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
                          BlockPos ammoBox, float ammoBoxYaw) {
+        this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
+                spawnGroups, noBuild, buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw,
+                new SpawnSurface(2, 6, 6));
+    }
+
+    public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
+                         double coreReach, BlockPos playerSpawn, float playerYaw,
+                         List<SpawnGroup> spawnGroups, List<Cuboid> noBuild,
+                         Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
+                         BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface) {
+        this.playerSurface = Objects.requireNonNull(playerSurface, "playerSurface");
         this.ammoBox = ammoBox;
         this.ammoBoxYaw = ammoBoxYaw;
         this.id = id;
@@ -87,6 +107,7 @@ public final class MapDefinition {
             playerSpawn = new BlockPos(core.x(), core.y(), core.z() + 8);
         }
         requireInBounds(bounds, playerSpawn, "player-spawn", id);
+        SpawnSurface playerSurface = readPlayerSurface(cfg);
 
         List<SpawnGroup> groups = readSpawnGroups(cfg, id, bounds);
         if (groups.isEmpty()) throw new IllegalArgumentException("map " + id + ": at least one spawn group is required");
@@ -101,7 +122,7 @@ public final class MapDefinition {
             }
         }
 
-        List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups);
+        List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups, playerSpawn, playerSurface);
         Map<Material, Integer> materials = readMaterials(cfg, id);
         int maxHeight = cfg.getInt("build.max-height", bounds.max().y());
 
@@ -112,7 +133,7 @@ public final class MapDefinition {
         float ammoBoxYaw = (float) cfg.getDouble("objectives.ammo-box.yaw", 0);
 
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
-                groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw);
+                groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface);
     }
 
     private static Cuboid readBounds(YamlConfiguration cfg, String id) {
@@ -188,20 +209,41 @@ public final class MapDefinition {
                 headroom, maxRise, maxDrop, tolerance);
     }
 
-    private static List<Cuboid> readNoBuild(YamlConfiguration cfg, String id, Cuboid bounds, List<SpawnGroup> groups) {
+    private static List<Cuboid> readNoBuild(YamlConfiguration cfg, String id, Cuboid bounds,
+                                        List<SpawnGroup> groups, BlockPos playerSpawn, SpawnSurface playerSurface) {
         List<Cuboid> out = new ArrayList<>();
         for (Map<?, ?> m : cfg.getMapList("no-build")) {
             out.add(cuboid(m, "no-build", id));
         }
-        // auto pads around spawn groups
+        out.addAll(spawnProtection(bounds, playerSpawn, playerSurface, groups));
+        return out;
+    }
+
+    /** Pads covering every surface the spawn resolver can pick, including below the configured block. */
+    static List<Cuboid> spawnProtection(Cuboid bounds, BlockPos playerSpawn, SpawnSurface playerSurface,
+                                        List<SpawnGroup> groups) {
+        List<Cuboid> out = new ArrayList<>();
+        int top = bounds.max().y();
+        out.add(Cuboid.around(playerSpawn, 1, playerSpawn.y() - playerSurface.maxDrop(), top));
         for (SpawnGroup g : groups) {
             if (!g.noBuildPad()) continue;
             for (BlockPos at : g.locations()) {
-                out.add(Cuboid.around(at, g.radius(), bounds.max().y()));
+                out.add(Cuboid.around(at, g.radius(), at.y() - g.maxDrop(), top));
             }
         }
-        // core pad
         return out;
+    }
+
+    private static SpawnSurface readPlayerSurface(YamlConfiguration cfg) {
+        List<?> spawns = cfg.getList("player-spawns");
+        if (spawns != null && !spawns.isEmpty() && spawns.get(0) instanceof Map<?, ?> m
+                && m.get("surface") instanceof Map<?, ?> s) {
+            return new SpawnSurface(
+                    num(s.get("headroom"), 2).intValue(),
+                    num(s.get("max-rise"), 6).intValue(),
+                    num(s.get("max-drop"), 6).intValue());
+        }
+        return new SpawnSurface(2, 6, 6);
     }
 
     private static Map<Material, Integer> readMaterials(YamlConfiguration cfg, String id) {
@@ -270,6 +312,7 @@ public final class MapDefinition {
     public double coreReach() { return coreReach; }
     public BlockPos playerSpawn() { return playerSpawn; }
     public float playerYaw() { return playerYaw; }
+    public SpawnSurface playerSurface() { return playerSurface; }
     public List<SpawnGroup> spawnGroups() { return spawnGroups; }
     public List<Cuboid> noBuild() { return noBuild; }
     public Map<Material, Integer> buildMaterials() { return buildMaterials; }

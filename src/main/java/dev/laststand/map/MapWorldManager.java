@@ -1,5 +1,6 @@
 package dev.laststand.map;
 
+import dev.laststand.map.MapDefinition.SpawnSurface;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.SpawnAnimation;
 import java.io.File;
@@ -284,7 +285,8 @@ public final class MapWorldManager {
     /** Strict: throws when no safe surface exists. */
     public Location resolvePlayerSpawn(MapDefinition def, World world) {
         BlockPos p = def.playerSpawn();
-        int y = surfaceY(world, p.x(), p.z(), p.y(), 6, 6, 2);
+        SpawnSurface surface = def.playerSurface();
+        int y = surfaceY(world, p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom());
         if (y == Integer.MIN_VALUE) {
             throw new IllegalStateException("No safe player spawn surface for map " + def.id() + " near " + p);
         }
@@ -293,7 +295,9 @@ public final class MapWorldManager {
 
     public boolean hasSafePlayerSpawn(MapDefinition def, World world) {
         BlockPos p = def.playerSpawn();
-        return surfaceY(world, p.x(), p.z(), p.y(), 6, 6, 2) != Integer.MIN_VALUE;
+        SpawnSurface surface = def.playerSurface();
+        return surfaceY(world, p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom())
+                != Integer.MIN_VALUE;
     }
 
     public int surfaceY(World world, int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
