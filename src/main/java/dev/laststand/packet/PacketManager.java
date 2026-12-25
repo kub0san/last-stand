@@ -9,6 +9,8 @@ import dev.laststand.packet.listener.InputPacketListener;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Owns PacketEvents listener registration and lifecycle for LastStand.
@@ -17,6 +19,11 @@ import java.util.function.Predicate;
  * owns its own lifecycle. Listeners run on PacketEvents' network threads, so callbacks only
  * hand immutable data (UUIDs) to thread-safe sinks; Bukkit state is touched on the server
  * thread by the gameplay code that receives it.
+ *
+ * <p>Registration and removal state is tracked per listener. A failed removal stays flagged so
+ * a later cleanup retries it, while the other listener is still attempted. Registration rollback
+ * covers both exceptions and errors, and never leaves one listener registered without the
+ * other unless removal itself genuinely failed (which is logged and retried later).
  */
 public final class PacketManager {
     /** Registration seam so listener lifecycle can be tested without a live server. */
@@ -26,49 +33,87 @@ public final class PacketManager {
         void unregister(PacketListenerCommon listener);
     }
 
+    private final Logger logger;
     private PacketListenerCommon input;
     private PacketListenerCommon advancements;
     private ListenerControl control;
-    private boolean registered;
+    private boolean inputRegistered;
+    private boolean advancementsRegistered;
 
     /**
-     * @param onUse   called for every use/placement input, on a networking thread
-     * @param inMatch thread-safe participant predicate (see {@code Game.inMatch})
+     * @param logger    logs cleanup failures with listener identity and the full exception
+     * @param onUse     called for every use/placement input, on a networking thread
+     * @param inMatch   thread-safe participant predicate (see {@code Game.inMatch})
      */
-    public PacketManager(Consumer<UUID> onUse, Predicate<UUID> inMatch) {
-        this(null, onUse, inMatch);
+    public PacketManager(Logger logger, Consumer<UUID> onUse, Predicate<UUID> inMatch) {
+        this(logger, null, onUse, inMatch);
     }
 
     /** Test seam: supplies a registration control instead of the PacketEvents event manager. */
-    PacketManager(ListenerControl control, Consumer<UUID> onUse, Predicate<UUID> inMatch) {
+    PacketManager(Logger logger, ListenerControl control, Consumer<UUID> onUse, Predicate<UUID> inMatch) {
+        this.logger = logger;
         this.control = control;
         this.input = new InputPacketListener(onUse);
-        this.advancements = new AdvancementPacketListener(inMatch);
+        this.advancements = new AdvancementPacketListener(logger, inMatch);
     }
 
-    /** Registers both listeners. Throws if PacketEvents is unavailable or the version is unsupported. */
+    /** Registers any listener not currently registered. Throws if PacketEvents is unavailable. */
     public void register() {
-        if (registered) return;
         if (control == null) control = realControl();
         try {
-            input = control.register(input);
-            advancements = control.register(advancements);
-            registered = true;
+            if (!inputRegistered) {
+                input = control.register(input);
+                inputRegistered = true;
+            }
+            if (!advancementsRegistered) {
+                advancements = control.register(advancements);
+                advancementsRegistered = true;
+            }
         } catch (RuntimeException | LinkageError e) {
-            // Never leave a half-registered packet layer behind, even when registration throws an Error.
-            unregisterQuietly(input);
-            unregisterQuietly(advancements);
-            registered = false;
+            rollbackRegistration();
             throw e;
         }
     }
 
-    /** Unregisters both listeners best-effort; safe to call more than once and when never registered. */
+    /**
+     * Unregisters every listener that is still registered. Both listeners are attempted even if
+     * one removal fails; a failed listener remains flagged for a later cleanup retry.
+     */
     public void unregister() {
         if (control == null) return;
-        unregisterQuietly(input);
-        unregisterQuietly(advancements);
-        registered = false;
+        if (inputRegistered && unregisterListener(input, "input")) inputRegistered = false;
+        if (advancementsRegistered && unregisterListener(advancements, "advancements")) {
+            advancementsRegistered = false;
+        }
+    }
+
+    private void rollbackRegistration() {
+        // Attempt both independently: the second listener may have been registered before the
+        // failure. Only failures for listeners we know were registered are logged, to avoid
+        // noise when the failed registration never got that far.
+        if (unregisterListener(input, "input", inputRegistered)) inputRegistered = false;
+        if (unregisterListener(advancements, "advancements", advancementsRegistered)) {
+            advancementsRegistered = false;
+        }
+    }
+
+    private boolean unregisterListener(PacketListenerCommon listener, String name) {
+        return unregisterListener(listener, name, true);
+    }
+
+    private boolean unregisterListener(PacketListenerCommon listener, String name, boolean logFailure) {
+        try {
+            control.unregister(listener);
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            if (logFailure) {
+                logger.log(Level.WARNING,
+                        "Failed to unregister PacketEvents " + name + " listener " + identity(listener)
+                                + "; will retry on next cleanup",
+                        e);
+            }
+            return false;
+        }
     }
 
     private static ListenerControl realControl() {
@@ -83,13 +128,8 @@ public final class PacketManager {
         return new PacketEventsControl(api.getEventManager());
     }
 
-    private void unregisterQuietly(PacketListenerCommon listener) {
-        if (listener == null || control == null) return;
-        try {
-            control.unregister(listener);
-        } catch (RuntimeException | LinkageError ignored) {
-            // Best effort: one failure must not prevent removing the other listener.
-        }
+    private static String identity(PacketListenerCommon listener) {
+        return listener.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(listener));
     }
 
     private static final class PacketEventsControl implements ListenerControl {

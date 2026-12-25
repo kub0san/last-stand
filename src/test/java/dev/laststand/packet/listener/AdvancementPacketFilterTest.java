@@ -1,5 +1,6 @@
 package dev.laststand.packet.listener;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,21 +23,27 @@ class AdvancementPacketFilterTest {
     }
 
     @Test
-    void suppressesVanillaOnlyPackets() {
-        assertTrue(AdvancementPacketFilter.suppressToast(List.of(VANILLA)));
-        assertTrue(AdvancementPacketFilter.suppressToast(List.of(VANILLA, LOOKALIKE)));
-        assertTrue(AdvancementPacketFilter.suppressToast(List.of()));
+    void vanillaOnlyHidesToast() {
+        assertEquals(AdvancementPacketFilter.Decision.HIDE_TOAST,
+                AdvancementPacketFilter.decide(List.of(VANILLA)));
+        assertEquals(AdvancementPacketFilter.Decision.HIDE_TOAST,
+                AdvancementPacketFilter.decide(List.of(VANILLA, LOOKALIKE)));
+        assertEquals(AdvancementPacketFilter.Decision.HIDE_TOAST,
+                AdvancementPacketFilter.decide(List.of()));
     }
 
     @Test
-    void passesSyntheticOnlyPacketsThrough() {
-        assertFalse(AdvancementPacketFilter.suppressToast(List.of(LAST_STAND)));
+    void syntheticOnlyPassesThrough() {
+        assertEquals(AdvancementPacketFilter.Decision.PASS,
+                AdvancementPacketFilter.decide(List.of(LAST_STAND)));
     }
 
     @Test
-    void passesMixedPacketsThroughWithoutDroppingData() {
-        // Explicit limitation: mixed packets are not expected (the sender sends isolated
-        // updates). Rewriting them would discard unrelated vanilla entries, so they pass through.
-        assertFalse(AdvancementPacketFilter.suppressToast(List.of(VANILLA, LAST_STAND)));
+    void mixedPassesThroughAndIsFlaggedForDiagnostics() {
+        assertEquals(AdvancementPacketFilter.Decision.PASS_MIXED,
+                AdvancementPacketFilter.decide(List.of(VANILLA, LAST_STAND)));
+        assertTrue(AdvancementPacketFilter.isMixed(List.of(VANILLA, LAST_STAND)));
+        assertFalse(AdvancementPacketFilter.isMixed(List.of(LAST_STAND)));
+        assertFalse(AdvancementPacketFilter.isMixed(List.of(VANILLA)));
     }
 }

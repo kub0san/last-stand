@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.laststand.core.Advancement;
 import dev.laststand.core.AdvancementCatalog;
 import dev.laststand.core.Criterion;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -57,5 +58,27 @@ class AdvancementPacketSenderTest {
             assertFalse(request.icon().isBlank());
             assertEquals(List.of(request.criterion()), request.requirements().get(0));
         }
+    }
+
+    @Test
+    void iconVersionPrefersTheRecipientClientVersion() {
+        var recipient = ClientVersion.V_26_4;
+        var server = ClientVersion.V_26_3;
+
+        assertEquals(recipient, AdvancementPacketSender.resolveIconVersion(recipient, server));
+    }
+
+    @Test
+    void iconVersionDoesNotForceTheLatestReleaseForOlderSupportedClients() {
+        assertEquals(ClientVersion.V_26_3,
+                AdvancementPacketSender.resolveIconVersion(ClientVersion.V_26_3, ClientVersion.V_26_4));
+    }
+
+    @Test
+    void iconVersionFallsBackToTheServerVersionForUnknownRecipients() {
+        assertEquals(ClientVersion.V_26_3,
+                AdvancementPacketSender.resolveIconVersion(ClientVersion.UNKNOWN, ClientVersion.V_26_3));
+        assertEquals(ClientVersion.V_26_3,
+                AdvancementPacketSender.resolveIconVersion(null, ClientVersion.V_26_3));
     }
 }

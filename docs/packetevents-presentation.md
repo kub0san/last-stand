@@ -9,13 +9,16 @@ or `terminate()` and never shades the library.
 | Area | Implementation | Why packets |
 | --- | --- | --- |
 | Weapon input (flamethrower, Skorpion) | `packet/listener/InputPacketListener` | Observes `USE_ITEM` / `PLAYER_BLOCK_PLACEMENT` to refresh hold-to-fire state. Bukkit has no reliable raw input event. |
-| Advancement suppression | `packet/listener/AdvancementPacketListener` | Hides the toast flag on packets without synthetic entries for participants; synthetic and mixed packets pass through unchanged. |
-| Advancement toasts | `packet/outbound/AdvancementPacketSender` | Sends a synthetic root `laststand:<id>` definition plus progress as an incremental update so the client shows a real toast. |
+| Advancement suppression | `packet/listener/AdvancementPacketListener` | Hides the toast flag on packets without synthetic entries for participants; synthetic-only packets pass untouched, mixed packets pass through with a FINE diagnostic. |
+| Advancement toasts | `packet/outbound/AdvancementPacketSender` | Sends a synthetic root `laststand:<id>` definition plus progress as an incremental update, with an icon built for the recipient's client version, so the client shows a real toast. |
 | Cleanup | `packet/listener/AdvancementCleanupListener` + sender | Removes synthetic definitions after the toast and on join, so reconnects do not accumulate client state. |
 
 `packet/PacketManager` owns registration and lifecycle: it fails startup when PacketEvents is missing,
-its API is unavailable, or it does not recognise the server version, and it unregisters both listeners
-if the second registration fails.
+its API is unavailable, or it does not recognise the server version. Registration state is tracked per
+listener; failed removals stay flagged and are retried on a later cleanup, and both listeners are
+still attempted when one removal fails. Cleanup failures are logged with the listener identity and
+full exception. Registration rollback covers `RuntimeException` and `LinkageError` and attempts both
+listeners independently.
 
 ## Threading rules
 
@@ -23,12 +26,15 @@ if the second registration fails.
   or mutable game collections.
 - The input callback receives only a `UUID`; `Flamethrower`/`HitscanGun` keep their last-use maps in
   `ConcurrentHashMap`s, and `Game.inMatch` reads a `ConcurrentHashMap.newKeySet()`.
-- Advancement packets are rewritten in place and re-encoded by PacketEvents; the filter reads packet
-  data and the participant predicate only.
+- Advancement packets are inspected and, only when a packet has no synthetic entry, have their toast
+  flag cleared and are re-encoded by PacketEvents; the filter reads packet data and the participant
+  predicate only.
 - Synthetic advancement sends happen on the server thread (from `Advancements.record`); cleanup and
-  delayed removal are Bukkit scheduler tasks. Sender state is immutable, so it is safe to share.
-- `PacketManager` registration cleanup is deterministic: a failure while registering the second listener
-  unregisters whatever was registered.
+  delayed removal are Bukkit scheduler tasks, and removal is only scheduled after a successful send.
+  Sender state is immutable, so it is safe to share.
+- `PacketManager` lifecycle is deterministic: registration tracks each listener, rollback unregisters
+  both listeners independently on failure, and a failed removal stays flagged for a later cleanup
+  retry with a warning log.
 
 ## Advancement packet invariants
 
@@ -37,9 +43,15 @@ if the second registration fails.
 - Awards are incremental: `reset=false`, `showAdvancements=true`. They never clear the client's
   existing advancement state or definitions.
 - The listener only clears the toast flag when a packet has no synthetic entries. Synthetic packets
-  pass through untouched, and mixed packets pass through too rather than being silently filtered;
-  if mixed packets ever occur, split them deliberately.
-- Removal/cleanup packets use `reset=false` and `showAdvancements=false` and only carry ids.
+  pass through untouched; mixed packets pass through too (with a FINE diagnostic) rather than being
+  silently filtered, because rewriting them would discard unrelated entries. If mixed packets become
+  common, split them deliberately.
+- Awards are sent only after a successful submission; if the send fails, no cleanup is scheduled
+  because no definition was delivered.
+- Removal/cleanup packets use `reset=false` and `showAdvancements=false` and only carry ids. Cleanup
+  covers the current catalog; if ids are ever retired, version the namespace or track sent ids.
+- Advancement icons are built per recipient with `PlayerManager.getClientVersion(player)`, falling
+  back to the server version when the recipient version is unknown (see below).
 
 ## What stays Bukkit/Adventure/BetterModel
 
@@ -73,6 +85,28 @@ Until then the right guardrails are:
    rules.
 4. Do not abstract a single sender; let `AdvancementPacketSender` remain the only synthetic advancement
    path until a second, unrelated packet feature appears.
+
+## Item icon version compatibility
+
+Inspected PacketEvents 2.15.1:
+
+- `ItemStack.Builder` defaults its version to the server's client version
+  (`ServerVersion.toClientVersion()`); the previous code overrode that with
+  `ClientVersion.getLatest()`, which is `V_26_4`, for every recipient.
+- `ItemStackSerialization.writeModern` writes the item type and component map using the packet's
+  server version; the builder's version feeds the default component map assembled for that version.
+- The server is Paper 26.3. PacketEvents 2.15.1 supports 26.3/26.4, so recipients can be 26.3 or
+  26.4; building every icon with 26.4 was not appropriate for 26.3 clients.
+
+The sender now resolves the recipient version with `PlayerManager.getClientVersion(player)` and
+falls back to the server version (26.3) when it is `UNKNOWN`/null. `resolveIconVersion` is pure and
+unit-tested; `getLatest()` remains only a last-resort fallback when even the server version is
+unavailable (not reachable for supported servers).
+
+Supported matrix: Paper 26.3 server, PacketEvents 2.15.1, clients 26.3/26.4. Per-recipient
+construction covers both. Remaining limitation: unit tests verify version selection, not serialization
+or rendering; a live Paper 26.3 and 26.4 client test is still required for icon rendering and
+advancement-screen behavior.
 
 ## Version sensitivity
 

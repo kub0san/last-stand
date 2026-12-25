@@ -7,11 +7,21 @@ import com.github.retrooper.packetevents.resources.ResourceLocation;
  * they can be unit-tested. Listeners supply the packet entries and their identifiers.
  *
  * <p>Vanilla advancements are locked down server-side, so their toasts are suppressed. The
- * {@code laststand} namespace carries LastStand's synthetic toasts and must pass through
- * untouched, otherwise the suppression would hide the plugin's own notifications.
+ * {@code laststand} namespace carries LastStand's synthetic toasts and is passed through
+ * untouched. Mixed packets are passed through as well (with a debug log from the listener)
+ * rather than being silently filtered, because rewriting them would discard unrelated entries.
  */
 final class AdvancementPacketFilter {
     static final String NAMESPACE = "laststand";
+
+    enum Decision {
+        /** Synthetic-only: the sender owns the flags, pass it unchanged. */
+        PASS,
+        /** Mixed vanilla/LastStand: pass unchanged, but log at debug level. */
+        PASS_MIXED,
+        /** No synthetic entry: suppress the packet-wide toast flag, keep the data. */
+        HIDE_TOAST
+    }
 
     private AdvancementPacketFilter() {}
 
@@ -26,16 +36,20 @@ final class AdvancementPacketFilter {
         return false;
     }
 
-    /**
-     * True when the packet has no synthetic entry and its toast flag should be hidden.
-     *
-     * <p>Packets containing a synthetic advancement are left completely untouched: the sender
-     * owns the reset/show flags and sends synthetic updates isolated. Rewriting a mixed packet
-     * would discard unrelated vanilla entries, which is why mixed packets pass through rather
-     * than being silently filtered. Synthetic packets are expected to be isolated; if that ever
-     * changes, split the packet deliberately instead of dropping data here.
-     */
-    static boolean suppressToast(Iterable<ResourceLocation> ids) {
-        return !containsLastStand(ids);
+    static boolean hasOther(Iterable<ResourceLocation> ids) {
+        for (ResourceLocation id : ids) {
+            if (!isLastStand(id)) return true;
+        }
+        return false;
+    }
+
+    static boolean isMixed(Iterable<ResourceLocation> ids) {
+        return containsLastStand(ids) && hasOther(ids);
+    }
+
+    static Decision decide(Iterable<ResourceLocation> ids) {
+        boolean lastStand = containsLastStand(ids);
+        if (lastStand && hasOther(ids)) return Decision.PASS_MIXED;
+        return lastStand ? Decision.PASS : Decision.HIDE_TOAST;
     }
 }

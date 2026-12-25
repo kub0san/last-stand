@@ -137,7 +137,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         getServer().getPluginManager().registerEvents(new AdvancementCleanupListener(advancementPackets), this);
-        packets = new PacketManager(
+        packets = new PacketManager(getLogger(),
                 uuid -> {
                     flame.sawUse(uuid);
                     skorpion.sawUse(uuid);
