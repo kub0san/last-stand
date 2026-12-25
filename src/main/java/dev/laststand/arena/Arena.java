@@ -56,8 +56,7 @@ public final class Arena {
         BlockPos p = def.playerSpawn();
         int y = resolveSurfaceY(p.x(), p.z(), p.y(), 6, 6, 2);
         if (y == Integer.MIN_VALUE) {
-            org.bukkit.Bukkit.getLogger().warning("[LastStand] No safe player spawn surface for map " + def.id() + " near " + p + "; using configured Y");
-            y = p.y();
+            throw new IllegalStateException("No safe player spawn surface for map " + def.id() + " near " + p);
         }
         return new Location(world, p.x() + 0.5, y, p.z() + 0.5, def.playerYaw(), 0f);
     }
