@@ -6,7 +6,8 @@ public final class Match {
     public enum Outcome { VICTORY, DEFEAT }
     public enum Event { NONE, NIGHT_STARTED, DAY_STARTED, WON, LOST }
 
-    private final int nights, daySeconds, shopMax;
+    private final int nights, daySeconds;
+    private int shopMax;
     private final int nightBase, nightGrowth, nightMax;
     private Phase phase = Phase.LOBBY;
     private Outcome outcome;
@@ -101,4 +102,8 @@ public final class Match {
     public int nightLeft() { return nightLeft; }
     public int shop() { return shop; }
     public int shopMax() { return shopMax; }
+    public void setShopMax(int newMax) {
+        shopMax = newMax;
+        if (shop > shopMax) shop = shopMax;
+    }
 }

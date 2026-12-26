@@ -698,10 +698,78 @@ public final class Game implements ZombieHooks {
         return null;
     }
 
+    boolean isShopEligible(Player player) { return shopRefusal(player) == null; }
+
+    Wallet wallet() { return wallet; }
+
+    int shopPrice(String id, int defaultPrice) {
+        return plugin.getConfig().getInt("shop.prices." + id, defaultPrice);
+    }
+
+    void giveItem(Player player, Material mat, int amount, String itemId) {
+        ItemStack stack = new ItemStack(mat, amount);
+        if (stack.getItemMeta() != null) {
+            var meta = stack.getItemMeta();
+            meta.getPersistentDataContainer().set(
+                new org.bukkit.NamespacedKey("laststand", "purchased"),
+                org.bukkit.persistence.PersistentDataType.STRING, itemId);
+            stack.setItemMeta(meta);
+        }
+        player.getInventory().addItem(stack);
+    }
+
+    void restockAmmo(Player player) {
+        UUID id = player.getUniqueId();
+        if (ammoBox.supply().used() == 0) {
+            hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
+            return;
+        }
+        int lot = ammoLot(wallet.balance(id));
+        if (lot == 0) {
+            hud.notice(player, Notices.Priority.HIGH, Component.text("Not enough money"));
+            return;
+        }
+        wallet.spend(id, ammoBox.restock(lot) * ammoPrice());
+    }
+
+    int upgradePrice(String trackId, int level) {
+        if (trackId.equals("base_reinforce")) {
+            return switch (level) {
+                case 2 -> 350;
+                case 3 -> 500;
+                default -> 200;
+            };
+        }
+        return 200;
+    }
+
+    boolean repairShop(int amount) { return match.repairShop(amount); }
+
+    int upgradeLevel(String trackId) {
+        return upgradeLevels.getOrDefault(trackId, 0);
+    }
+
+    void setUpgradeLevel(String trackId, int level) {
+        upgradeLevels.put(trackId, level);
+    }
+
+    void purchaseBaseReinforce(Player player) {
+        // first purchase: set level 1
+        upgradeLevels.put("base_reinforce", Math.max(upgradeLevels.getOrDefault("base_reinforce", 0), 1));
+        applyBaseReinforceUpgrade(upgradeLevels.get("base_reinforce"));
+    }
+
+    void applyBaseReinforceUpgrade(int level) {
+        int newMax = match.shopMax() + 50;
+        match.setShopMax(newMax);
+        match.repairShop(newMax); // heal to new max
+    }
+
+    private final java.util.Map<String, Integer> upgradeLevels = new java.util.HashMap<>();
+
     /** @return why this player cannot shop now, or null */
     private String shopRefusal(Player player) {
         Participant p = participant(player);
-        if (p == null || p.state != Participant.State.STANDING) return "You can't shop right now";
         if (match.phase() != Match.Phase.DAY) return "The shop is only open by day";
         if (!player.getWorld().equals(arena.world())
                 || player.getLocation().distanceSquared(arena.core()) > shopRange * shopRange) {
