@@ -140,7 +140,8 @@ public final class LastStandPlugin extends JavaPlugin {
         arena.holdChunks(this);
         store = new StateStore(this);
         store.clearLeftoverBlocks(world);
-        zombies = new ZombieSpawner(this, arena, modelManager);
+        zombies = new ZombieSpawner(this, arena, modelManager, pack::loaded);
+        pack.onStatusChange(id -> zombies.packStatusChanged());
         AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
         game = new Game(this, arena, zombies, store, advancementPackets, fogVisuals, lobby);
         store.startFlush(this, world, arena.placed());

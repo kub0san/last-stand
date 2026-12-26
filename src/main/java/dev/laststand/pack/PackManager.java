@@ -59,6 +59,7 @@ public final class PackManager implements Listener {
     private HttpServer http;
     private volatile boolean enabled;
     private final Set<UUID> loadedPlayers = new HashSet<>();
+    private java.util.function.Consumer<UUID> onStatusChange;
 
     public PackManager(LastStandPlugin plugin, PackArtifact artifact) {
         this.plugin = plugin;
@@ -138,6 +139,11 @@ public final class PackManager implements Listener {
     /** @return true when the player has successfully loaded the current resource pack. */
     public boolean loaded(UUID id) {
         return loadedPlayers.contains(id);
+    }
+
+    /** Registers a callback invoked whenever a player's pack load status changes. */
+    public void onStatusChange(java.util.function.Consumer<UUID> listener) {
+        this.onStatusChange = listener;
     }
 
     /** Updates the loaded set for a pack callback; pure so the status mapping is unit-testable. */
@@ -318,6 +324,9 @@ public final class PackManager implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         if (!enabled) return;
         Player player = event.getPlayer();
+        // Notify the visibility controller immediately so it can reconcile zombie visibility
+        // for the new player population.
+        if (onStatusChange != null) onStatusChange.accept(player.getUniqueId());
         // Give the client a moment to finish joining before pushing the pack.
         Bukkit.getScheduler().runTaskLater(plugin, () -> send(player), 20L);
     }
@@ -345,6 +354,7 @@ public final class PackManager implements Listener {
 
     private void onStatus(Player player, ResourcePackStatus status) {
         applyStatus(loadedPlayers, player.getUniqueId(), status);
+        if (onStatusChange != null) onStatusChange.accept(player.getUniqueId());
         switch (status) {
             case SUCCESSFULLY_LOADED ->
                     plugin.getLogger().info("[pack] " + player.getName() + " loaded the resource pack.");
@@ -357,6 +367,8 @@ public final class PackManager implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         loadedPlayers.remove(event.getPlayer().getUniqueId());
+        // Notify the visibility controller so it can reconcile zombie visibility.
+        if (onStatusChange != null) onStatusChange.accept(event.getPlayer().getUniqueId());
     }
 
     /** Minimal HTTP/1.1 responder — no jdk.httpserver module dependency. */
