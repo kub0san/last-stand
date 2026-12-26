@@ -270,6 +270,7 @@ public final class Game implements ZombieHooks {
         if (match.phase() != Match.Phase.LOBBY) return "A match is already running";
         if (players.isEmpty() && !dry) return "Nobody has joined";
         if (arena.world().getDifficulty() == Difficulty.PEACEFUL) return "Difficulty is peaceful";
+        if (m9 == null || !m9.enabled()) return "M9 must be enabled (weapons.m9.enabled) for the M9-only starting loadout";
         // Persist every pre-match inventory in one atomic write before clearing any of them.
         // If any backup fails, the whole batch is rolled back and no player is left with an
         // orphaned recovery record.
@@ -670,7 +671,7 @@ public final class Game implements ZombieHooks {
     /** Starting gear: M9 only. Everything else is bought in the shop. */
     private List<ItemStack> kit() {
         List<ItemStack> kit = new ArrayList<>();
-        kit.add(m9 != null && m9.enabled() ? m9.item() : new ItemStack(Material.STONE_SWORD));
+        kit.add(m9.item());
         return kit;
     }
 
@@ -760,9 +761,26 @@ public final class Game implements ZombieHooks {
         return plugin.getConfig().getInt("shop.prices." + id, defaultPrice);
     }
 
+    /** Returns true when the requested shop item can actually be delivered. */
+    boolean isShopItemAvailable(ShopItemDef def) {
+        return switch (def.id()) {
+            case "m1911" -> m1911 != null && m1911.enabled();
+            case "skorpion" -> skorpion != null && skorpion.enabled();
+            case "grenade_launcher" -> grenade != null && grenade.enabled();
+            case "m203" -> m203 != null && m203.enabled();
+            case "flamethrower" -> flame != null && flame.enabled();
+            case "build_tool" -> buildPieces != null && buildPieces.enabled();
+            default -> true;
+        };
+    }
+
     ItemStack createShopItem(ShopItemDef def) {
         if (def.id().equals("m1911") && m1911 != null && m1911.enabled()) return m1911.item().clone();
         if (def.id().equals("skorpion") && skorpion != null && skorpion.enabled()) return skorpion.item().clone();
+        if (def.id().equals("grenade_launcher") && grenade != null && grenade.enabled()) return grenade.item().clone();
+        if (def.id().equals("m203") && m203 != null && m203.enabled()) return m203.item().clone();
+        if (def.id().equals("flamethrower") && flame != null && flame.enabled()) return flame.item().clone();
+        if (def.id().equals("build_tool") && buildPieces != null && buildPieces.enabled()) return buildPieces.tool().clone();
         ItemStack stack = new ItemStack(def.icon(), def.amount());
         if (stack.getItemMeta() != null) {
             var meta = stack.getItemMeta();

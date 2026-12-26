@@ -20,6 +20,7 @@ public final class ShopService {
     public static Result purchase(Player player, ShopItemDef def, Game game) {
         if (!game.isShopEligible(player)) return new Result(false, "Not eligible");
         if (!def.supports(ShopOperation.PURCHASE)) return new Result(false, "Cannot purchase");
+        if (!game.isShopItemAvailable(def)) return new Result(false, "Item unavailable");
         int price = game.shopPrice(def.id(), def.defaultPrice());
         if (price < 0) price = 0;
         if (game.wallet().balance(player.getUniqueId()) < price) return new Result(false, "Not enough cash");
