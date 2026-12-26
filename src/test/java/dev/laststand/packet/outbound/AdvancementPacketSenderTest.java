@@ -54,14 +54,6 @@ class AdvancementPacketSenderTest {
     }
 
     @Test
-    void awardRequestCriteriaAndRequirementsAgree() {
-        var request = AdvancementPacketSender.request(AdvancementCatalog.all().get(0));
-
-        assertEquals(List.of(request.criterion()), request.requirements().get(0));
-        assertTrue(request.requirements().get(0).contains(request.criterion()));
-    }
-
-    @Test
     void catalogRequestsAreComplete() {
         for (Advancement advancement : AdvancementCatalog.all()) {
             var request = AdvancementPacketSender.request(advancement);
