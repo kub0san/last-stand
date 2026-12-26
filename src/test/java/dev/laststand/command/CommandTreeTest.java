@@ -1,0 +1,60 @@
+package dev.laststand.command;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class CommandTreeTest {
+    private CommandManager manager;
+
+    @BeforeEach
+    void setUp() {
+        manager = new CommandManager(null);
+    }
+
+    @Test
+    void rootRegistersEveryTopLevelCommand() {
+        List<String> names = manager.root().children().stream().map(CommandNode::name).toList();
+        assertTrue(names.containsAll(List.of("join", "leave", "ready", "advancements", "match",
+                "zombies", "maps", "arena", "debug", "help")));
+    }
+
+    @Test
+    void nestedResolutionIsCaseInsensitive() {
+        List<CommandNode> path = manager.resolve("MATCH", "Start");
+        assertNotNull(path);
+        assertEquals("start", path.get(path.size() - 1).name());
+    }
+
+    @Test
+    void nestedResolutionFollowsFullPath() {
+        List<CommandNode> path = manager.resolve("maps", "validate");
+        assertNotNull(path);
+        assertEquals(2, path.size());
+        assertEquals("validate", path.get(1).name());
+        assertNull(manager.resolve("maps", "validate", "testmap"));
+    }
+
+    @Test
+    void unknownPathResolvesToNull() {
+        assertNull(manager.resolve("match", "nope"));
+        assertNull(manager.resolve("frobnicate"));
+        assertNull(manager.resolve("maps", "info", "extra"));
+    }
+
+    @Test
+    void aliasesResolve() {
+        // root label aliases live in plugin.yml; node aliases resolve case-insensitively too
+        CommandNode node = manager.root().children().get(0);
+        assertTrue(node.matches(node.name().toUpperCase()));
+    }
+
+    @Test
+    void groupNodesCarryChildren() {
+        CommandNode match = manager.resolve("match").get(0);
+        List<String> children = match.children().stream().map(CommandNode::name).toList();
+        assertTrue(children.containsAll(List.of("start", "stop", "skip", "status", "modifier")));
+    }
+}

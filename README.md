@@ -27,7 +27,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 - **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with a gun held it reloads (or refills when you are looking at the ammo box), and with the Shop emerald held it opens the shop. The action bar says what F would do.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
 - **Build rules and building pieces** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist; the build tool can place wall/ramp/floor pieces as one piece when `building.pieces` is enabled.
-- **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones and build materials. `active-map` selects the map; a bundled `testmap` is installed on clean setups. `/laststand map` lists, inspects, selects, reloads and validates maps, and `/laststand regenerate` restores from pristine or performs a soft reset.
+- **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones and build materials. `active-map` selects the map; a bundled `testmap` is installed on clean setups. `/laststand maps` lists, inspects, selects, reloads and validates maps, and `/laststand maps regenerate` restores from pristine or performs a soft reset.
 - **Admin/dev commands** — start (optionally dry), stop, skip, spawn zombies, status, ammobox, clear, reset, regenerate, map management and help. Map-preset/wall/setup commands were removed when maps became data-driven.
 
 ## Requirements
@@ -41,7 +41,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 1. Build the jar (see [Building from source](#building-from-source)).
 2. Place `LastStand-0.1.0.jar` in your server's `plugins/` folder together with BetterModel and PacketEvents.
 3. Start the server once to generate `plugins/LastStand/config.yml`. On a clean setup the plugin also installs the bundled `maps/testmap/map.yml`. It loads the map named by `active-map` (default `testmap`) and ensures that map's world exists. If `maps/<id>/world` or `maps/<id>/pristine.zip` is present it uses that source; otherwise it creates an empty void world and logs a warning. Import a prebuilt world or pristine archive for full restoration.
-4. Edit `config.yml` and/or map files as needed, then use `/laststand map list`, `/laststand map info <id>`, `/laststand map select <id>`, `/laststand map reload`, `/laststand map validate <id>` and `/laststand regenerate`. Restart or reload the server.
+4. Edit `config.yml` and/or map files as needed, then use `/laststand maps list`, `/laststand maps info <id>`, `/laststand maps select <id>`, `/laststand maps reload`, `/laststand maps validate <id>` and `/laststand maps regenerate`. Restart or reload the server.
 
 The old flat config keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, `map-presets`) and the old `/laststand setup`, `testmap`, `firstmap`, `subwaymap` and `wall` commands are no longer part of the current model/commands. Maps are the source of truth.
 
@@ -62,7 +62,7 @@ The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a loc
 
 ## Commands
 
-All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `leave`, `ready`, `advancements` and `help`; every other subcommand requires `laststand.admin`. Tab completion suggests the subcommands you can use and their arguments (zombie types, modifiers, map ids, materials, numbers).
+All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `leave`, `ready`, `advancements` and `help`; every other command group requires `laststand.admin`. Tab completion suggests the subcommands you can use and their arguments (zombie types, modifiers, map ids, numbers).
 
 | Command | Description |
 |---------|-------------|
@@ -70,26 +70,32 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | `/laststand leave` | Leave the match |
 | `/laststand ready` | Toggle ready to skip the rest of the day |
 | `/laststand advancements` | Open your advancement progress |
-| `/laststand start [dry]` | Start a match; `dry` runs without players (console-friendly) |
-| `/laststand stop` | Stop the current match |
-| `/laststand skip` | Skip the current day |
-| `/laststand modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
-| `/laststand status` | Show phase, night, shop health, map/world, placed blocks and live zombies |
-| `/laststand ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
-| `/laststand spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
-| `/laststand clear` | Remove all live zombies |
-| `/laststand reset` | Remove zombies and all player-placed blocks (lobby only) |
-| `/laststand regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
-| `/laststand map <list\|info\|select\|reload\|validate\|regenerate> [args]` | Manage data-driven maps (`info`/`validate` take an id, `select` takes an id) |
-| `/laststand help [topic]` | List the subcommands/topics you can use, or show one |
+| `/laststand match start [dry]` | Start a match; `dry` runs without players (console-friendly) |
+| `/laststand match stop` | Stop the current match |
+| `/laststand match skip` | Skip the current day |
+| `/laststand match status` | Show phase, night, shop health, map/world, placed blocks and live zombies |
+| `/laststand match modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
+| `/laststand zombies spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
+| `/laststand zombies clear` | Remove all live zombies |
+| `/laststand maps` | Manage data-driven maps (group help) |
+| `/laststand maps list` | List every map |
+| `/laststand maps info <id>` | Show one map's definition |
+| `/laststand maps select <id>` | Activate another map |
+| `/laststand maps reload` | Reload map definitions from disk |
+| `/laststand maps validate <id>` | Validate one map's definition |
+| `/laststand maps regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
+| `/laststand arena reset` | Remove zombies and all player-placed blocks (lobby only) |
+| `/laststand debug status` | Show match and world state |
+| `/laststand debug ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
+| `/laststand help [topic\|command]` | List the subcommands/topics you can use, or show one |
 
-`/laststand map` subcommands: `list`, `info <id>`, `select <id>`, `reload`, `validate <id>`, and `regenerate` (restore/soft-reset the active map). Map selection/reload/validate/regenerate are admin actions; selecting a map or regenerating requires the lobby. Maps are loaded from `maps/<id>/map.yml`; `/laststand map select` changes `active-map`. There are no map-preset overwrite commands — edit the map file or select another map.
+`/laststand maps` subcommands: `list`, `info <id>`, `select <id>`, `reload`, `validate <id>`, and `regenerate` (restore/soft-reset the active map). Map selection/reload/validate/regenerate are admin actions; selecting a map or regenerating requires the lobby. Maps are loaded from `maps/<id>/map.yml`; `/laststand maps select` changes `active-map`. There are no map-preset overwrite commands — edit the map file or select another map.
 
 ## Permissions
 
 | Permission | Default | Description |
 |------------|---------|-------------|
-| `laststand.admin` | op | Use admin/dev subcommands (start, stop, skip, spawn, modifier, status, ammobox, clear, reset, regenerate, map, admin help topics) |
+| `laststand.admin` | op | Use admin/dev commands (match, zombies, maps, arena, debug and admin help topics) |
 | `laststand.bypass` | op | Ignore building rules while in creative mode |
 
 ## Configuration
@@ -160,7 +166,7 @@ Field notes:
 - `spawn-groups`: `id`, `locations` (or `at`), `radius` (automatic no-build pad radius), `weight`, `no-build` (enable the automatic pad), `from-night`/`to-night`, optional `zombie-types`/`modifiers`, and `surface` (`mode`, `headroom`, `max-rise`, `max-drop`, `tolerance`) for zombie spawn resolution. The automatic pad extends from `location.y - maxDrop` to the arena top and covers the group radius; the player spawn gets a small pad from its surface range. Negative surface limits are rejected.
 - `no-build` is an explicit list of cuboids; it is additive with the automatic spawn pads.
 - `build.materials` maps a block to its toughness/claw hits; `build.max-height` is the build ceiling.
-- World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, an empty void world is created and `/laststand regenerate` can only soft-reset. `/laststand regenerate` restores from pristine when available, or soft-resets and re-acquires arena chunk tickets.
+- World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, an empty void world is created and `/laststand maps regenerate` can only soft-reset. `/laststand maps regenerate` restores from pristine when available, or soft-resets and re-acquires arena chunk tickets.
 
 The old flat keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, global `no-build`, `map-presets`) are not the map model; use `maps/<id>/map.yml`.
 

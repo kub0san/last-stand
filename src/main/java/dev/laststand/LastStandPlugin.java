@@ -3,6 +3,9 @@ package dev.laststand;
 import dev.laststand.ammo.AmmoBox;
 import dev.laststand.ammo.AmmoBoxListener;
 import dev.laststand.arena.Arena;
+import dev.laststand.command.CommandDeps;
+import dev.laststand.command.CommandDispatcher;
+import dev.laststand.command.CommandManager;
 import dev.laststand.arena.BuildListener;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.game.AdvancementLockout;
@@ -152,10 +155,12 @@ public final class LastStandPlugin extends JavaPlugin {
             return;
         }
         MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces);
-        DevCommand dev = new DevCommand(arena, zombies, game, maps, worlds, lifecycle, this, ammoBox);
+        CommandDeps deps = new CommandDeps(game, arena, zombies, maps, worlds, lifecycle, ammoBox, this);
+        CommandManager commands = new CommandManager(deps);
+        CommandDispatcher dispatcher = new CommandDispatcher(commands, this);
         var command = Objects.requireNonNull(getCommand("laststand"));
-        command.setExecutor(dev);
-        command.setTabCompleter(dev);
+        command.setExecutor(dispatcher);
+        command.setTabCompleter(dispatcher);
         getLogger().info("Active map: " + def.id() + " (" + def.displayName() + ") world=" + world.getName());
     }
 
