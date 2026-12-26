@@ -19,6 +19,10 @@ import dev.laststand.core.SkyTime;
 import dev.laststand.core.SpawnCurve;
 import dev.laststand.core.Tips;
 import dev.laststand.core.Wallet;
+import dev.laststand.core.ShopCategory;
+import dev.laststand.core.ShopOperation;
+import dev.laststand.core.ShopScreen;
+import dev.laststand.core.Ownership;
 import dev.laststand.core.WaveDirector;
 import dev.laststand.core.AssaultPlan;
 import dev.laststand.core.AssaultGroup;
@@ -783,7 +787,15 @@ public final class Game implements ZombieHooks {
     void openShop(Player player) {
         String refusal = shopRefusal(player);
         if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
-        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopCatalogue.all(), this::shopPrice).getInventory());
+        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopScreen.CATEGORIES,
+                null, null, ShopCatalogue.all(), this::shopPrice).getInventory());
+    }
+
+    /** Open a specific shop screen for a player who has already passed eligibility. */
+    void openShop(Player player, ShopScreen screen, ShopCategory category, ShopItemDef item,
+                  List<ShopItemDef> items) {
+        player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), screen, category, item,
+                items, this::shopPrice).getInventory());
     }
 
     /** @return helmet, chestplate, leggings, boots occupied, in that order */

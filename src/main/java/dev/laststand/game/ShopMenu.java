@@ -1,25 +1,89 @@
 package dev.laststand.game;
 
+import dev.laststand.core.ShopCategory;
+import dev.laststand.core.ShopOperation;
+import dev.laststand.core.ShopScreen;
+import dev.laststand.core.Ownership;
 import java.util.List;
 import java.util.function.BiFunction;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
 
-/** Slot number = index in catalogue list. */
+/**
+ * Multi-screen shop GUI. Screens:
+ * <ul>
+ *   <li>CATEGORIES - pick a category</li>
+ *   <li>ITEMS - browse items within a category</li>
+ *   <li>DETAIL - view one item and purchase/sell/upgrade it</li>
+ * </ul>
+ * All menu interactions are server-controlled; shift-click, drag, number-key swapping,
+ * and other inventory manipulation are cancelled by the listener.
+ */
 final class ShopMenu implements InventoryHolder {
-    private final Inventory inventory;
-    private final List<ShopItemDef> items;
+    private static final NamespacedKey ACTION_KEY = new NamespacedKey("laststand", "shop_action");
 
-    ShopMenu(int cash, List<ShopItemDef> items, BiFunction<String, Integer, Integer> priceResolver) {
+    private final Inventory inventory;
+    private final ShopScreen screen;
+    private final ShopCategory category;
+    private final ShopItemDef item;
+    private final List<ShopItemDef> items;
+    private final int cash;
+
+    ShopMenu(int cash, ShopScreen screen, ShopCategory category, ShopItemDef item,
+             List<ShopItemDef> items, BiFunction<String, Integer, Integer> priceResolver) {
+        this.cash = cash;
+        this.screen = screen;
+        this.category = category;
+        this.item = item;
         this.items = items;
-        int size = ((items.size() / 9) + 1) * 9;
-        if (size < 9) size = 9;
-        if (size > 54) size = 54;
-        inventory = Bukkit.createInventory(this, size, Component.text("Shop - you have $" + cash));
-        for (int i = 0; i < items.size() && i < size; i++) {
+        inventory = Bukkit.createInventory(this, 27, Component.text("Shop - $" + cash));
+        render(priceResolver);
+    }
+
+    ShopScreen screen() { return screen; }
+    ShopCategory category() { return category; }
+    ShopItemDef item() { return item; }
+    List<ShopItemDef> items() { return items; }
+
+    @Override
+    public Inventory getInventory() { return inventory; }
+
+    private void render(BiFunction<String, Integer, Integer> priceResolver) {
+        switch (screen) {
+            case CATEGORIES -> renderCategories();
+            case ITEMS -> renderItems(priceResolver);
+            case DETAIL -> renderDetail(priceResolver);
+        }
+    }
+
+    private void renderCategories() {
+        int i = 0;
+        for (ShopCategory cat : ShopCategory.values()) {
+            Material iconMat = switch (cat) {
+                case BASE -> Material.ANVIL;
+                case GUNS -> Material.CROSSBOW;
+                case UTILITIES -> Material.IRON_SWORD;
+                case MEDICINE -> Material.BREAD;
+            };
+            ItemStack icon = new ItemStack(iconMat);
+            icon.editMeta(meta -> {
+                meta.displayName(Component.text(cat.displayName));
+                meta.lore(List.of(Component.text("Browse " + cat.displayName.toLowerCase() + " items")));
+            });
+            inventory.setItem(i++, icon);
+        }
+        inventory.setItem(8, balanceItem());
+    }
+
+    private void renderItems(BiFunction<String, Integer, Integer> priceResolver) {
+        for (int i = 0; i < Math.min(items.size(), 18); i++) {
             ShopItemDef def = items.get(i);
             int price = priceResolver.apply(def.id(), def.defaultPrice());
             ItemStack icon = new ItemStack(def.icon());
@@ -32,10 +96,84 @@ final class ShopMenu implements InventoryHolder {
             });
             inventory.setItem(i, icon);
         }
+        inventory.setItem(18, backItem());
+        inventory.setItem(26, balanceItem());
     }
 
-    List<ShopItemDef> items() { return items; }
+    private void renderDetail(BiFunction<String, Integer, Integer> priceResolver) {
+        if (item == null) return;
+        int price = priceResolver.apply(item.id(), item.defaultPrice());
 
-    @Override
-    public Inventory getInventory() { return inventory; }
+        // Item icon at slot 0
+        ItemStack icon = new ItemStack(item.icon());
+        icon.editMeta(meta -> {
+            meta.displayName(Component.text(item.displayName()));
+            meta.lore(List.of(
+                Component.text(item.description()),
+                Component.text("Price: $" + price),
+                Component.text("Ownership: " + item.ownership())
+            ));
+        });
+        inventory.setItem(0, icon);
+
+        // Sale value info
+        if (item.supports(ShopOperation.SELL) && item.saleValue() > 0) {
+            ItemStack saleInfo = new ItemStack(Material.GOLD_INGOT);
+            saleInfo.editMeta(meta -> {
+                meta.displayName(Component.text("Sell value: $" + item.saleValue()));
+                meta.lore(List.of(Component.text("Click SELL to sell a full stack")));
+            });
+            inventory.setItem(3, saleInfo);
+        }
+
+        // Upgrade level info
+        if (item.supports(ShopOperation.UPGRADE)) {
+            ItemStack upgradeInfo = new ItemStack(Material.EXPERIENCE_BOTTLE);
+            upgradeInfo.editMeta(meta -> {
+                meta.displayName(Component.text("Base Reinforcement"));
+                meta.lore(List.of(
+                    Component.text("Track: " + item.upgradeTrackId()),
+                    Component.text("Max level: " + item.maxUpgradeLevel())
+                ));
+            });
+            inventory.setItem(4, upgradeInfo);
+        }
+
+        // Action buttons (only for supported operations)
+        int btn = 6;
+        if (item.supports(ShopOperation.PURCHASE)) {
+            inventory.setItem(btn++, actionButton(Material.LIME_WOOL, "purchase",
+                Component.text("Purchase - $" + price)));
+        }
+        if (item.supports(ShopOperation.SELL)) {
+            inventory.setItem(btn++, actionButton(Material.YELLOW_WOOL, "sell",
+                Component.text("Sell - $" + item.saleValue())));
+        }
+        if (item.supports(ShopOperation.UPGRADE)) {
+            inventory.setItem(btn++, actionButton(Material.IRON_BLOCK, "upgrade",
+                Component.text("Upgrade to next level")));
+        }
+
+        inventory.setItem(18, backItem());
+        inventory.setItem(26, balanceItem());
+    }
+
+    private ItemStack backItem() {
+        return actionButton(Material.BARRIER, "back", Component.text("Back"));
+    }
+
+    private ItemStack balanceItem() {
+        ItemStack is = new ItemStack(Material.EMERALD_BLOCK);
+        is.editMeta(meta -> meta.displayName(Component.text("Balance: $" + cash)));
+        return is;
+    }
+
+    private ItemStack actionButton(Material mat, String action, Component name) {
+        ItemStack is = new ItemStack(mat);
+        is.editMeta(meta -> {
+            meta.displayName(name);
+            meta.getPersistentDataContainer().set(ACTION_KEY, PersistentDataType.STRING, action);
+        });
+        return is;
+    }
 }
