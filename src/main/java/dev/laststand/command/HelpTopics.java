@@ -20,8 +20,9 @@ public final class HelpTopics {
             "When everyone is ready the rest of the day is skipped"));
 
     private static final Topic SHOP = new Topic("shop", "The shop", false, List.of(
-            "Right-click your emerald (or press F holding it) by day near the core",
+            "Press F by day near the core to open the shop",
             "Kill zombies for money: blocks, arrows, gear and shop repairs"));
+
 
     private static final Topic BUILD = new Topic("build", "Building", false, List.of(
             "Build defenses from blocks bought in the shop",
@@ -50,8 +51,13 @@ public final class HelpTopics {
             "Dev tools: /laststand match start|stop|skip|status|modifier, zombies spawn|clear,"
                     + " arena reset, maps ..., debug ..., help ..."));
 
+    private static final Topic PERK = new Topic("perk", "Perks", false, List.of(
+            "/laststand perk opens the perk selection menu",
+            "Select one perk per category (Offense, Defense, Economy) in the lobby",
+            "Selections save to your profile and load into the next match"));
+
     private static final List<Topic> ALL = List.of(JOIN, READY, SHOP, BUILD, DOWNED, WEAPONS, GRENADE,
-            FLAMETHROWER, ADMIN);
+            FLAMETHROWER, PERK, ADMIN);
 
     private HelpTopics() {}
 

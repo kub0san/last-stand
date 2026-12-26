@@ -44,7 +44,7 @@ class HelpCommandTest {
     @Test
     void topicHelpShowsTopicLines() {
         dispatcher.onCommand(admin, bukkit, "laststand", new String[]{"help", "shop"});
-        assertTrue(all(admin).contains("Right-click your emerald"));
+        assertTrue(all(admin).contains("Press F by day near the core"));
     }
 
     @Test
