@@ -270,7 +270,9 @@ public final class Game implements ZombieHooks {
         if (match.phase() != Match.Phase.LOBBY) return "A match is already running";
         if (players.isEmpty() && !dry) return "Nobody has joined";
         if (arena.world().getDifficulty() == Difficulty.PEACEFUL) return "Difficulty is peaceful";
-        if (m9 == null || !m9.enabled()) return "M9 must be enabled (weapons.m9.enabled) for the M9-only starting loadout";
+        if (!hasRequiredStartingWeapon(m9 != null && m9.enabled())) {
+            return "M9 must be enabled (weapons.m9.enabled) for the M9-only starting loadout";
+        }
         // Persist every pre-match inventory in one atomic write before clearing any of them.
         // If any backup fails, the whole batch is rolled back and no player is left with an
         // orphaned recovery record.
@@ -666,6 +668,11 @@ public final class Game implements ZombieHooks {
                     p.state == Participant.State.OUT);
             fogVisuals.sync(p.player.getUniqueId(), desired);
         }
+    }
+
+    /** Package-private testable prerequisite for the M9-only starting loadout. */
+    static boolean hasRequiredStartingWeapon(boolean m9Enabled) {
+        return m9Enabled;
     }
 
     /** Starting gear: M9 only. Everything else is bought in the shop. */

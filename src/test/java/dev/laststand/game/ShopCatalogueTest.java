@@ -57,6 +57,28 @@ class ShopCatalogueTest {
     }
 
     @Test
+    void newlyAddedWeaponsAreInTheGunsCategory() {
+        assertCatalogueEntry("grenade_launcher", ShopCategory.GUNS);
+        assertCatalogueEntry("m203", ShopCategory.GUNS);
+        assertCatalogueEntry("flamethrower", ShopCategory.GUNS);
+    }
+
+    @Test
+    void buildToolIsInTheUtilitiesCategory() {
+        assertCatalogueEntry("build_tool", ShopCategory.UTILITIES);
+    }
+
+    private static void assertCatalogueEntry(String id, ShopCategory expectedCategory) {
+        var def = ShopCatalogue.byId(id).orElseThrow(
+                () -> new AssertionError("Missing catalogue entry: " + id));
+
+        assertEquals(expectedCategory, def.category(), id + " category");
+        assertTrue(def.supports(ShopOperation.PURCHASE), id + " must support purchasing");
+        assertEquals(Ownership.PERSONAL, def.ownership(), id + " ownership");
+        assertTrue(def.defaultPrice() > 0, id + " must have a positive default price");
+    }
+
+    @Test
     void baseReinforceIsSharedAndNotSellable() {
         var def = ShopCatalogue.byId("base_reinforce").orElseThrow();
         assertEquals(Ownership.SHARED, def.ownership());

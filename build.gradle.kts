@@ -25,6 +25,7 @@ dependencies {
     testImplementation("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mockito:mockito-core:5.14.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testRuntimeOnly("io.github.toxicity188:bettermodel-bukkit-api:3.8.0")
 }
@@ -40,7 +41,10 @@ val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
 
 tasks {
     withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
-    test { useJUnitPlatform() }
+    test {
+        useJUnitPlatform()
+        jvmArgs("-Dnet.bytebuddy.experimental=true")
+    }
     processResources {
         from(resourcePackZip)
         val props = mapOf("version" to project.version)
