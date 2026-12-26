@@ -569,6 +569,7 @@ public final class ZombieSpawner implements Listener {
             var killer = e.getEntity().getKiller();
             if (type != null && killer != null) hooks.onKill(killer, type);
             if (type != null && e.getEntity() instanceof Zombie dead) deathEffect(dead, type);
+            hooks.onZombieDeath();
         }
     }
 }

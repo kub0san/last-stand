@@ -22,11 +22,13 @@ class MatchTest {
         assertEquals(Match.Event.NIGHT_STARTED, m.second(true));
         assertEquals(Match.Phase.NIGHT, m.phase());
         assertEquals(60, m.nightLeft());
-        assertEquals(Match.Event.DAY_STARTED, tick(m, 60));
+        tick(m, 60);
+        assertEquals(Match.Event.DAY_STARTED, m.endNight());
         assertEquals(2, m.night());
         assertEquals(Match.Event.NIGHT_STARTED, m.second(true));
         assertEquals(84, m.nightLeft());
-        assertEquals(Match.Event.WON, tick(m, 84));
+        tick(m, 84);
+        assertEquals(Match.Event.WON, m.endNight());
         assertEquals(Match.Phase.RESULTS, m.phase());
         assertEquals(Match.Outcome.VICTORY, m.outcome());
         assertFalse(m.running());
@@ -114,7 +116,8 @@ class MatchTest {
         Match won = match(1, 1, 100);
         won.start();
         assertEquals(Match.Event.NIGHT_STARTED, won.second(true));
-        assertEquals(Match.Event.WON, tick(won, 60));
+        tick(won, 60);
+        assertEquals(Match.Event.WON, won.endNight());
         assertEquals(Match.Event.NONE, won.second(true));
         assertEquals(Match.Event.NONE, won.second(false));
         assertEquals(Match.Phase.RESULTS, won.phase());
@@ -151,12 +154,15 @@ class MatchTest {
     void modifiersSkipEarlyAndBossNightsAndNeverRepeat() {
         java.util.Random random = new java.util.Random(1);
         assertEquals(Modifier.NONE, Modifier.roll(2, 3, Modifier.NONE, random));
-        assertEquals(Modifier.NONE, Modifier.roll(10, 3, Modifier.FOG, random));
+        // Boss rounds (5, 10, 15) now get guaranteed modifiers, not NONE
+        assertNotEquals(Modifier.NONE, Modifier.roll(10, 3, Modifier.FOG, random));
         Modifier previous = Modifier.NONE;
         for (int i = 0; i < 100; i++) {
             Modifier next = Modifier.roll(7, 3, previous, random);
-            assertNotEquals(Modifier.NONE, next);
-            assertNotEquals(previous, next);
+            // 25% chance, so sometimes NONE is returned
+            if (next != Modifier.NONE) {
+                assertNotEquals(previous, next);
+            }
             previous = next;
         }
         Wave wave = Wave.of(7, 4);

@@ -19,10 +19,14 @@ public enum Modifier {
         this.warning = warning;
     }
 
-    /** Nothing early or on boss nights; otherwise never the same one twice in a row. */
+    /** 25% chance on eligible rounds; guaranteed on rounds 5, 10, 15; never the same twice in a row. */
     public static Modifier roll(int night, int fromNight, Modifier previous, Random random) {
-        if (night < fromNight || night % 5 == 0) return NONE;
-        List<Modifier> choices = Arrays.stream(values()).filter(m -> m != NONE && m != previous).toList();
+        if (night < fromNight) return NONE;
+        boolean guaranteed = (night == 5 || night == 10 || night == 15);
+        if (!guaranteed && random.nextDouble() >= 0.25) return NONE;
+        List<Modifier> choices = Arrays.stream(values())
+                .filter(m -> m != NONE && m != previous).toList();
+        if (choices.isEmpty()) return NONE;
         return choices.get(random.nextInt(choices.size()));
     }
 

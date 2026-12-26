@@ -11,4 +11,7 @@ public interface ZombieHooks {
 
     /** Called when the game removes a zombie itself, so the spawner can drop its bookkeeping. */
     default void forget(Zombie zombie) {}
+
+    /** Called when any zombie dies, so the Wave Director can track group progress. */
+    default void onZombieDeath() {}
 }

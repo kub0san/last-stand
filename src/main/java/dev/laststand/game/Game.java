@@ -19,7 +19,9 @@ import dev.laststand.core.SkyTime;
 import dev.laststand.core.SpawnCurve;
 import dev.laststand.core.Tips;
 import dev.laststand.core.Wallet;
-import dev.laststand.core.Wave;
+import dev.laststand.core.WaveDirector;
+import dev.laststand.core.AssaultPlan;
+import dev.laststand.core.AssaultGroup;
 import dev.laststand.store.ProfileStore;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.Arsenal;
@@ -57,13 +59,17 @@ public final class Game implements ZombieHooks {
     private final Set<UUID> participantIds = ConcurrentHashMap.newKeySet();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> granted = new HashSet<>();
-    private List<ZombieType> mix = List.of();
+    private WaveDirector director;
+    private int assaultBreakLeft = 0;
+    private int totalAssaults = 0;
+    private int currentAssault = 0;
     private final Hud hud;
     private final Advancements advancements;
     private final FogVisuals fogVisuals;
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private final int glowSeconds, removeSeconds;
     private final int nightSpawnDelaySeconds;
+    private final int interAssaultBreakSeconds;
     private int nightStartedAt;
     private final Random random = new Random();
     private BukkitTask task, skyTask, dawnClearTask;
@@ -121,6 +127,7 @@ public final class Game implements ZombieHooks {
         glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
         removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
         nightSpawnDelaySeconds = cfg.getInt("match.night-spawn-delay-seconds", 10);
+        interAssaultBreakSeconds = cfg.getInt("match.inter-assault-break-seconds", 15);
         resultsSeconds = Math.max(1, cfg.getInt("match.results-seconds", 10));
         // player spawn is derived from the active map definition
     }
@@ -314,7 +321,7 @@ public final class Game implements ZombieHooks {
         savedAmmo.clear();
         sessionKills.clear();
         sessionRevives.clear();
-        mix = List.of();
+        // mix removed
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
         advancements.saveAll();
@@ -350,30 +357,66 @@ public final class Game implements ZombieHooks {
         players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
         if (match.phase() == Match.Phase.NIGHT) {
-            if (nightSpawnDelayLeft > 0) {
-                nightSpawnDelayLeft--;
+            // spawn batch from current assault group
+            if (director != null && !director.nightComplete()) {
+                if (assaultBreakLeft > 0) {
+                    assaultBreakLeft--;
+                    if (assaultBreakLeft == 0 && zombies.alive().isEmpty()) {
+                        // break over, advance to next group
+                        if (director.advance()) {
+                            currentAssault = director.currentAssault();
+                        }
+                    }
+                } else {
+                    // spawning phase
+                    if (director.hasPending()) {
+                        int alive = zombies.alive().size();
+                        int batchSize = Math.max(1, maxAlive / 4);
+                        while (director.hasPending() && alive < maxAlive) {
+                            WaveDirector.SpawnType type = director.consumeNext();
+                            if (type == null) break;
+                            ZombieType zt = toZombieType(type);
+                            double hm = director.currentHealthMultiplier();
+                            if (type == WaveDirector.SpawnType.BOSS) {
+                                zombies.spawn(zt, hm * (0.5 + 0.25 * Math.max(1, standingCount())));
+                            } else {
+                                zombies.spawn(zt, hm);
+                            }
+                            alive++;
+                        }
+                    }
+                    cullStragglers();
+                    // check group completion
+                    if (director.groupComplete()) {
+                        if (director.currentAssault() < director.groupCount()) {
+                            // start break before next group
+                            assaultBreakLeft = interAssaultBreakSeconds;
+                        } else {
+                            // night complete
+                            Match.Event evt = match.endNight();
+                            if (evt == Match.Event.WON) {
+                                advancements.recordAll(players.values().stream()
+                                        .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
+                                        Criterion.NIGHTS_SURVIVED, 1);
+                                advancements.recordAll(players.values().stream()
+                                        .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
+                                        Criterion.WINS, 1);
+                                end();
+                            } else if (evt == Match.Event.DAY_STARTED) {
+                                startDay();
+                            }
+                        }
+                    }
+                }
             }
-            if (nightSpawnDelayLeft == 0) {
-                spawnDrip();
-            }
-            cullStragglers();
         }
         int standing = dryRun ? 1
                 : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
 
         switch (match.second(match.shop() > 0)) {
             case NIGHT_STARTED -> startNight();
-            case DAY_STARTED -> startDay();
-            case WON -> {
-                // The winning night ends here, not in DAY_STARTED, so credit it explicitly.
-                advancements.recordAll(players.values().stream()
-                        .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
-                        Criterion.NIGHTS_SURVIVED, 1);
-                advancements.recordAll(players.values().stream()
-                        .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
-                        Criterion.WINS, 1);
-                end();
-            }
+            case DAY_STARTED -> {} // handled above
+            case WON -> {} // handled above
             case LOST -> end();
             case NONE -> {}
         }
@@ -382,20 +425,14 @@ public final class Game implements ZombieHooks {
     }
 
     /** The per-second drip: a pure count from the curve, capped by max-alive, drawn from the night's mix. */
-    private void spawnDrip() {
-        int total = match.nightSeconds(match.night());
-        int left = match.nightLeft();
-        int alive = zombies.alive().size();
-        int drip = SpawnCurve.count(match.night(), standingCount(), left, total);
-        for (int i = 0; i < drip && alive < maxAlive && !mix.isEmpty(); i++, alive++) {
-            zombies.spawn(mix.get(random.nextInt(mix.size())), healthMultiplier);
-        }
-        // Respect max-alive: if the horde is at the cap the boss waits for a free slot
-        // (bossesLeft stays set) instead of pushing the count past the configured limit.
-        if (bossesLeft > 0 && total - left >= total / 2 && alive < maxAlive) {
-            zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, standingCount())));
-            bossesLeft--;
-        }
+    private ZombieType toZombieType(WaveDirector.SpawnType type) {
+        return switch (type) {
+            case WALKER -> ZombieType.WALKER;
+            case CLIMBER -> ZombieType.CLIMBER;
+            case RUNNER -> ZombieType.RUNNER;
+            case BOMBER -> ZombieType.BOMBER;
+            case BOSS -> ZombieType.BOSS;
+        };
     }
 
     /** Glow then remove zombies that stopped making progress; a boss is relocated instead. */
@@ -404,7 +441,7 @@ public final class Game implements ZombieHooks {
             long idle = zombies.idleTicks(z);
             if (idle >= removeSeconds * 20L) {
                 if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
-                else { zombies.forget(z); z.remove(); }
+                else { zombies.forget(z); z.remove(); if (director != null) director.onDeath(); }
             } else {
                 z.setGlowing(idle >= glowSeconds * 20L); // clears again once it makes progress
             }
@@ -418,22 +455,17 @@ public final class Game implements ZombieHooks {
             zombies.clear();
             zombies.sunburn(false);
         }
-        nightSpawnDelayLeft = nightSpawnDelaySeconds;
         zombies.context(match.night(), modifier.name());
-        Wave wave = modifier.apply(Wave.of(match.night(), players.size()));
-        List<ZombieType> list = new ArrayList<>(
-                SpecialMix.apply(match.night(), wave.walkers(), disabledTypes(), random));
-        list.addAll(Collections.nCopies(wave.climbers(), ZombieType.CLIMBER));
-        list.addAll(Collections.nCopies(wave.runners(), ZombieType.RUNNER));
-        list.addAll(Collections.nCopies(wave.bombers(), ZombieType.BOMBER));
-        mix = list;
-        bossesLeft = wave.bosses();
-        healthMultiplier = wave.healthMultiplier();
+        director = WaveDirector.forNight(match.night(), players.size());
+        totalAssaults = director.groupCount();
+        currentAssault = 1;
+        assaultBreakLeft = 0;
+        healthMultiplier = director.currentHealthMultiplier();
         players.values().forEach(p -> closeShop(p.player));
         ready.clear();
         fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> arena.world().setTime(SkyTime.NIGHT));
-        announce("Night " + match.night(), modifier == Modifier.NONE ? wave.total() + " zombies"
-                : modifier.title + ": " + wave.total() + " zombies");
+        announce("Night " + match.night(), "Assault 1/" + totalAssaults + " — " + AssaultPlan.totalZombies(match.night(), players.size()) + " zombies"
+                + (modifier == Modifier.NONE ? "" : " (" + modifier.title + ")"));
         applyFog();
     }
 
@@ -522,7 +554,7 @@ public final class Game implements ZombieHooks {
     private void end() {
         fogVisuals.clearAll();
         zombies.clear();
-        mix = List.of();
+        // mix removed
         boolean victory = match.outcome() == Match.Outcome.VICTORY;
         String title = victory ? "You survived" : "Game over";
         String subtitle = victory ? "All nights cleared" : "The base was destroyed";
@@ -979,6 +1011,11 @@ public final class Game implements ZombieHooks {
         if (reward <= 0) return;
         wallet.add(killer.getUniqueId(), reward);
         hud.notice(killer, Notices.Priority.NORMAL, Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
+    }
+
+    @Override
+    public void onZombieDeath() {
+        if (director != null) director.onDeath();
     }
 
     static void setAttribute(Player player, Attribute attribute, double value) {

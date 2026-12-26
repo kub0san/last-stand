@@ -49,7 +49,15 @@ public final class Match {
             nightLeft = nightSeconds(night);
             return Event.NIGHT_STARTED;
         }
-        if (--nightLeft > 0) return Event.NONE;
+        // NIGHT phase: do not auto-complete by timer. Night ends via endNight().
+        if (nightLeft > 0) nightLeft--;
+        return Event.NONE;
+    }
+
+    /** Called by the Wave Director when the final assault group is resolved.
+     *  @return DAY_STARTED or WON event */
+    public Event endNight() {
+        if (phase != Phase.NIGHT) return Event.NONE;
         if (night >= nights) {
             phase = Phase.RESULTS;
             outcome = Outcome.VICTORY;
