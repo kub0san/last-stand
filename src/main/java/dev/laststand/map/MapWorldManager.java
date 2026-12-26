@@ -156,8 +156,8 @@ public final class MapWorldManager {
 
     private boolean isProtectedWorld(String name) {
         if (SERVER_WORLDS.contains(name.toLowerCase(java.util.Locale.ROOT))) return true;
-        String hub = plugin.getConfig().getString("hub.world");
-        if (hub != null && hub.equalsIgnoreCase(name)) return true;
+        String lobby = plugin.getConfig().getString("lobby.world");
+        if (lobby != null && lobby.equalsIgnoreCase(name)) return true;
         World loaded = Bukkit.getWorld(name);
         if (loaded != null && !hasMarker(loaded.getWorldFolder())) return true;
         return false;

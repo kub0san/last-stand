@@ -222,16 +222,25 @@ public class StateStore {
         return yaml.getString(PENDING_RECOVERY + "." + id);
     }
 
-    /** Puts a saved inventory back by slot, with its location and game mode.
-     *
-     * <p>Returns false when the world is unavailable or the teleport fails, so the caller keeps
-     * the backup. On a teleport failure the inventory has already been restored; retrying will
-     * re-apply it and then remove the backup only once the teleport succeeds.
-     */
     public boolean apply(Player player, SavedPlayer saved) {
         World world = saved.world() == null ? null : worlds.resolve(saved.world());
-        // Unknown or unloaded world: the entry is incomplete, so leave the player untouched.
-        if (world == null) return false;
+        Location target = world == null ? null : new Location(world, saved.x(), saved.y(), saved.z(), saved.yaw(), saved.pitch());
+        return applyTo(player, saved, target);
+    }
+
+    /** Puts a saved inventory back by slot, restores mode, and teleports to the given destination.
+     *
+     * <p>A null destination uses the saved location. Returns false when the destination is
+     * unavailable or the teleport fails, so the caller keeps the backup. On a teleport failure the
+     * inventory has already been restored; retrying will re-apply it and then remove the backup only
+     * once the teleport succeeds.
+     */
+    public boolean apply(Player player, SavedPlayer saved, Location destination) {
+        return destination == null ? apply(player, saved) : applyTo(player, saved, destination);
+    }
+
+    private boolean applyTo(Player player, SavedPlayer saved, Location destination) {
+        if (destination == null || destination.getWorld() == null) return false;
         int size = player.getInventory().getSize();
         for (Integer slot : saved.items().keySet()) {
             if (slot == null || slot < 0 || slot >= size) return false;
@@ -241,8 +250,7 @@ public class StateStore {
         saved.items().forEach((slot, item) -> {
             if (slot >= 0 && slot < size) player.getInventory().setItem(slot, item);
         });
-        Location target = new Location(world, saved.x(), saved.y(), saved.z(), saved.yaw(), saved.pitch());
-        if (!player.teleport(target)) return false;
+        if (!player.teleport(destination)) return false;
         player.setGameMode(saved.mode());
         return true;
     }

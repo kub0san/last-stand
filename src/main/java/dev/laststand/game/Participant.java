@@ -70,9 +70,20 @@ final class Participant {
      *         removal write failed). The caller should keep retrying on the next join.
      */
     boolean restore() {
-        if (inventory == null) return true;
+        return restoreTo(null);
+    }
+
+    /**
+     * Restores inventory/mode and teleports to {@code destination} when provided, otherwise to the
+     * saved pre-match location.
+     */
+    boolean restoreTo(Location destination) {
+        if (inventory == null) {
+            if (destination != null) return player.teleport(destination);
+            return true;
+        }
         StateStore.SavedPlayer saved = snapshot();
-        if (!store.apply(player, saved)) return false;
+        if (!store.apply(player, saved, destination)) return false;
         if (!store.removePlayer(player.getUniqueId())) return false;
         inventory = null;
         return true;

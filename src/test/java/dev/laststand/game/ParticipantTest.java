@@ -75,6 +75,41 @@ class ParticipantTest {
     }
 
     @Test
+    void restoreToLobbyUsesDestinationAndKeepsBackupOnFailure() {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        Participant p = new Participant(player.player, store);
+        assertTrue(p.save());
+        p.clearInventory();
+
+        World lobbyWorld = world("laststand_lobby");
+        Location lobby = new Location(lobbyWorld, 0.5, 64, 0.5);
+        player.teleportOk = false;
+        assertFalse(p.restoreTo(lobby), "a failed lobby teleport must keep the backup");
+        assertNotNull(store.player(player.id));
+        assertEquals(lobby, player.teleportedTo);
+
+        player.teleportOk = true;
+        assertTrue(p.restoreTo(lobby), "the retry should restore to the lobby and remove the backup");
+        assertNull(store.player(player.id));
+        assertEquals(lobby, player.teleportedTo);
+    }
+
+    @Test
+    void recoveryUsesExplicitDestination() {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+
+        Location lobby = new Location(world("laststand_lobby"), 0.5, 64, 0.5);
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-a");
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player, lobby));
+        assertEquals(lobby, player.teleportedTo);
+        assertNull(store.player(player.id));
+        assertNull(store.pendingBootId(player.id));
+    }
+
+    @Test
     void keepsBackupWhenWorldIsUnloaded() {
         Parts parts = parts();
         StateStore store = new StateStore(parts.file(), parts.logger(), name -> null);
@@ -220,9 +255,13 @@ class ParticipantTest {
     }
 
     private static World world() {
+        return world("world");
+    }
+
+    private static World world(String name) {
         return (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[]{World.class},
                 (proxy, method, args) -> {
-                    if (method.getName().equals("getName")) return "world";
+                    if (method.getName().equals("getName")) return name;
                     if (method.getDeclaringClass() == Object.class) {
                         switch (method.getName()) {
                             case "toString": return "FakeWorld";
@@ -243,6 +282,7 @@ class ParticipantTest {
         final World world = world();
         final Location location = new Location(world, 10, 64, 30, 90f, 0f);
         boolean teleportOk = true;
+        Location teleportedTo;
         GameMode mode = GameMode.SURVIVAL;
         final Player player;
         final FakeInventory inventory = new FakeInventory();
@@ -300,7 +340,7 @@ class ParticipantTest {
                 case "getUniqueId": return owner.id;
                 case "getInventory": return owner.inventory.inventory();
                 case "getLocation": return owner.location;
-                case "teleport": return owner.teleportOk;
+                case "teleport": owner.teleportedTo = (Location) args[0]; return owner.teleportOk;
                 case "getGameMode": return owner.mode;
                 case "setGameMode": owner.mode = (GameMode) args[0]; return null;
                 case "setHealth": case "setFoodLevel": case "setFireTicks":

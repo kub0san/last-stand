@@ -29,6 +29,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
@@ -36,8 +37,12 @@ import org.bukkit.inventory.PlayerInventory;
 
 public final class GameListener implements Listener {
     private final Game game;
+    private final LobbyService lobby;
 
-    public GameListener(Game game) { this.game = game; }
+    public GameListener(Game game, LobbyService lobby) {
+        this.game = game;
+        this.lobby = lobby;
+    }
 
     /** Blocks friendly fire, attacks by downed players, damage to hanging decorations and
      * damage to active players by non-participants. */
@@ -196,6 +201,14 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) { game.leave(e.getPlayer()); }
 
+    /** Non-participants respawn in the dedicated lobby rather than the server's primary world. */
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent e) {
+        if (!game.inMatch(e.getPlayer().getUniqueId())) {
+            e.setRespawnLocation(lobby.spawn());
+        }
+    }
+
     /** A reconnect after a crash gets its saved state back without running a command. */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onJoin(PlayerJoinEvent e) {
@@ -209,6 +222,13 @@ public final class GameListener implements Listener {
                     NamedTextColor.RED));
             return;
         }
-        game.welcome(e.getPlayer());
+        Player player = e.getPlayer();
+        // Lobby presence and match participation are separate: only active participants
+        // remain where they are; everyone else is routed to the dedicated lobby.
+        if (!game.inMatch(player.getUniqueId()) && !lobby.teleport(player)) {
+            player.sendMessage(Component.text("Could not send you to the lobby. Contact an admin.",
+                    NamedTextColor.RED));
+        }
+        game.welcome(player);
     }
 }

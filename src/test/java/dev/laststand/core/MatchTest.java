@@ -27,6 +27,8 @@ class MatchTest {
         assertEquals(Match.Event.NIGHT_STARTED, m.second(1));
         assertEquals(84, m.nightLeft());
         assertEquals(Match.Event.WON, tick(m, 84));
+        assertEquals(Match.Phase.RESULTS, m.phase());
+        assertEquals(Match.Outcome.VICTORY, m.outcome());
         assertFalse(m.running());
     }
 
@@ -35,6 +37,8 @@ class MatchTest {
         Match team = match(15, 1, 100);
         team.start();
         assertEquals(Match.Event.LOST, team.second(0));
+        assertEquals(Match.Phase.RESULTS, team.phase());
+        assertEquals(Match.Outcome.DEFEAT, team.outcome());
 
         Match shop = match(15, 1, 10);
         shop.start();
@@ -44,6 +48,7 @@ class MatchTest {
         shop.damageShop(50);
         assertEquals(0, shop.shop());
         assertEquals(Match.Event.LOST, shop.second(1)); // loss beats the night running on
+        assertEquals(Match.Outcome.DEFEAT, shop.outcome());
     }
 
     @Test
@@ -77,6 +82,7 @@ class MatchTest {
         m.damageShop(5); // ignored by day, shop stays at max
         m.reset();
         assertEquals(Match.Phase.LOBBY, m.phase());
+        assertNull(m.outcome());
         assertEquals(0, m.night());
         assertEquals(0, m.dayLeft());
         assertEquals(0, m.nightLeft());
@@ -107,14 +113,16 @@ class MatchTest {
         assertEquals(Match.Event.WON, tick(won, 60));
         assertEquals(Match.Event.NONE, won.second(1));
         assertEquals(Match.Event.NONE, won.second(0));
-        assertEquals(Match.Phase.WON, won.phase());
+        assertEquals(Match.Phase.RESULTS, won.phase());
+        assertEquals(Match.Outcome.VICTORY, won.outcome());
 
         Match lost = match(15, 1, 100);
         lost.start();
         assertEquals(Match.Event.LOST, lost.second(0));
         assertEquals(Match.Event.NONE, lost.second(0));
         assertEquals(Match.Event.NONE, lost.second(1));
-        assertEquals(Match.Phase.LOST, lost.phase());
+        assertEquals(Match.Phase.RESULTS, lost.phase());
+        assertEquals(Match.Outcome.DEFEAT, lost.outcome());
     }
 
     @Test

@@ -11,6 +11,7 @@ import dev.laststand.core.HudLines;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
 import dev.laststand.core.ReviveRule;
+import dev.laststand.core.ResultsLines;
 import dev.laststand.core.Rewards;
 import dev.laststand.core.Rounds;
 import dev.laststand.core.ShopRules;
@@ -48,6 +49,7 @@ public final class Game implements ZombieHooks {
     private final Arena arena;
     private final ZombieSpawner zombies;
     private final StateStore store;
+    private final LobbyService lobby;
     private final RecoveryCoordinator recovery;
     private final Match match;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
@@ -82,14 +84,19 @@ public final class Game implements ZombieHooks {
     private AmmoBox ammoBox;
     /** Ammo of players who left mid-match, so rejoining is not a free refill. */
     private final Map<UUID, Map<String, Rounds>> savedAmmo = new HashMap<>();
+    /** Session-only results statistics, reset with every match. */
+    private final Map<UUID, Integer> sessionKills = new HashMap<>();
+    private final Map<UUID, Integer> sessionRevives = new HashMap<>();
+    private final int resultsSeconds;
     private BuildPieces buildPieces;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store,
-                AdvancementPacketSender advancementPackets, FogVisuals fogVisuals) {
+                AdvancementPacketSender advancementPackets, FogVisuals fogVisuals, LobbyService lobby) {
         this.plugin = plugin;
         this.arena = arena;
         this.zombies = zombies;
         this.store = store;
+        this.lobby = lobby;
         this.fogVisuals = fogVisuals;
         this.recovery = new RecoveryCoordinator(store, UUID.randomUUID().toString());
         this.hud = new Hud(plugin);
@@ -114,6 +121,7 @@ public final class Game implements ZombieHooks {
         glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
         removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
         nightSpawnDelaySeconds = cfg.getInt("match.night-spawn-delay-seconds", 10);
+        resultsSeconds = Math.max(1, cfg.getInt("match.results-seconds", 10));
         // player spawn is derived from the active map definition
     }
 
@@ -153,51 +161,30 @@ public final class Game implements ZombieHooks {
 
     // ---- lobby ----
 
-    public boolean join(Player player) {
+    /** @return null on success, otherwise the reason the player was not added */
+    public String join(Player player) {
         UUID id = player.getUniqueId();
-        if (players.containsKey(id)) return false;
+        if (players.containsKey(id)) return "You are already in the match";
+        if (match.phase() != Match.Phase.LOBBY) {
+            return "A match is already running; wait in the lobby for the next one";
+        }
         // State left by a crash: give it back before the normal join flow saves it again.
         RecoveryCoordinator.Result recovered = restoreLeftover(player);
         if (recovered != RecoveryCoordinator.Result.OK) {
             if (recovered == RecoveryCoordinator.Result.PENDING) {
-                player.sendMessage(Component.text("Your inventory is still being recovered. Please try again shortly; if this persists, contact an admin.",
-                        NamedTextColor.RED));
-            } else {
-                player.sendMessage(Component.text("Your saved inventory could not be restored. Contact an admin.",
-                        NamedTextColor.RED));
+                return "Your inventory is still being recovered. Please try again shortly; if this persists, contact an admin.";
             }
-            return false;
+            return "Your saved inventory could not be restored. Contact an admin.";
         }
-        Participant p = new Participant(player, store);
-        if (match.running()) {
-            // Persist first: only clear the live inventory once the backup is on disk.
-            if (!p.save()) {
-                player.sendMessage(Component.text("Could not save your inventory, so you were not added to the match.",
-                        NamedTextColor.RED));
-                return false;
-            }
-            p.clearInventory();
-            p.stand(arena.playerSpawn(), 20);
-            players.put(id, p);
-            participantIds.add(id);
-            p.give(kit());
-            arsenal.apply(player, savedAmmo.getOrDefault(id, Map.of()));
-            if (granted.add(id)) {
-                wallet.add(id, nightBonus * (match.night() - 1)); // catch up
-            }
-            if (match.phase() == Match.Phase.NIGHT) goOut(p.player);
-            hud.enter(player);
-            hud.update(state());
-            return true;
-        }
-        players.put(id, p);
+        players.put(id, new Participant(player, store));
         participantIds.add(id);
-        return true;
+        return null;
     }
 
-    /** Gives back state left by a crash. @return OK only when the backup was applied and removed */
+    /** Gives back state left by a crash and sends the player to the lobby.
+     * @return OK only when the backup was applied and removed */
     public RecoveryCoordinator.Result restoreLeftover(Player player) {
-        return recovery.recover(player);
+        return recovery.recover(player, lobby.spawn());
     }
 
     /** The essentials, once per player. */
@@ -225,7 +212,7 @@ public final class Game implements ZombieHooks {
         ammoBox.cancel(player.getUniqueId());
         if (match.phase() != Match.Phase.LOBBY) {
             if (match.running()) savedAmmo.put(player.getUniqueId(), arsenal.snapshot(player));
-            boolean restored = p.restore();
+            boolean restored = p.restoreTo(lobby.spawn());
             // Restore lobby attributes/health even if the backup removal failed, as before;
             // the backup itself is kept and retried on the next join.
             p.normal();
@@ -288,6 +275,8 @@ public final class Game implements ZombieHooks {
         match.start();
         ready.clear();
         savedAmmo.clear();
+        sessionKills.clear();
+        sessionRevives.clear();
         arsenal.clear();
         ammoBox.reset();
         players.values().forEach(this::enter);
@@ -323,6 +312,8 @@ public final class Game implements ZombieHooks {
         if (skorpion != null) skorpion.clear();
         if (arsenal != null) arsenal.clear();
         savedAmmo.clear();
+        sessionKills.clear();
+        sessionRevives.clear();
         mix = List.of();
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
@@ -331,7 +322,7 @@ public final class Game implements ZombieHooks {
         if (match.phase() != Match.Phase.LOBBY) {
             players.values().forEach(p -> {
                 hud.leave(p.player);
-                boolean restored = p.restore();
+                boolean restored = p.restoreTo(lobby.spawn());
                 p.normal();
                 p.heal();
                 if (!restored) {
@@ -381,9 +372,9 @@ public final class Game implements ZombieHooks {
                 advancements.recordAll(players.values().stream()
                         .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
                         Criterion.WINS, 1);
-                end("You survived", "All nights cleared");
+                end();
             }
-            case LOST -> end("Game over", match.shop() <= 0 ? "The shop was destroyed" : "The team went down");
+            case LOST -> end();
             case NONE -> {}
         }
         nameBosses();
@@ -527,12 +518,34 @@ public final class Game implements ZombieHooks {
         return disabled;
     }
 
-    private void end(String title, String subtitle) {
+    /** Enters RESULTS, shows the summary, and returns everyone to the lobby after results-seconds. */
+    private void end() {
         fogVisuals.clearAll();
         zombies.clear();
         mix = List.of();
+        boolean victory = match.outcome() == Match.Outcome.VICTORY;
+        String title = victory ? "You survived" : "Game over";
+        String subtitle = victory ? "All nights cleared"
+                : match.shop() <= 0 ? "The base was destroyed" : "The team went down";
         announce(title, subtitle);
-        endingIn = 10;
+
+        int totalKills = sessionKills.values().stream().mapToInt(Integer::intValue).sum();
+        int totalRevives = sessionRevives.values().stream().mapToInt(Integer::intValue).sum();
+        List<ResultsLines.PlayerStat> stats = players.values().stream()
+                .map(p -> new ResultsLines.PlayerStat(p.player.getName(),
+                        sessionKills.getOrDefault(p.player.getUniqueId(), 0),
+                        sessionRevives.getOrDefault(p.player.getUniqueId(), 0)))
+                .toList();
+        List<String> lines = ResultsLines.lines(new ResultsLines.Summary(victory, match.night(), match.nights(),
+                match.shop(), match.shopMax(), totalKills, totalRevives, stats));
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            NamedTextColor color = i == 0 ? (victory ? NamedTextColor.GOLD : NamedTextColor.RED) : NamedTextColor.GRAY;
+            Component message = Component.text(line, color);
+            players.values().forEach(p -> p.player.sendMessage(message));
+            plugin.getLogger().info(line);
+        }
+        endingIn = resultsSeconds;
     }
 
     // ---- night modifiers ----
@@ -771,6 +784,7 @@ public final class Game implements ZombieHooks {
     }
 
     private void revived(Participant p, Participant helper) {
+        sessionRevives.merge(helper.player.getUniqueId(), 1, Integer::sum);
         advancements.record(helper.player, Criterion.REVIVES, 1);
         Location at = p.player.getLocation().add(0, 1, 0);
         World world = at.getWorld();
@@ -956,6 +970,7 @@ public final class Game implements ZombieHooks {
     @Override
     public void onKill(Player killer, ZombieType type) {
         if (match.running() && participant(killer) != null) {
+            sessionKills.merge(killer.getUniqueId(), 1, Integer::sum);
             advancements.record(killer, Criterion.FIRST_KILL, 1);
             advancements.record(killer, Criterion.KILLS, 1);
             if (type == ZombieType.BOSS) advancements.record(killer, Criterion.BOSS_KILLS, 1);

@@ -44,6 +44,7 @@ public final class HudLines {
                 lines.add("Zombies: " + s.zombiesLeft());
             }
             case DAY -> lines.add("Night in " + s.dayLeft() + "s");
+            case RESULTS -> lines.add("Results");
             default -> lines.add("Match over");
         }
         lines.add("Ready " + s.ready() + "/" + s.standing());

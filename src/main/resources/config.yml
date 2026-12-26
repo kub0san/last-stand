@@ -1,13 +1,16 @@
 # Last Stand global config. Map data lives in plugins/LastStand/maps/<id>/map.yml
 active-map: testmap
 
-hub:
-  world: world
-  x: 0
-  y: 64
-  z: 0
+lobby:
+  world: laststand_lobby   # dedicated persistent lobby world (never the survival overworld)
+  x: 0.5
+  y: 64.0
+  z: 0.5
+  yaw: 0.0
+  pitch: 0.0
 
 match:
+  results-seconds: 10      # results display before participants return to the lobby
   nights: 15
   day-seconds: 300
   night-base-seconds: 60    # night 1 length

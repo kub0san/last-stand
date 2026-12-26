@@ -79,6 +79,7 @@ class HudLinesTest {
             assertFalse(HudLines.tabHeader(s).isBlank(), phase.name());
             assertFalse(HudLines.tabFooter(s).isBlank(), phase.name());
         }
+        assertTrue(HudLines.sidebar(state(Match.Phase.RESULTS, "", List.of())).contains("Results"));
     }
 
     @Test

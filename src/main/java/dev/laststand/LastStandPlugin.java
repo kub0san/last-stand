@@ -12,6 +12,7 @@ import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
 import dev.laststand.game.FogVisuals;
 import dev.laststand.game.GameListener;
+import dev.laststand.game.LobbyService;
 import dev.laststand.game.ShopListener;
 import dev.laststand.map.MapDefinition;
 import dev.laststand.map.MapLifecycle;
@@ -55,10 +56,19 @@ public final class LastStandPlugin extends JavaPlugin {
     private AmmoBox ammoBox;
     private MapRegistry maps;
     private MapWorldManager worlds;
+    private LobbyService lobby;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        lobby = new LobbyService(this);
+        try {
+            lobby.validate();
+        } catch (IllegalStateException e) {
+            getLogger().severe("Lobby setup error: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         maps = new MapRegistry(this);
         maps.load(getConfig());
         worlds = new MapWorldManager(this);
@@ -77,6 +87,11 @@ public final class LastStandPlugin extends JavaPlugin {
             world = worlds.ensureWorld(def);
         } catch (Exception e) {
             getLogger().severe("Could not load map world for " + def.id() + ": " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        if (lobby.isLobbyWorld(def.worldName())) {
+            getLogger().severe("Lobby world '" + lobby.worldName() + "' cannot be the active arena map");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -124,7 +139,7 @@ public final class LastStandPlugin extends JavaPlugin {
         store.clearLeftoverBlocks(world);
         zombies = new ZombieSpawner(this, arena, modelManager);
         AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
-        game = new Game(this, arena, zombies, store, advancementPackets, fogVisuals);
+        game = new Game(this, arena, zombies, store, advancementPackets, fogVisuals, lobby);
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
         Arsenal arsenal = new Arsenal(this, game::canFire, game::notify);
@@ -154,7 +169,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new FlameListener(flame), this);
         getServer().getPluginManager().registerEvents(new HitscanListener(arsenal), this);
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
-        getServer().getPluginManager().registerEvents(new GameListener(game), this);
+        getServer().getPluginManager().registerEvents(new GameListener(game, lobby), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         getServer().getPluginManager().registerEvents(new AdvancementCleanupListener(advancementPackets), this);
@@ -172,14 +187,15 @@ public final class LastStandPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces);
+        MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces, lobby);
         CommandDeps deps = new CommandDeps(game, arena, zombies, maps, worlds, lifecycle, ammoBox, this);
         CommandManager commands = new CommandManager(deps);
         CommandDispatcher dispatcher = new CommandDispatcher(commands, this);
         var command = Objects.requireNonNull(getCommand("laststand"));
         command.setExecutor(dispatcher);
         command.setTabCompleter(dispatcher);
-        getLogger().info("Active map: " + def.id() + " (" + def.displayName() + ") world=" + world.getName());
+        getLogger().info("Active map: " + def.id() + " (" + def.displayName() + ") world=" + world.getName()
+                + " lobby=" + lobby.describe());
     }
 
     @Override

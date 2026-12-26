@@ -548,14 +548,14 @@ Do not consider a stage complete based only on a clean build. The lifecycle and 
 
 This document describes the intended direction; the repository currently differs in several important places. These differences are migration work, not reasons to discard the existing foundation.
 
-- The current match phases are LOBBY, DAY, NIGHT, WON, and LOST. They need to evolve into an explicit session/results lifecycle.
-- The current match rule treats zero standing participants as a defeat condition. This conflicts with base-first survival.
+- Stage 1 is implemented: match phases are LOBBY, DAY, NIGHT and RESULTS (with victory/defeat outcome), a validated dedicated `lobby.*` world routes non-participants on join/respawn, late joins are refused, and normal/stop/leave/recovery restoration returns participants to the lobby with a chat results summary.
+- The current match rule still treats zero standing participants as a defeat condition. This conflicts with base-first survival and is Stage 2 work.
 - The current zombie system uses a per-second spawn drip from a night composition. This must be replaced by sequential assault accounting.
 - The current modifier roll selects a modifier on eligible non-boss nights rather than using a 25% chance, and it skips every fifth round rather than guaranteeing a modifier there.
 - The current shop requires an emerald token and has a small flat menu. It needs a categorized catalogue and item-detail management flow.
 - The current build-piece implementation already has previews and wall/ramp/floor placement; it should be evolved, not rewritten without evidence.
 - BetterModel integration, zombie emergence, profile persistence, map definitions, and durable inventory recovery are valuable foundations to preserve.
-- The current hub configuration defaults to the primary world, and plugin startup does not establish a separately validated lobby world. This is central to Issue #68.
-- The current participant restoration path can restore the saved pre-match location. Normal game completion must instead route participants to the configured lobby.
+- Lobby configuration now uses `lobby.*` and fails startup on a missing, primary or unloaded lobby world; there is no fallback to the survival overworld.
+- Participant restoration now teleports to the configured lobby on normal completion, stop, leave and crash recovery; the durable backup is removed only after the restore succeeds.
 
 The implementation agent should inspect the current code and tests before making changes, preserve working behavior, and update this document when an approved design decision changes.

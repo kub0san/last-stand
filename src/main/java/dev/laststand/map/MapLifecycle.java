@@ -4,6 +4,7 @@ import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
+import dev.laststand.game.LobbyService;
 import dev.laststand.store.StateStore;
 import dev.laststand.zombie.ZombieSpawner;
 import java.io.File;
@@ -28,10 +29,11 @@ public final class MapLifecycle {
     private final MapWorldManager worlds;
     private final AdvancementLockout lockout;
     private final BuildPieces buildPieces;
+    private final LobbyService lobby;
 
     public MapLifecycle(JavaPlugin plugin, Arena arena, ZombieSpawner zombies, Game game, StateStore store,
                         MapRegistry registry, MapWorldManager worlds, AdvancementLockout lockout,
-                        BuildPieces buildPieces) {
+                        BuildPieces buildPieces, LobbyService lobby) {
         this.plugin = plugin;
         this.arena = arena;
         this.zombies = zombies;
@@ -41,12 +43,14 @@ public final class MapLifecycle {
         this.worlds = worlds;
         this.lockout = lockout;
         this.buildPieces = buildPieces;
+        this.lobby = lobby;
     }
 
     public synchronized String activate(String requestedId) {
         if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
         MapDefinition next = registry.get(requestedId);
         if (next == null) return "Unknown map: " + requestedId;
+        if (lobby.isLobbyWorld(next.worldName())) return "Lobby world cannot be activated as an arena map";
 
         MapDefinition oldDef = arena.definition();
         World oldWorld = arena.world();
@@ -135,10 +139,14 @@ public final class MapLifecycle {
             return "Soft reset complete (no pristine world source found for " + def.id() + "; add maps/" + def.id() + "/world or pristine.zip for full restoration)";
         }
 
-        World hub = hubWorld();
-        if (hub == null) return "Regeneration aborted: configured hub world is not loaded";
-        if (hub.equals(oldWorld)) return "Regeneration aborted: hub world cannot be the active map world";
-        Location evac = hub.getSpawnLocation().add(0.5, 1, 0.5);
+        Location evac;
+        try {
+            evac = lobby.spawn();
+        } catch (IllegalStateException e) {
+            return "Regeneration aborted: configured lobby world is not loaded";
+        }
+        World lobbyWorld = evac.getWorld();
+        if (lobbyWorld.equals(oldWorld)) return "Regeneration aborted: lobby world cannot be the active map world";
 
         EvacResult evacResult = evacuate(new ArrayList<>(oldWorld.getPlayers()), evac);
         if (!evacResult.ok()) return "Regeneration aborted: " + evacResult.error() + " (old map intact)";
@@ -167,7 +175,7 @@ public final class MapLifecycle {
             store.clearLeftoverBlocks(restored);
             lockout.rebind(restored);
             worlds.commitRestore(def); // delete backup only after successful load/rebind
-            return "Regenerated map " + def.id() + " from pristine source (players were evacuated to " + hub.getName() + ")";
+            return "Regenerated map " + def.id() + " from pristine source (players were evacuated to " + lobbyWorld.getName() + ")";
         } catch (Exception e) {
             String detail = e.getMessage();
             try {
@@ -186,14 +194,6 @@ public final class MapLifecycle {
                         + " / runtime: " + restoreErr.getMessage();
             }
         }
-    }
-
-    private World hubWorld() {
-        String name = plugin.getConfig().getString("hub.world", "world");
-        World hub = Bukkit.getWorld(name);
-        if (hub != null) return hub;
-        plugin.getLogger().warning("Configured hub.world '" + name + "' is not loaded; regeneration needs an explicit hub world");
-        return null;
     }
 
     private void teardownRuntime(World world) {

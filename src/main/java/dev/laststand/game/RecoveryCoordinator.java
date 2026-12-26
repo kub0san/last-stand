@@ -2,6 +2,7 @@ package dev.laststand.game;
 
 import dev.laststand.store.StateStore;
 import java.util.UUID;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 /**
@@ -24,6 +25,10 @@ public final class RecoveryCoordinator {
     }
 
     public Result recover(Player player) {
+        return recover(player, null);
+    }
+
+    public Result recover(Player player, Location destination) {
         UUID id = player.getUniqueId();
         StateStore.SavedPlayer saved = store.player(id);
         String pendingBoot = store.pendingBootId(id);
@@ -40,7 +45,7 @@ public final class RecoveryCoordinator {
             }
             return Result.PENDING;
         }
-        if (!store.apply(player, saved)) return Result.FAILED;
+        if (!store.apply(player, saved, destination)) return Result.FAILED;
         if (!store.markRecoveryPending(id, bootId)) return Result.FAILED;
         if (store.removePlayer(id)) {
             store.clearRecoveryPending(id);

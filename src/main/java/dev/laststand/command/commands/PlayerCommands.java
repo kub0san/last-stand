@@ -14,9 +14,9 @@ public final class PlayerCommands {
                 .playerOnly(true)
                 .handler(ctx -> {
                     Player p = ctx.requirePlayer();
-                    boolean ok = d.game().join(p);
-                    if (ok) ctx.success("Done: join");
-                    else ctx.error("Nothing to do");
+                    String refusal = d.game().join(p);
+                    if (refusal == null) ctx.success("Done: join");
+                    else ctx.error(refusal);
                 })
                 .build();
     }

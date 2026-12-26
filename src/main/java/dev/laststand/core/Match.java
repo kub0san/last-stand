@@ -2,12 +2,14 @@ package dev.laststand.core;
 
 /** The match state machine. Driven once per second; no Bukkit types. */
 public final class Match {
-    public enum Phase { LOBBY, DAY, NIGHT, WON, LOST }
+    public enum Phase { LOBBY, DAY, NIGHT, RESULTS }
+    public enum Outcome { VICTORY, DEFEAT }
     public enum Event { NONE, NIGHT_STARTED, DAY_STARTED, WON, LOST }
 
     private final int nights, daySeconds, shopMax;
     private final int nightBase, nightGrowth, nightMax;
     private Phase phase = Phase.LOBBY;
+    private Outcome outcome;
     private int night, dayLeft, nightLeft, shop;
 
     public Match(int nights, int daySeconds, int shopMax,
@@ -37,7 +39,8 @@ public final class Match {
     public Event second(int standing) {
         if (!running()) return Event.NONE;
         if (standing <= 0 || shop <= 0) {
-            phase = Phase.LOST;
+            phase = Phase.RESULTS;
+            outcome = Outcome.DEFEAT;
             return Event.LOST;
         }
         if (phase == Phase.DAY) {
@@ -48,7 +51,8 @@ public final class Match {
         }
         if (--nightLeft > 0) return Event.NONE;
         if (night >= nights) {
-            phase = Phase.WON;
+            phase = Phase.RESULTS;
+            outcome = Outcome.VICTORY;
             return Event.WON;
         }
         night++;
@@ -71,6 +75,7 @@ public final class Match {
     public void skipDay() { if (phase == Phase.DAY) dayLeft = 1; }
     public void reset() {
         phase = Phase.LOBBY;
+        outcome = null;
         night = 0;
         dayLeft = 0;
         nightLeft = 0;
@@ -78,6 +83,8 @@ public final class Match {
     }
     public boolean running() { return phase == Phase.DAY || phase == Phase.NIGHT; }
     public Phase phase() { return phase; }
+    /** Victory or defeat once the match reaches RESULTS; null before then. */
+    public Outcome outcome() { return outcome; }
     public int night() { return night; }
     public int nights() { return nights; }
     public int dayLeft() { return dayLeft; }
