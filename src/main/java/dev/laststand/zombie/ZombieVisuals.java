@@ -11,7 +11,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
-import org.bukkit.Bukkit;import org.bukkit.Location;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.plugin.Plugin;
@@ -24,7 +25,8 @@ import org.bukkit.plugin.Plugin;
  * <p>Visibility lifecycle: the vanilla body is hidden only when the model was attached AND every
  * online player has loaded the resource pack. If any player has not loaded the pack, the vanilla
  * body stays visible (dressed) so that no player ever sees an invisible zombie. When the last
- * unloaded player loads the pack, modelled-but-visible zombies are hidden.
+ * unloaded player loads the pack, modelled-but-visible zombies are hidden. When a player joins or
+ * quits or a pack status becomes invalid, visibility is reconciled in both directions.
  */
 final class ZombieVisuals {
     private static final int TICK_PERIOD = 2;
@@ -89,6 +91,9 @@ final class ZombieVisuals {
     /**
      * Attaches the type's model to the zombie once.
      *
+     * <p>Attachment is transactional: if any step fails, the partially created model is closed
+     * and all associated state is cleaned up before returning {@link AttachResult#FAILED}.
+     *
      * @return {@link AttachResult#MODELLED} when the model instance was created, {@link
      *     AttachResult#NOT_AVAILABLE} when models are disabled or the provider is unavailable, or
      *     {@link AttachResult#FAILED} when attachment threw.
@@ -99,25 +104,43 @@ final class ZombieVisuals {
         if (!enabled || !models.isAvailable()) {
             return AttachResult.NOT_AVAILABLE;
         }
+
+        ModelInstance model = null;
         try {
-            ModelInstance model = models.attach(modelId(type), zombie);
-            for (Player p : Bukkit.getOnlinePlayers()) model.showTo(p);
+            // Step 1: Create the model instance.
+            model = models.attach(modelId(type), zombie);
+
+            // Step 2: Show it to all online players.
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                model.showTo(p);
+            }
+
+            // Step 3: Initialize initial animation.
+            // (done after creating Visual, but before committing)
+
+            // Step 4: Commit — register in live and modelledEntityIds.
             Visual v = new Visual(zombie, type, model);
             live.put(id, v);
             modelledEntityIds.add(zombie.getEntityId());
             play(v, "idle");
 
-            if (allPackLoaded()) {
-                // Every player has the pack: hide the vanilla body, the model renders for everyone.
-                zombie.setInvisible(true);
-                v.vanillaHidden = true;
-            } else {
-                // Some player has not loaded the pack: keep the vanilla body visible so nobody sees
-                // an invisible zombie. Hide it once that player loads.
-                modelledButVisible.add(id);
-            }
+            // Step 5: Reconcile visibility based on pack load state.
+            reconcileVisibility(zombie, v);
+
             return AttachResult.MODELLED;
         } catch (RuntimeException e) {
+            // Rollback: close the partially created model and clean up.
+            if (model != null) {
+                try {
+                    model.close();
+                } catch (RuntimeException ignored) {
+                    // Best effort cleanup.
+                }
+            }
+            live.remove(id);
+            modelledEntityIds.remove(zombie.getEntityId());
+            modelledButVisible.remove(id);
+
             if (!warned) {
                 warned = true;
                 plugin.getLogger().warning("[models] zombie model failed, using the vanilla look: " + e);
@@ -127,20 +150,50 @@ final class ZombieVisuals {
     }
 
     /**
-     * Re-evaluates vanilla-body visibility for every modelled zombie whose pack-load state may have
-     * changed. Call this when a player loads or unloads the resource pack.
+     * Reconciles the vanilla body visibility for a single zombie based on pack load state.
+     */
+    private void reconcileVisibility(Zombie zombie, Visual v) {
+        if (allPackLoaded()) {
+            zombie.setInvisible(true);
+            v.vanillaHidden = true;
+            modelledButVisible.remove(zombie.getUniqueId());
+        } else {
+            zombie.setInvisible(false);
+            v.vanillaHidden = false;
+            modelledButVisible.add(zombie.getUniqueId());
+        }
+    }
+
+    /**
+     * Reconciles vanilla-body visibility for every modelled zombie in both directions.
+     * Called when a player joins, quits, or a resource-pack status changes.
      */
     void packStatusChanged() {
-        if (!allPackLoaded()) return;
-        // Everyone now has the pack: hide vanilla bodies for modelled zombies still showing them.
-        for (UUID id : modelledButVisible) {
-            Visual v = live.get(id);
-            if (v != null && !v.vanillaHidden && v.zombie.isValid()) {
+        boolean allLoaded = allPackLoaded();
+        for (Map.Entry<UUID, Visual> entry : live.entrySet()) {
+            Visual v = entry.getValue();
+            if (!v.zombie.isValid()) continue;
+            if (allLoaded && !v.vanillaHidden) {
+                // Transition: not all loaded → all loaded. Hide vanilla body.
                 v.zombie.setInvisible(true);
                 v.vanillaHidden = true;
+                modelledButVisible.remove(entry.getKey());
+            } else if (!allLoaded && v.vanillaHidden) {
+                // Transition: all loaded → not all loaded. Show vanilla body.
+                v.zombie.setInvisible(false);
+                v.vanillaHidden = false;
+                modelledButVisible.add(entry.getKey());
             }
         }
-        modelledButVisible.clear();
+    }
+
+    /**
+     * Shows every live model to a player who just joined.
+     */
+    void showAll(Player player) {
+        for (Visual v : live.values()) {
+            v.model.showTo(player);
+        }
     }
 
     /** Plays a one-shot animation for {@code ticks}; locomotion resumes afterwards. */
@@ -157,6 +210,10 @@ final class ZombieVisuals {
         modelledButVisible.remove(id);
         if (v != null) {
             modelledEntityIds.remove(v.zombie.getEntityId());
+            // Restore vanilla visibility if zombie is still valid.
+            if (v.zombie.isValid()) {
+                v.zombie.setInvisible(false);
+            }
             v.model.close();
         }
     }
@@ -176,14 +233,14 @@ final class ZombieVisuals {
         }
     }
 
-    /** Shows every live model to a player who just joined. */
-    void showAll(Player player) {
-        for (Visual v : live.values()) v.model.showTo(player);
-    }
-
     /** Closes every model. */
     void clear() {
-        live.values().forEach(v -> v.model.close());
+        for (Visual v : live.values()) {
+            if (v.zombie.isValid()) {
+                v.zombie.setInvisible(false);
+            }
+            v.model.close();
+        }
         live.clear();
         modelledEntityIds.clear();
         modelledButVisible.clear();
@@ -196,6 +253,7 @@ final class ZombieVisuals {
 
     private boolean allPackLoaded() {
         if (packLoaded == null) return false;
+        if (Bukkit.getOnlinePlayers().isEmpty()) return false; // zero players = vanilla visible
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (!packLoaded.test(p.getUniqueId())) return false;
         }

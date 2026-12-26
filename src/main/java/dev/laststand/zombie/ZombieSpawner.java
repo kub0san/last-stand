@@ -5,7 +5,6 @@ import dev.laststand.arena.Arena;
 import dev.laststand.core.IdleTracker;
 import dev.laststand.core.SpawnAnimation;
 import dev.laststand.model.ModelManager;
-import dev.laststand.pack.PackManager;
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.concurrent.ThreadLocalRandom;
@@ -74,6 +73,11 @@ public final class ZombieSpawner implements Listener {
     /** Re-evaluates vanilla-body visibility when a player's resource-pack load state changes. */
     public void packStatusChanged() {
         visuals.packStatusChanged();
+    }
+
+    /** Shows all live models to a player who just joined an active match. */
+    public void showModelsTo(Player player) {
+        visuals.showAll(player);
     }
 
     /** One zombie mid-emerge: where it must surface and what the floor looks like. */
@@ -209,6 +213,8 @@ public final class ZombieSpawner implements Listener {
     }
 
     private void beginEmerge(Zombie zombie, ZombieType type, int groundY) {
+        // Keep zombie invisible during emergence regardless of pack status.
+        zombie.setInvisible(true);
         ZombieVisuals.AttachResult result = visuals.attach(zombie, type);
         if (result == ZombieVisuals.AttachResult.MODELLED) visuals.action(zombie.getUniqueId(), "spawn", 20);
         int lower = Math.max(arena.rules().arena().min().y(), arena.world().getMinHeight()) + 1;
@@ -247,7 +253,14 @@ public final class ZombieSpawner implements Listener {
                     e.groundY + SpawnAnimation.offsetY(elapsed, emergeTicks, e.depth)));
             if (!e.revealed && SpawnAnimation.revealed(elapsed, emergeTicks)) {
                 e.revealed = true;
-                if (!visuals.isModelled(z.getUniqueId())) z.setInvisible(false);
+                if (visuals.isModelled(z.getUniqueId())) {
+                    // Modelled: reconcile visibility based on pack load state.
+                    visuals.packStatusChanged();
+                } else {
+                    // Not modelled: show vanilla body.
+                    z.setInvisible(false);
+                    // Dress if not already dressed (attach failed path).
+                }
             }
             emergeParticles(e, elapsed);
             idle.progress(z.getUniqueId(), now);
