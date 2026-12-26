@@ -676,6 +676,13 @@ public final class Game implements ZombieHooks {
                 && item.getItemMeta().getPersistentDataContainer().has(shopKey, PersistentDataType.BYTE);
     }
 
+    boolean inShopRange(Player player) {
+        Participant p = participant(player);
+        if (p == null) return false;
+        return player.getWorld().equals(arena.world())
+                && player.getLocation().distanceSquared(arena.core()) <= shopRange * shopRange;
+    }
+
     private int price(ShopItem item) {
         if (item == ShopItem.AMMO) return ammoLot(Integer.MAX_VALUE) * ammoPrice();
         return Math.max(0, plugin.getConfig().getInt("shop.prices." + item.name().toLowerCase(Locale.ROOT), item.price));
@@ -1080,7 +1087,7 @@ public final class Game implements ZombieHooks {
         boolean standing = p != null && p.state == Participant.State.STANDING;
         Gun gun = arsenal.gun(held);
         return BindRules.decide(standing, gun == null ? null : gun.spec(), arsenal.rounds(held),
-                ammoBox.aimedAt(player), isShopToken(held));
+                ammoBox.aimedAt(player), inShopRange(player), match.phase() == Match.Phase.DAY);
     }
 
     /** The offhand is a bind surface: anything that still reached it goes back to storage, or the floor. */

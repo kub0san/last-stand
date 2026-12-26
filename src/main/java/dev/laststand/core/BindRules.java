@@ -15,9 +15,11 @@ public final class BindRules {
      * @param spec     the held gun's numbers, or null when no gun is held
      * @param rounds   what that gun holds, ignored when {@code spec} is null
      * @param atBox    the player is in range of the ammo box and looking at it
+     * @param inShopRange whether the player is in shop range
+     * @param duringDay whether it is currently daytime
      */
     public static Decision decide(boolean standing, AmmoSpec spec, Rounds rounds, boolean atBox,
-                                  boolean tokenHeld) {
+                                   boolean inShopRange, boolean duringDay) {
         if (!standing) return Decision.NONE;
         if (spec != null) {
             if (atBox && rounds.missing(spec) > 0) return new Decision(Action.REFILL, "F: refill");
@@ -25,7 +27,7 @@ public final class BindRules {
             if (rounds.magazine() >= spec.magazine()) return new Decision(Action.NONE, "F: magazine full");
             return new Decision(Action.NONE, "No reserve ammo - use the ammo box");
         }
-        if (tokenHeld) return new Decision(Action.SHOP, "F: shop");
+        if (inShopRange && duringDay) return new Decision(Action.SHOP, "F: open shop");
         return Decision.NONE;
     }
 }
