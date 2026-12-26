@@ -270,7 +270,7 @@ public final class Game implements ZombieHooks {
         if (match.phase() != Match.Phase.LOBBY) return "A match is already running";
         if (players.isEmpty() && !dry) return "Nobody has joined";
         if (arena.world().getDifficulty() == Difficulty.PEACEFUL) return "Difficulty is peaceful";
-        if (!hasRequiredStartingWeapon(m9 != null && m9.enabled())) {
+        if (!hasRequiredStartingWeapon(m9 != null, m9 != null && m9.enabled())) {
             return "M9 must be enabled (weapons.m9.enabled) for the M9-only starting loadout";
         }
         // Persist every pre-match inventory in one atomic write before clearing any of them.
@@ -671,8 +671,8 @@ public final class Game implements ZombieHooks {
     }
 
     /** Package-private testable prerequisite for the M9-only starting loadout. */
-    static boolean hasRequiredStartingWeapon(boolean m9Enabled) {
-        return m9Enabled;
+    static boolean hasRequiredStartingWeapon(boolean m9Present, boolean m9Enabled) {
+        return m9Present && m9Enabled;
     }
 
     /** Starting gear: M9 only. Everything else is bought in the shop. */
@@ -770,13 +770,26 @@ public final class Game implements ZombieHooks {
 
     /** Returns true when the requested shop item can actually be delivered. */
     boolean isShopItemAvailable(ShopItemDef def) {
-        return switch (def.id()) {
-            case "m1911" -> m1911 != null && m1911.enabled();
-            case "skorpion" -> skorpion != null && skorpion.enabled();
-            case "grenade_launcher" -> grenade != null && grenade.enabled();
-            case "m203" -> m203 != null && m203.enabled();
-            case "flamethrower" -> flame != null && flame.enabled();
-            case "build_tool" -> buildPieces != null && buildPieces.enabled();
+        return isShopItemAvailableById(def.id(),
+                m1911 != null && m1911.enabled(),
+                skorpion != null && skorpion.enabled(),
+                grenade != null && grenade.enabled(),
+                m203 != null && m203.enabled(),
+                flame != null && flame.enabled(),
+                buildPieces != null && buildPieces.enabled());
+    }
+
+    /** Package-private testable mapping from item ID to weapon/tool enabled state. */
+    static boolean isShopItemAvailableById(String id, boolean m1911Enabled, boolean skorpionEnabled,
+                                           boolean grenadeEnabled, boolean m203Enabled,
+                                           boolean flameEnabled, boolean buildPiecesEnabled) {
+        return switch (id) {
+            case "m1911" -> m1911Enabled;
+            case "skorpion" -> skorpionEnabled;
+            case "grenade_launcher" -> grenadeEnabled;
+            case "m203" -> m203Enabled;
+            case "flamethrower" -> flameEnabled;
+            case "build_tool" -> buildPiecesEnabled;
             default -> true;
         };
     }

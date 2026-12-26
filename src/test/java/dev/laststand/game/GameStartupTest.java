@@ -7,12 +7,17 @@ import org.junit.jupiter.api.Test;
 class GameStartupTest {
 
     @Test
+    void startupRejectsMissingM9() {
+        assertFalse(Game.hasRequiredStartingWeapon(false, false));
+    }
+
+    @Test
     void startupRejectsDisabledM9() {
-        assertFalse(Game.hasRequiredStartingWeapon(false));
+        assertFalse(Game.hasRequiredStartingWeapon(true, false));
     }
 
     @Test
     void startupAllowsEnabledM9() {
-        assertTrue(Game.hasRequiredStartingWeapon(true));
+        assertTrue(Game.hasRequiredStartingWeapon(true, true));
     }
 }
