@@ -68,4 +68,17 @@ class PerkRulesTest {
         assertEquals(100, PerkRules.ammoRestockCost(100, false));
         assertEquals(0, PerkRules.ammoRestockCost(0, true));
     }
+
+    @Test
+    void quartermasterOverflowStaysInIntRange() {
+        // baseCost above Integer.MAX_VALUE; discount applied in long, then clamped
+        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(3_000_000_000L, true));
+        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(3_000_000_000L, false));
+    }
+
+    @Test
+    void quartermasterDiscountExactAtLongBoundary() {
+        // 2.4B discounted = 1.92B, fits in int
+        assertEquals(1_920_000_000, PerkRules.ammoRestockCost(2_400_000_000L, true));
+    }
 }

@@ -66,11 +66,10 @@ public final class PerkRules {
      * Rounds upward so a positive transaction never becomes free
      * merely because of integer rounding.
      */
-    public static int ammoRestockCost(int baseCost, boolean enabled) {
-        int cost = Math.max(0, baseCost);
-        if (!enabled || cost == 0) return cost;
-
-        return (int) Math.min(Integer.MAX_VALUE,
-                ((long) cost * 80 + 99) / 100);
+    public static int ammoRestockCost(long baseCost, boolean enabled) {
+        long cost = Math.max(0L, baseCost);
+        if (!enabled || cost == 0) return (int) Math.min(Integer.MAX_VALUE, cost);
+        long discounted = (cost * 80 + 99) / 100;
+        return (int) Math.min(Integer.MAX_VALUE, discounted);
     }
 }

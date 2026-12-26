@@ -68,6 +68,33 @@ class PerkProfileTest {
     }
 
     @Test
+    void completeIsFalseWhenPerkIsWrongCategory() {
+        PerkProfile profile = new PerkProfile();
+        profile.select(PerkCategory.OFFENSE, "off_marksman");
+        profile.select(PerkCategory.DEFENSE, "off_marksman"); // offense perk in defense slot
+        profile.select(PerkCategory.ECONOMY, "econ_quartermaster");
+        assertFalse(profile.complete());
+    }
+
+    @Test
+    void completeIsFalseWhenPerkIdIsUnknown() {
+        PerkProfile profile = new PerkProfile();
+        profile.select(PerkCategory.OFFENSE, "off_marksman");
+        profile.select(PerkCategory.DEFENSE, "def_reinforced");
+        profile.select(PerkCategory.ECONOMY, "nonexistent_perk");
+        assertFalse(profile.complete());
+    }
+
+    @Test
+    void completeIsTrueWhenAllPerksMatchCategories() {
+        PerkProfile profile = new PerkProfile();
+        profile.select(PerkCategory.OFFENSE, "off_marksman");
+        profile.select(PerkCategory.DEFENSE, "def_reinforced");
+        profile.select(PerkCategory.ECONOMY, "econ_quartermaster");
+        assertTrue(profile.complete());
+    }
+
+    @Test
     void equalsAndHashCodeWorkForEqualSelections() {
         PerkProfile a = new PerkProfile();
         a.select(PerkCategory.OFFENSE, "off_marksman");

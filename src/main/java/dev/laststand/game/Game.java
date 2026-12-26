@@ -233,6 +233,7 @@ public final class Game implements ZombieHooks {
             // the backup itself is kept and retried on the next join.
             p.normal();
             p.heal();
+            p.restoreAttributes();
             if (!restored) {
                 plugin.getLogger().warning("Could not fully restore inventory for " + player.getUniqueId()
                         + "; the backup was kept and will be retried on the next join.");
@@ -346,8 +347,8 @@ public final class Game implements ZombieHooks {
                 hud.leave(p.player);
                 boolean restored = p.restoreTo(lobby.spawn());
                 p.normal();
-                p.restoreAttributes();
                 p.heal();
+                p.restoreAttributes();
                 if (!restored) {
                     plugin.getLogger().warning("Could not fully restore inventory for " + p.player.getUniqueId()
                             + "; the backup was kept and will be retried on the next join.");
@@ -740,7 +741,7 @@ public final class Game implements ZombieHooks {
         int price = ammoPrice();
         long baseCost = (long) units * price;
         int cost = quartermaster
-                ? PerkRules.ammoRestockCost((int) Math.min(Integer.MAX_VALUE, baseCost), true)
+                ? PerkRules.ammoRestockCost(baseCost, true)
                 : (int) Math.min(Integer.MAX_VALUE, baseCost);
 
         if (cost > wallet.balance(id)) return "Not enough money";
@@ -801,7 +802,7 @@ public final class Game implements ZombieHooks {
         int price = ammoPrice();
         long baseCost = (long) units * price;
         int cost = quartermaster
-                ? PerkRules.ammoRestockCost((int) Math.min(Integer.MAX_VALUE, baseCost), true)
+                ? PerkRules.ammoRestockCost(baseCost, true)
                 : (int) Math.min(Integer.MAX_VALUE, baseCost);
 
         if (cost > wallet.balance(id)) {

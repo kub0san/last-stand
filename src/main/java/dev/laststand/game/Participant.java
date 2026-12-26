@@ -183,13 +183,13 @@ final class Participant {
 
     /** Starts the Adrenaline damage-reduction window after a revive. */
     void grantAdrenaline() {
-        adrenalineExpiry = System.currentTimeMillis() + (PerkRules.ADRENALINE_DURATION_SECONDS * 1000L);
+        adrenalineExpiry = System.nanoTime() + (PerkRules.ADRENALINE_DURATION_SECONDS * 1_000_000_000L);
     }
 
     /** Decrements per-buff timers once per game second. No-op: expiry is time-based. */
     void tickPerkTimers() {}
 
-    boolean hasAdrenaline() { return System.currentTimeMillis() < adrenalineExpiry; }
+    boolean hasAdrenaline() { return System.nanoTime() < adrenalineExpiry; }
 
     void give(List<ItemStack> items) {
         items.forEach(i -> player.getInventory().addItem(i));
