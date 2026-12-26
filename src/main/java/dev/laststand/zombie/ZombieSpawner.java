@@ -494,6 +494,15 @@ public final class ZombieSpawner implements Listener {
         }
     }
 
+    /** Turns daylight burning on/off for every living zombie. Zombies spawn with it off so they
+     *  cannot burn before sunrise; sunrise enables it so the horde burns visibly instead of
+     *  being swept away by the cleanup. */
+    public void setBurnInDay(boolean burnInDay) {
+        for (Zombie zombie : alive.values()) {
+            if (zombie.isValid()) zombie.setShouldBurnInDay(burnInDay);
+        }
+    }
+
     /** Emerging zombies cannot be hurt: they are buried and defenceless. */
     @EventHandler
     public void onEmergeDamage(EntityDamageEvent e) {
