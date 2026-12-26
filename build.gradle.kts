@@ -19,7 +19,7 @@ dependencies {
     compileOnly("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
     // BetterModel: external model/animation engine (Paper plugin, required at runtime). API is
     // compile-only — the BetterModel plugin owns the implementation and its classloader.
-    compileOnly("io.github.toxicity188:bettermodel-bukkit-api:3.8.0")
+    compileOnly("io.github.toxicity188:bettermodel-bukkit-api:3.9.0")
     // Tests reference Bukkit types through PackManager; compileOnly is not on the test classpath.
     testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
     testImplementation("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
@@ -27,7 +27,7 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.mockito:mockito-core:5.14.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testRuntimeOnly("io.github.toxicity188:bettermodel-bukkit-api:3.8.0")
+    testRuntimeOnly("io.github.toxicity188:bettermodel-bukkit-api:3.9.0")
 }
 
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
