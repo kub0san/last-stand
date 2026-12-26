@@ -25,17 +25,29 @@ import java.util.Objects;
 public final class BetterModelAssetLoader {
 
     /** Bundled default models, relative to the plugin's {@code models/} folder. */
-    public static final List<String> BUNDLED =
-            List.of(
-                    "laststand/zombie.bbmodel",
-                    "laststand/boss.bbmodel",
-                    "laststand/flame_jet.bbmodel",
-                    "laststand/explosion_blast.bbmodel",
-                    "laststand/muzzle_flash.bbmodel",
-                    "laststand/impact_spark.bbmodel",
-                    "laststand/tracer_m9.bbmodel",
-                    "laststand/tracer_m1911.bbmodel",
-                    "laststand/tracer_skorpion.bbmodel");
+    public static final List<String> BUNDLED = List.of(
+            "laststand/zombie_walker.bbmodel",
+            "laststand/zombie_climber.bbmodel",
+            "laststand/zombie_runner.bbmodel",
+            "laststand/zombie_bomber.bbmodel",
+            "laststand/zombie_boss.bbmodel",
+            "laststand/zombie_crawler.bbmodel",
+            "laststand/zombie_armored.bbmodel",
+            "laststand/zombie_spitter.bbmodel",
+            "laststand/zombie_boomer.bbmodel",
+            "laststand/zombie_toxic.bbmodel",
+            "laststand/zombie_longarm.bbmodel",
+            "laststand/zombie_riot.bbmodel",
+            "laststand/zombie_flamer.bbmodel",
+            "laststand/zombie_electric.bbmodel",
+            "laststand/zombie_guardian.bbmodel",
+            "laststand/flame_jet.bbmodel",
+            "laststand/explosion_blast.bbmodel",
+            "laststand/muzzle_flash.bbmodel",
+            "laststand/impact_spark.bbmodel",
+            "laststand/tracer_m9.bbmodel",
+            "laststand/tracer_m1911.bbmodel",
+            "laststand/tracer_skorpion.bbmodel");
 
     private static final String EXTENSION = ".bbmodel";
 

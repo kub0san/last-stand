@@ -47,6 +47,7 @@ hud:
   tab: true         # match summary header/footer and downed/out names
   notices: true     # transient action-bar events
 zombies:
+  models: true   # BetterModel zombie models; false = vanilla zombie look
   disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian
   spawn-animation-ticks: 20   # 0 = spawn instantly (old behaviour)
   step-height: 1.0           # walk up 1-block steps instead of jump-churning
