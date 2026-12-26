@@ -2,6 +2,8 @@ package dev.laststand.command.commands;
 
 import dev.laststand.command.CommandDeps;
 import dev.laststand.command.CommandNode;
+import dev.laststand.core.Match;
+import dev.laststand.game.PerkProfile;
 import org.bukkit.entity.Player;
 
 /** /laststand player commands: join, leave, ready, advancements. */
@@ -54,6 +56,22 @@ public final class PlayerCommands {
                 .handler(ctx -> {
                     Player p = ctx.requirePlayer();
                     d.game().openAdvancements(p);
+                })
+                .build();
+    }
+
+    public static CommandNode perk(CommandDeps d) {
+        return CommandNode.builder("perk")
+                .description("Open the perk selection menu (lobby only)")
+                .playerOnly(true)
+                .handler(ctx -> {
+                    Player p = ctx.requirePlayer();
+                    if (d.game().match().phase() != dev.laststand.core.Match.Phase.LOBBY) {
+                        ctx.error("Perks can only be selected in the lobby");
+                        return;
+                    }
+                    PerkProfile profile = d.game().profiles().loadPerks(p.getUniqueId());
+                    d.game().openPerkMenu(p, profile);
                 })
                 .build();
     }

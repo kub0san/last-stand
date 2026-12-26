@@ -2,6 +2,8 @@ package dev.laststand.store;
 
 import dev.laststand.core.AdvancementTracker;
 import dev.laststand.core.Criterion;
+import dev.laststand.core.PerkCategory;
+import dev.laststand.game.PerkProfile;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -18,8 +20,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 
 /**
- * Lifetime advancement progress per player, in profiles.yml. Survives crashes: the
- * unreadable file is kept aside instead of being overwritten. Main thread only.
+ * Lifetime advancement progress and perk selections per player, in profiles.yml.
+ * Survives crashes: the unreadable file is kept aside instead of being overwritten.
+ * Main thread only.
  */
 public final class ProfileStore {
     private final Plugin plugin;
@@ -64,6 +67,35 @@ public final class ProfileStore {
                 yaml.set(base + ".counters." + criterion.name(), count));
         List<String> unlocked = progress.unlocked().stream().sorted().toList();
         if (!unlocked.isEmpty()) yaml.set(base + ".unlocked", unlocked);
+        write();
+    }
+
+    /** Load the player's perk selections from profiles.yml. */
+    public PerkProfile loadPerks(UUID id) {
+        String base = "players." + id + ".perks";
+        var section = yaml.getConfigurationSection(base);
+        Map<PerkCategory, String> selections = new EnumMap<>(PerkCategory.class);
+        if (section != null) {
+            for (String key : section.getKeys(false)) {
+                try {
+                    PerkCategory cat = PerkCategory.valueOf(key);
+                    String perkId = section.getString(key);
+                    if (perkId != null) selections.put(cat, perkId);
+                } catch (IllegalArgumentException ignored) {
+                    // Unknown category, drop it
+                }
+            }
+        }
+        return new PerkProfile(selections);
+    }
+
+    /** Save the player's perk selections to profiles.yml. */
+    public void savePerks(UUID id, PerkProfile profile) {
+        String base = "players." + id + ".perks";
+        yaml.set(base, null);
+        for (Map.Entry<PerkCategory, String> entry : profile.selections().entrySet()) {
+            yaml.set(base + "." + entry.getKey().name(), entry.getValue());
+        }
         write();
     }
 

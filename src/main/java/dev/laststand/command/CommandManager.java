@@ -27,6 +27,7 @@ public final class CommandManager {
                 .child(PlayerCommands.leave(deps))
                 .child(PlayerCommands.ready(deps))
                 .child(PlayerCommands.advancements(deps))
+                .child(PlayerCommands.perk(deps))
                 .child(MatchCommands.group(deps))
                 .child(ZombieCommands.group(deps))
                 .child(MapCommands.group(deps))

@@ -21,6 +21,8 @@ final class Participant {
     private ItemStack[] inventory;
     private Location location;
     private GameMode mode;
+    /** Perk loadout snapshotted at match start; immutable during the match. */
+    private PerkProfile perkLoadout;
 
     Participant(Player player, StateStore store) {
         this.player = player;
@@ -62,6 +64,12 @@ final class Participant {
         this.location = save.location();
         this.mode = save.mode();
     }
+
+    /** Set the perk loadout snapshotted at match start. */
+    void setPerkLoadout(PerkProfile loadout) { this.perkLoadout = loadout; }
+
+    /** @return the snapshotted perk loadout, or null if not yet snapshotted */
+    PerkProfile perkLoadout() { return perkLoadout; }
 
     /**
      * Restores the last saved state and removes the backup only after the restore succeeded.

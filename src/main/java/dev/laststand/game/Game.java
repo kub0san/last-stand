@@ -27,6 +27,11 @@ import dev.laststand.core.WaveDirector;
 import dev.laststand.core.AssaultPlan;
 import dev.laststand.core.AssaultGroup;
 import dev.laststand.store.ProfileStore;
+import dev.laststand.core.PerkCategory;
+import dev.laststand.core.PerkDef;
+import dev.laststand.game.PerkCatalogue;
+import dev.laststand.game.PerkMenu;
+import dev.laststand.game.PerkProfile;
 import dev.laststand.store.StateStore;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.Flamethrower;
@@ -290,6 +295,11 @@ public final class Game implements ZombieHooks {
         arsenal.clear();
         ammoBox.reset();
         upgradeLevels.clear();
+        // Snapshot each player's perk loadout from their persistent profile.
+        players.values().forEach(p -> {
+            PerkProfile saved = profiles.loadPerks(p.player.getUniqueId());
+            p.setPerkLoadout(saved);
+        });
         players.values().forEach(this::enter);
         wallet.clear();
         granted.clear();
@@ -696,6 +706,8 @@ public final class Game implements ZombieHooks {
 
     Wallet wallet() { return wallet; }
 
+    public ProfileStore profiles() { return profiles; }
+
     int shopPrice(String id, int defaultPrice) {
         return plugin.getConfig().getInt("shop.prices." + id, defaultPrice);
     }
@@ -796,6 +808,16 @@ public final class Game implements ZombieHooks {
                   List<ShopItemDef> items) {
         player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), screen, category, item,
                 items, this::shopPrice).getInventory());
+    }
+
+    /** Open the perk selection menu for a lobby player. */
+    public void openPerkMenu(Player player, PerkProfile profile) {
+        player.openInventory(new PerkMenu(profile).getInventory());
+    }
+
+    /** Save a perk profile to the player's persistent profile. */
+    void savePerkProfile(Player player, PerkProfile profile) {
+        profiles.savePerks(player.getUniqueId(), profile);
     }
 
     /** @return helmet, chestplate, leggings, boots occupied, in that order */
