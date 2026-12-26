@@ -94,8 +94,7 @@ public final class WaveDirector {
         if (aliveInGroup > 0) aliveInGroup--;
     }
 
-    /** True when the current group has no pending spawns and no alive members
-     *  (and at least one was spawned). */
+    /** True when the current group has no pending spawns and no alive members. */
     public boolean groupComplete() {
         if (nightComplete) return true;
         return !hasPending() && aliveInGroup <= 0;

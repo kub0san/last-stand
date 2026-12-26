@@ -70,7 +70,7 @@ public final class Match {
     }
 
     public void damageShop(int amount) {
-        if (phase == Phase.NIGHT || phase == Phase.DAY) {
+        if (phase == Phase.NIGHT) {
             shop = Math.max(0, shop - amount);
         }
     }

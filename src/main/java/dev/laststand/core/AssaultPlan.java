@@ -95,6 +95,10 @@ public final class AssaultPlan {
 
     /** Total zombies across all groups (for HUD/announce). */
     public static int totalZombies(int night, int players) {
-        return groups(night, players).stream().mapToInt(AssaultGroup::total).sum();
+        return totalZombies(night, players, Modifier.NONE);
+    }
+
+    public static int totalZombies(int night, int players, Modifier modifier) {
+        return groups(night, players, modifier).stream().mapToInt(AssaultGroup::total).sum();
     }
 }

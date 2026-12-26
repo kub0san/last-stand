@@ -41,7 +41,6 @@ public final class HudLines {
         lines.add("Night " + s.night() + "/" + s.nights());
         switch (s.phase()) {
             case NIGHT -> {
-                lines.add("Night " + s.night() + "/" + s.nights());
                 if (s.totalAssaults() > 1) {
                     lines.add("Assault " + s.currentAssault() + "/" + s.totalAssaults());
                 }

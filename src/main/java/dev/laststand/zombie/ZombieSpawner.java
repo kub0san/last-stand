@@ -305,6 +305,7 @@ public final class ZombieSpawner implements Listener {
             idle.remove(z.getUniqueId());
             types.remove(z.getUniqueId());
             detachModel(z);
+            hooks.onZombieDeath();
             return true;
         });
         return alive.values();
@@ -313,12 +314,12 @@ public final class ZombieSpawner implements Listener {
     /** Drops a zombie the game removed itself: Entity#remove() fires no death event. */
     public void forget(Zombie zombie) {
         UUID id = zombie.getUniqueId();
+        boolean wasPresent = alive.remove(id) != null;
         emerging.remove(id);
-        alive.remove(id);
         idle.remove(id);
         types.remove(id);
         detachModel(zombie);
-        hooks.onZombieDeath();
+        if (wasPresent) hooks.onZombieDeath();
     }
 
     /** Vanilla looks that tell the specials apart. */

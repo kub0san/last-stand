@@ -357,18 +357,38 @@ public final class Game implements ZombieHooks {
         tickDowned();
         players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
+        // Check base destruction FIRST (priority over victory)
+        Match.Event baseCheck = match.second(match.shop() > 0);
+        if (baseCheck == Match.Event.LOST) {
+            end();
+            return;
+        }
+
         if (match.phase() == Match.Phase.NIGHT) {
-            // spawn batch from current assault group
-            if (director != null && !director.nightComplete()) {
+            // Check base destruction FIRST (priority over victory)
+            if (match.shop() <= 0) {
+                match.damageShop(0); // no-op, already 0
+            }
+            // Process Wave Director (only if base is still alive)
+            if (director != null && !director.nightComplete() && match.shop() > 0) {
                 if (assaultBreakLeft > 0) {
                     assaultBreakLeft--;
                     if (assaultBreakLeft == 0 && zombies.alive().isEmpty() && director.currentAssault() < director.groupCount()) {
                         director.advance();
                         currentAssault = director.currentAssault();
                     }
-                } else if (director.groupComplete() && director.currentAssault() < director.groupCount() && zombies.alive().isEmpty()) {
-                    director.advance();
-                    currentAssault = director.currentAssault();
+                } else if (director.groupComplete() && director.currentAssault() < director.groupCount()) {
+                    // group complete, start inter-assault break
+                    if (interAssaultBreakSeconds <= 0) {
+                        // zero delay: advance immediately
+                        if (zombies.alive().isEmpty()) {
+                            director.advance();
+                            currentAssault = director.currentAssault();
+                        }
+                    } else {
+                        // start countdown
+                        assaultBreakLeft = interAssaultBreakSeconds;
+                    }
                 }
 
                 if (assaultBreakLeft == 0 && !director.nightComplete() && director.hasPending()) {
@@ -400,9 +420,16 @@ public final class Game implements ZombieHooks {
                     cullStragglers();
                 }
 
-                if (director.groupComplete() && assaultBreakLeft == 0) {
+                if (director.groupComplete() && assaultBreakLeft == 0 && match.shop() > 0) {
                     if (director.currentAssault() < director.groupCount()) {
-                        assaultBreakLeft = interAssaultBreakSeconds;
+                        if (interAssaultBreakSeconds <= 0) {
+                            if (zombies.alive().isEmpty()) {
+                                director.advance();
+                                currentAssault = director.currentAssault();
+                            }
+                        } else {
+                            assaultBreakLeft = interAssaultBreakSeconds;
+                        }
                     } else {
                         Match.Event evt = match.endNight();
                         if (evt == Match.Event.WON) {
@@ -423,7 +450,7 @@ public final class Game implements ZombieHooks {
         int standing = dryRun ? 1
                 : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
 
-        switch (match.second(match.shop() > 0)) {
+        switch (baseCheck) {
             case NIGHT_STARTED -> startNight();
             case DAY_STARTED -> {} // handled above
             case WON -> {} // handled above
@@ -451,7 +478,7 @@ public final class Game implements ZombieHooks {
             long idle = zombies.idleTicks(z);
             if (idle >= removeSeconds * 20L) {
                 if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
-                else { zombies.forget(z); z.remove(); if (director != null) director.onDeath(); }
+                else { zombies.forget(z); z.remove(); }
             } else {
                 z.setGlowing(idle >= glowSeconds * 20L); // clears again once it makes progress
             }
@@ -481,7 +508,7 @@ public final class Game implements ZombieHooks {
         players.values().forEach(p -> closeShop(p.player));
         ready.clear();
         fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> arena.world().setTime(SkyTime.NIGHT));
-        announce("Night " + match.night(), "Assault 1/" + totalAssaults + " — " + AssaultPlan.totalZombies(match.night(), players.size()) + " zombies"
+        announce("Night " + match.night(), "Assault 1/" + totalAssaults + " — " + AssaultPlan.totalZombies(match.night(), players.size(), modifier) + " zombies"
                 + (modifier == Modifier.NONE ? "" : " (" + modifier.title + ")"));
         applyFog();
     }
@@ -1041,3 +1068,4 @@ public final class Game implements ZombieHooks {
         if (instance != null) instance.setBaseValue(value);
     }
 }
+
