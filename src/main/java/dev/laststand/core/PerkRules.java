@@ -65,11 +65,12 @@ public final class PerkRules {
      * Applies the discount to the complete transaction.
      * Rounds upward so a positive transaction never becomes free
      * merely because of integer rounding.
+     * Overflow-safe: never multiplies the full input before dividing.
      */
     public static int ammoRestockCost(long baseCost, boolean enabled) {
         long cost = Math.max(0L, baseCost);
         if (!enabled || cost == 0) return (int) Math.min(Integer.MAX_VALUE, cost);
-        long discounted = (cost * 80 + 99) / 100;
+        long discounted = cost - cost / 5; // 80% rounded up, equivalent to ceil(cost * 4 / 5)
         return (int) Math.min(Integer.MAX_VALUE, discounted);
     }
 }

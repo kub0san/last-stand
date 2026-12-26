@@ -190,4 +190,47 @@ class MatchTest {
         assertTrue(Wave.of(15, 4).total() > Wave.of(1, 4).total());
         assertTrue(Wave.of(1, 6).total() > Wave.of(1, 4).total());
     }
+
+    @Test
+    void repairShopRestoresDamagedBaseByDay() {
+        Match m = match(15, 1, 100);
+        m.start(); // DAY, shop=100
+        m.second(m.shop() > 0); // advance to NIGHT
+        m.damageShop(30); // shop=70
+        assertEquals(70, m.shop());
+        m.endNight(); // back to DAY
+        assertEquals(Match.Phase.DAY, m.phase());
+        assertTrue(m.repairShop(100));
+        assertEquals(100, m.shop());
+    }
+
+    @Test
+    void repairShopCapsAtMaximum() {
+        Match m = match(15, 1, 100);
+        m.start();
+        m.second(m.shop() > 0); // advance to NIGHT
+        m.damageShop(90); // shop=10
+        assertEquals(10, m.shop());
+        m.endNight(); // back to DAY
+        assertTrue(m.repairShop(100));
+        assertEquals(100, m.shop());
+    }
+
+    @Test
+    void repairShopRefusesWhenAlreadyFull() {
+        Match m = match(15, 60, 100);
+        m.start(); // DAY, shop=100
+        assertFalse(m.repairShop(100));
+        assertEquals(100, m.shop());
+    }
+
+    @Test
+    void repairShopRefusesAtNight() {
+        Match m = match(15, 1, 100);
+        m.start();
+        m.second(m.shop() > 0); // advance to NIGHT
+        assertEquals(Match.Phase.NIGHT, m.phase());
+        assertFalse(m.repairShop(100));
+        assertEquals(100, m.shop());
+    }
 }

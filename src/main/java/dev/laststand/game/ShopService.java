@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import dev.laststand.core.Ownership;
+import dev.laststand.core.Match;
 import dev.laststand.core.ShopOperation;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
@@ -35,13 +36,19 @@ public final class ShopService {
         if (def.ownership() == Ownership.SHARED) {
             switch (def.id()) {
                 case "repair" -> {
-                    if (!game.repairShop(100)) return new Result(false, "Shop already at full health");
+                    // Read-only check: the actual repair is applied once in applyShared after payment.
+                    if (game.match().phase() != Match.Phase.DAY
+                            || game.match().shop() >= game.match().shopMax()) {
+                        return new Result(false, "Shop already at full health");
+                    }
                 }
                 case "ammo" -> {
                     // handled below with special pricing
                 }
                 case "base_reinforce" -> {
-                    // handled as upgrade
+                    if (game.upgradeLevel("base_reinforce") >= 1) {
+                        return new Result(false, "Already reinforced");
+                    }
                 }
             }
         }

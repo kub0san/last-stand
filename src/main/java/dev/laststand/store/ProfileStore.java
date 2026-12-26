@@ -62,7 +62,9 @@ public final class ProfileStore {
 
     public void save(UUID id, AdvancementTracker.Progress progress) {
         String base = "players." + id;
-        yaml.set(base, null);
+        // Only clear advancement-related keys; preserve perks and any other player data.
+        yaml.set(base + ".counters", null);
+        yaml.set(base + ".unlocked", null);
         progress.counters().forEach((criterion, count) ->
                 yaml.set(base + ".counters." + criterion.name(), count));
         List<String> unlocked = progress.unlocked().stream().sorted().toList();

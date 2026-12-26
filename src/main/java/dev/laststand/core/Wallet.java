@@ -10,7 +10,16 @@ public final class Wallet {
 
     public int balance(UUID id) { return cash.getOrDefault(id, 0); }
 
-    public void add(UUID id, int amount) { cash.merge(id, Math.max(0, amount), Integer::sum); }
+    public void add(UUID id, int amount) {
+        amount = Math.max(0, amount);
+        if (amount == 0) return;
+        int current = balance(id);
+        if (current > Integer.MAX_VALUE - amount) {
+            cash.put(id, Integer.MAX_VALUE);
+        } else {
+            cash.put(id, current + amount);
+        }
+    }
 
     /** @return false, changing nothing, when the player cannot afford it */
     public boolean spend(UUID id, int price) {
