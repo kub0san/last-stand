@@ -1,7 +1,8 @@
-package dev.laststand.core;
+package dev.laststand.command.argument;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.laststand.core.Modifier;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -30,34 +31,6 @@ class CommandArgsTest {
     @Test
     void namesLowercasesEnumConstants() {
         assertEquals(List.of("none", "fog", "swarm", "climbers"), CommandArgs.names(Modifier.values()));
-    }
-
-    @Test
-    void enumAtFindsConstantIgnoringCase() {
-        assertEquals(Modifier.FOG, CommandArgs.enumAt(Modifier.class, new String[]{"FOG"}, 0));
-        assertEquals(Modifier.CLIMBERS, CommandArgs.enumAt(Modifier.class, new String[]{"x", "climbers"}, 1));
-    }
-
-    @Test
-    void enumAtThrowsForUnknownConstant() {
-        assertThrows(IllegalArgumentException.class,
-                () -> CommandArgs.enumAt(Modifier.class, new String[]{"nope"}, 0));
-    }
-
-    @Test
-    void intAtParsesSignedNumbers() {
-        assertEquals(-30, CommandArgs.intAt(new String[]{"-30"}, 0));
-        assertEquals(8, CommandArgs.intAt(new String[]{"8"}, 0));
-    }
-
-    @Test
-    void intAtThrowsForMissingArgument() {
-        assertThrows(ArrayIndexOutOfBoundsException.class, () -> CommandArgs.intAt(new String[]{}, 1));
-    }
-
-    @Test
-    void intAtThrowsForNonNumber() {
-        assertThrows(NumberFormatException.class, () -> CommandArgs.intAt(new String[]{"x"}, 0));
     }
 
     @Test

@@ -16,7 +16,7 @@
 ## Architecture (read before editing)
 - Entry point: `dev.laststand.LastStandPlugin` (`src/main/java/dev/laststand/LastStandPlugin.java`) — manually wires services/listeners on enable and tears them down on disable. No DI framework.
 - `dev.laststand.core` = pure Java, **no Bukkit/Paper** (package comment: "No Bukkit"). Put deterministic rules/parsing/math here and cover with unit tests.
-- Bukkit/Paper integration lives in `game/` (match state/HUD/shop/listeners), `arena/`, `weapon/`, `zombie/`, `map/`, `pack/`, `packet/`, `store/`, `ammo/`, `model/`. `DevCommand`/`Subcommand` handle `/laststand`.
+- Bukkit/Paper integration lives in `game/` (match state/HUD/shop/listeners), `arena/`, `weapon/`, `zombie/`, `map/`, `pack/`, `packet/`, `store/`, `ammo/`, `model/`. `dev.laststand.command` handles `/laststand`.
 - Map data is data-driven: runtime maps load from `plugins/LastStand/maps/<id>/map.yml` (`active-map` in global config selects). Old flat map keys / old setup commands are obsolete (see README).
 
 ## Tests
