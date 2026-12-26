@@ -13,6 +13,7 @@ import dev.laststand.game.Game;
 import dev.laststand.game.FogVisuals;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.LobbyService;
+import dev.laststand.game.PerkListener;
 import dev.laststand.game.ShopListener;
 import dev.laststand.map.MapDefinition;
 import dev.laststand.map.MapLifecycle;
@@ -171,6 +172,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
         getServer().getPluginManager().registerEvents(new GameListener(game, lobby), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
+        getServer().getPluginManager().registerEvents(new PerkListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         getServer().getPluginManager().registerEvents(new AdvancementCleanupListener(advancementPackets), this);
         packets = new PacketManager(getLogger(),
