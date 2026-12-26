@@ -361,7 +361,7 @@ public final class Game implements ZombieHooks {
         int standing = dryRun ? 1
                 : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
 
-        switch (match.second(standing)) {
+        switch (match.second(match.shop() > 0)) {
             case NIGHT_STARTED -> startNight();
             case DAY_STARTED -> startDay();
             case WON -> {
@@ -525,8 +525,7 @@ public final class Game implements ZombieHooks {
         mix = List.of();
         boolean victory = match.outcome() == Match.Outcome.VICTORY;
         String title = victory ? "You survived" : "Game over";
-        String subtitle = victory ? "All nights cleared"
-                : match.shop() <= 0 ? "The base was destroyed" : "The team went down";
+        String subtitle = victory ? "All nights cleared" : "The base was destroyed";
         announce(title, subtitle);
 
         int totalKills = sessionKills.values().stream().mapToInt(Integer::intValue).sum();

@@ -35,10 +35,10 @@ public final class Match {
         shop = shopMax;
     }
 
-    /** @param standing players on their feet */
-    public Event second(int standing) {
+    /** @param shopAlive whether the base shop is still intact */
+    public Event second(boolean shopAlive) {
         if (!running()) return Event.NONE;
-        if (standing <= 0 || shop <= 0) {
+        if (!shopAlive) {
             phase = Phase.RESULTS;
             outcome = Outcome.DEFEAT;
             return Event.LOST;
@@ -62,7 +62,13 @@ public final class Match {
     }
 
     public void damageShop(int amount) {
-        if (phase == Phase.NIGHT) shop = Math.max(0, shop - amount);
+        if (phase == Phase.NIGHT) {
+            shop = Math.max(0, shop - amount);
+            if (shop <= 0) {
+                phase = Phase.RESULTS;
+                outcome = Outcome.DEFEAT;
+            }
+        }
     }
 
     /** @return false if not by day or the shop is already full */
