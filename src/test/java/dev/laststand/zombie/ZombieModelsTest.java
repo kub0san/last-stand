@@ -42,6 +42,20 @@ class ZombieModelsTest {
                 }
             }
             assertTrue(hitbox, path + " needs a b_hitbox bounding box");
+            assertFalse(model.getAsJsonArray("textures").isEmpty(), path + " has no texture");
+            Set<String> bones = new HashSet<>();
+            collectBones(model.getAsJsonArray("outliner"), bones);
+            for (var a : model.getAsJsonArray("animations")) {
+                assertTrue(bones.containsAll(a.getAsJsonObject().getAsJsonObject("animators").keySet()), path);
+            }
+        }
+    }
+
+    private static void collectBones(com.google.gson.JsonArray nodes, Set<String> out) {
+        for (var node : nodes) {
+            if (!node.isJsonObject()) continue;
+            out.add(node.getAsJsonObject().get("uuid").getAsString());
+            collectBones(node.getAsJsonObject().getAsJsonArray("children"), out);
         }
     }
 }
