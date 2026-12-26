@@ -785,11 +785,14 @@ public final class Game implements ZombieHooks {
         return null;
     }
 
+    public void notice(Player player, String message) {
+        hud.notice(player, Notices.Priority.HIGH, Component.text(message));
+    }
+
     void openShop(Player player) {
         String refusal = shopRefusal(player);
         if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
-        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), this::price,
-                this::shopIcon).getInventory());
+        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopCatalogue.all()).getInventory());
     }
 
     void buy(Player player, ShopItem item) {
