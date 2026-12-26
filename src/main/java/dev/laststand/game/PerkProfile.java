@@ -33,11 +33,13 @@ public final class PerkProfile {
         return selections.containsValue(perkId);
     }
 
-    /** @return true when every category has a valid selection */
+    /** @return true when every category has a valid selection belonging to that category */
     public boolean complete() {
         for (PerkCategory cat : PerkCategory.values()) {
             String id = selections.get(cat);
-            if (!PerkCatalogue.allIds().contains(id)) return false;
+            if (id == null) return false;
+            PerkDef def = PerkCatalogue.byId(id).orElse(null);
+            if (def == null || def.category() != cat) return false;
         }
         return true;
     }

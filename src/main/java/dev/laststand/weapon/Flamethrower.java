@@ -1,7 +1,6 @@
 package dev.laststand.weapon;
 
 import dev.laststand.core.AmmoSpec;
-import dev.laststand.core.PerkRules;
 import dev.laststand.core.BurnCurve;
 import dev.laststand.core.FlameRules;
 import dev.laststand.core.HoldRule;
@@ -62,7 +61,6 @@ public final class Flamethrower implements Gun {
     private final Plugin plugin;
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
-    private final Predicate<Player> marksman;
     private final BiConsumer<Player, Component> notice;
     private final NamespacedKey weaponKey;
     private final Arsenal arsenal;
@@ -89,14 +87,13 @@ public final class Flamethrower implements Gun {
 
     public Flamethrower(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
                         BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal,
-                        WeaponVfx vfx, Predicate<Player> marksman) {
+                        WeaponVfx vfx) {
         this.arsenal = arsenal;
         this.effects = new ModelEffects(plugin, models);
         this.vfx = vfx;
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
-        this.marksman = marksman;
         this.notice = notice;
         var cfg = plugin.getConfig();
         weaponKey = new NamespacedKey(plugin, "weapon");
@@ -279,7 +276,7 @@ public final class Flamethrower implements Gun {
             double offAxis = delta.clone().subtract(dir.clone().multiply(along)).length();
             if (!FlameRules.coneHit(along, offAxis, range, spread)) continue;
             if (!hit.add(zombie.getUniqueId())) continue;
-            double dealt = PerkRules.rangedDamage(damage, marksman.test(player));
+            double dealt = damage;
             zombie.damage(dealt, player);
             zombie.setVelocity(zombie.getVelocity().add(dir.clone().multiply(knockback)));
             refreshBurn(zombie, applier, now);
@@ -316,8 +313,7 @@ public final class Flamethrower implements Gun {
             FlameFx.burn(zombie, BurnCurve.fade(burn.expiry - now, burnDurationTicks));
             double damage = FlameRules.damagePerInterval(burnDamagePerSecond, interval);
             Player applier = Bukkit.getPlayer(burn.applier);
-            boolean marks = applier != null && marksman.test(applier);
-            if (applier != null && applier.isOnline()) zombie.damage(PerkRules.rangedDamage(damage, marks), applier);
+            if (applier != null && applier.isOnline()) zombie.damage(damage, applier);
             else zombie.damage(damage);
         }
         if (burns.isEmpty() && burnTask != null) {

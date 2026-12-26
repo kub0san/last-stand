@@ -150,7 +150,7 @@ public final class LastStandPlugin extends JavaPlugin {
         GrenadeLauncher m203 = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
                 modelManager, arsenal, vfx, LauncherSpec.M203, game::hasDemolitionist);
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
-                modelManager, arsenal, vfx, game::hasMarksman);
+                modelManager, arsenal, vfx);
         HitscanGun m9 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
                 WeaponStyles.M9, "M9", Material.PAPER, false, game::hasMarksman);
         HitscanGun m1911 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,

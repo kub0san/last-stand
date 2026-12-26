@@ -24,12 +24,22 @@ final class Participant {
     private GameMode mode;
     /** Perk loadout snapshotted at match start; immutable during the match. */
     private PerkProfile perkLoadout;
-    /** Adrenaline damage-reduction ticks remaining, or 0. */
-    private int adrenalineTicks;
+    /** Original maximum-health attribute base value, captured before perk bonuses apply. */
+    private double originalMaxHealth = 20.0;
+    private boolean originalCaptured;
+    /** Adrenaline expiry millis, or 0 when not active. */
+    private long adrenalineExpiry;
 
     Participant(Player player, StateStore store) {
         this.player = player;
         this.store = store;
+    }
+
+    private void captureOriginalMaxHealth() {
+        if (originalCaptured) return;
+        var attr = player.getAttribute(Attribute.MAX_HEALTH);
+        if (attr != null) originalMaxHealth = attr.getBaseValue();
+        originalCaptured = true;
     }
 
     /**
@@ -149,12 +159,22 @@ final class Participant {
 
     /** Maximum health including Reinforced; also keeps the attribute in sync. */
     double maxHealth() {
-        return PerkRules.maximumHealth(20, has("def_reinforced"));
+        captureOriginalMaxHealth();
+        return PerkRules.maximumHealth(originalMaxHealth, has("def_reinforced"));
     }
 
     private void applyMaxHealth() {
+        captureOriginalMaxHealth();
         var attr = player.getAttribute(Attribute.MAX_HEALTH);
         if (attr != null) attr.setBaseValue(maxHealth());
+    }
+
+    /** Restores the player's original maximum-health attribute base value and clamps health. */
+    void restoreAttributes() {
+        captureOriginalMaxHealth();
+        var attr = player.getAttribute(Attribute.MAX_HEALTH);
+        if (attr != null) attr.setBaseValue(originalMaxHealth);
+        if (player.getHealth() > originalMaxHealth) player.setHealth(originalMaxHealth);
     }
 
     boolean has(String perkId) {
@@ -163,15 +183,13 @@ final class Participant {
 
     /** Starts the Adrenaline damage-reduction window after a revive. */
     void grantAdrenaline() {
-        adrenalineTicks = PerkRules.ADRENALINE_DURATION_SECONDS;
+        adrenalineExpiry = System.currentTimeMillis() + (PerkRules.ADRENALINE_DURATION_SECONDS * 1000L);
     }
 
-    /** Decrements per-buff timers once per game second. */
-    void tickPerkTimers() {
-        if (adrenalineTicks > 0) adrenalineTicks--;
-    }
+    /** Decrements per-buff timers once per game second. No-op: expiry is time-based. */
+    void tickPerkTimers() {}
 
-    boolean hasAdrenaline() { return adrenalineTicks > 0; }
+    boolean hasAdrenaline() { return System.currentTimeMillis() < adrenalineExpiry; }
 
     void give(List<ItemStack> items) {
         items.forEach(i -> player.getInventory().addItem(i));

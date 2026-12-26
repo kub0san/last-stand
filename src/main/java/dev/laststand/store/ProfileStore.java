@@ -91,9 +91,10 @@ public final class ProfileStore {
 
     /** Save the player's perk selections to profiles.yml. @return true when persisted */
     public boolean savePerks(UUID id, PerkProfile profile) {
+        PerkProfile sanitized = profile.sanitized();
         String base = "players." + id + ".perks";
         yaml.set(base, null);
-        for (Map.Entry<PerkCategory, String> entry : profile.selections().entrySet()) {
+        for (Map.Entry<PerkCategory, String> entry : sanitized.selections().entrySet()) {
             yaml.set(base + "." + entry.getKey().name(), entry.getValue());
         }
         return write();

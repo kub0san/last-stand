@@ -346,6 +346,7 @@ public final class Game implements ZombieHooks {
                 hud.leave(p.player);
                 boolean restored = p.restoreTo(lobby.spawn());
                 p.normal();
+                p.restoreAttributes();
                 p.heal();
                 if (!restored) {
                     plugin.getLogger().warning("Could not fully restore inventory for " + p.player.getUniqueId()
@@ -369,7 +370,6 @@ public final class Game implements ZombieHooks {
             return;
         }
         tickDowned();
-        players.values().forEach(p -> p.tickPerkTimers());
         players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
         // Check base destruction FIRST (priority over victory)
@@ -692,15 +692,27 @@ public final class Game implements ZombieHooks {
         return Math.max(0, plugin.getConfig().getInt("ammo.box.price-per-unit", 1));
     }
 
-    private int ammoLot(int cash) {
-        return ammoBox.supply().purchasable(plugin.getConfig().getInt("ammo.box.min-lot", 500), cash, ammoPrice());
+    private int purchasableAmmoUnits(UUID id, int cash) {
+        int maxUnits = ammoBox.supply().used();
+        int minLot = plugin.getConfig().getInt("ammo.box.min-lot", 500);
+        int lotCap = Math.max(minLot, ammoBox.supply().capacity() / 4);
+        int units = Math.min(maxUnits, lotCap);
+        if (units == 0) return 0;
+
+        int price = ammoPrice();
+        if (price <= 0) return units;
+
+        Participant p = players.get(id);
+        if (p != null && p.has("econ_quartermaster")) {
+            units = Math.min(units, (int) Math.min(Integer.MAX_VALUE, (long) cash * 100 / (price * 80L)));
+        } else {
+            units = Math.min(units, cash / price);
+        }
+        return Math.max(0, units);
     }
 
-    private int ammoRestockCost(UUID id, int units) {
-        int base = units * ammoPrice();
-        Participant p = players.get(id);
-        if (p != null && p.has("econ_quartermaster")) return PerkRules.ammoRestockCost(base, true);
-        return base;
+    private boolean canAfford(UUID id, int cost) {
+        return wallet.balance(id) >= cost;
     }
 
     PerkProfile loadout(Player p) {
@@ -720,9 +732,26 @@ public final class Game implements ZombieHooks {
     /** $1 per unit by default; buys as much of the lot as the player can pay for. */
     private String buyAmmo(UUID id) {
         if (ammoBox.supply().used() == 0) return "The ammo box is already full";
-        int lot = ammoLot(wallet.balance(id));
-        if (lot == 0) return "Not enough money";
-        wallet.spend(id, ammoRestockCost(id, ammoBox.restock(lot)));
+        int units = purchasableAmmoUnits(id, wallet.balance(id));
+        if (units == 0) return "Not enough money";
+
+        Participant p = players.get(id);
+        boolean quartermaster = p != null && p.has("econ_quartermaster");
+        int price = ammoPrice();
+        long baseCost = (long) units * price;
+        int cost = quartermaster
+                ? PerkRules.ammoRestockCost((int) Math.min(Integer.MAX_VALUE, baseCost), true)
+                : (int) Math.min(Integer.MAX_VALUE, baseCost);
+
+        if (cost > wallet.balance(id)) return "Not enough money";
+
+        // Charge first, restock only on successful payment
+        wallet.spend(id, cost);
+        int restocked = ammoBox.restock(units);
+        if (restocked == 0) {
+            wallet.add(id, cost);
+            return "The ammo box is already full";
+        }
         return null;
     }
 
@@ -761,12 +790,31 @@ public final class Game implements ZombieHooks {
             hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
             return;
         }
-        int lot = ammoLot(wallet.balance(id));
-        if (lot == 0) {
+        int units = purchasableAmmoUnits(id, wallet.balance(id));
+        if (units == 0) {
             hud.notice(player, Notices.Priority.HIGH, Component.text("Not enough money"));
             return;
         }
-        wallet.spend(id, ammoRestockCost(id, ammoBox.restock(lot)));
+
+        Participant p = players.get(id);
+        boolean quartermaster = p != null && p.has("econ_quartermaster");
+        int price = ammoPrice();
+        long baseCost = (long) units * price;
+        int cost = quartermaster
+                ? PerkRules.ammoRestockCost((int) Math.min(Integer.MAX_VALUE, baseCost), true)
+                : (int) Math.min(Integer.MAX_VALUE, baseCost);
+
+        if (cost > wallet.balance(id)) {
+            hud.notice(player, Notices.Priority.HIGH, Component.text("Not enough money"));
+            return;
+        }
+
+        wallet.spend(id, cost);
+        int restocked = ammoBox.restock(units);
+        if (restocked == 0) {
+            wallet.add(id, cost);
+            hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
+        }
     }
 
     int upgradePrice(String trackId, int level) {
