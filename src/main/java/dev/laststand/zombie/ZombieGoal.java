@@ -27,6 +27,7 @@ final class ZombieGoal implements Goal<Zombie> {
     private final ZombieType type;
     private final Arena arena;
     private final IdleTracker idle;
+    private final ZombieVisuals visuals;
     private final StuckDetector stuck = new StuckDetector(0.75, 60);
     private Player target;
     private long nextPath, nextAttack, nextClaw, nextShopHit;
@@ -42,13 +43,14 @@ final class ZombieGoal implements Goal<Zombie> {
     private boolean targetChanged = true;
 
     ZombieGoal(GoalKey<Zombie> key, Zombie zombie, ZombieType type, Arena arena,
-               ZombieHooks hooks, IdleTracker idle) {
+               ZombieHooks hooks, IdleTracker idle, ZombieVisuals visuals) {
         this.hooks = hooks;
         this.idle = idle;
         this.key = key;
         this.zombie = zombie;
         this.type = type;
-        this.abilities = new Abilities(zombie, type);
+        this.visuals = visuals;
+        this.abilities = new Abilities(zombie, type, visuals);
         this.arena = arena;
     }
 
@@ -100,6 +102,7 @@ final class ZombieGoal implements Goal<Zombie> {
             if (now >= nextAttack) {
                 nextAttack = now + 20;
                 zombie.swingMainHand();
+                visuals.action(zombie.getUniqueId(), "attack", 10);
                 zombie.attack(target);
                 idle.progress(zombie.getUniqueId(), now);
             }
@@ -111,6 +114,7 @@ final class ZombieGoal implements Goal<Zombie> {
             if (now >= nextShopHit) {
                 nextShopHit = now + 20;
                 zombie.swingMainHand();
+                visuals.action(zombie.getUniqueId(), "attack", 10);
                 hooks.hitShop(type.shopDamage);
                 idle.progress(zombie.getUniqueId(), now);
             }
@@ -221,6 +225,7 @@ final class ZombieGoal implements Goal<Zombie> {
         fuse = now + 40;
         zombie.getPathfinder().stopPathfinding();
         zombie.setGlowing(true);
+        visuals.action(zombie.getUniqueId(), "fuse", 40);
         arena.world().playSound(zombie.getLocation(), Sound.ENTITY_TNT_PRIMED, 1.5f, 1f);
     }
 
@@ -234,6 +239,7 @@ final class ZombieGoal implements Goal<Zombie> {
 
     private void claw(Block block) {
         zombie.swingMainHand();
+        visuals.action(zombie.getUniqueId(), "claw", 12);
         int needed = arena.toughness(block.getType());
         int hits = 0;
         for (int i = 0; i < type.claw; i++) hits = arena.placed().hit(Arena.pos(block));

@@ -173,6 +173,11 @@ public final class ModelManager {
         }
 
         @Override
+        public void showTo(org.bukkit.entity.Player player) {
+            if (!closed.get()) delegate.showTo(player);
+        }
+
+        @Override
         public void spawnFor(org.bukkit.entity.Player player) {
             if (!closed.get()) delegate.spawnFor(player);
         }

@@ -17,9 +17,9 @@ class BetterModelAssetLoaderTest {
     void discoversBundledZombieModel() throws Exception {
         Path models = Files.createTempDirectory("bettermodel-models");
         try (InputStream in = BetterModelAssetLoaderTest.class.getClassLoader()
-                .getResourceAsStream("models/laststand/zombie.bbmodel")) {
+                .getResourceAsStream("models/laststand/zombie_walker.bbmodel")) {
             assertTrue(in != null, "bundled zombie model must be on the test classpath");
-            Path target = models.resolve("laststand/zombie.bbmodel");
+            Path target = models.resolve("laststand/zombie_walker.bbmodel");
             Files.createDirectories(target.getParent());
             Files.copy(in, target);
         }
@@ -27,8 +27,8 @@ class BetterModelAssetLoaderTest {
         List<BetterModelAssetLoader.DiscoveredAsset> assets = BetterModelAssetLoader.discover(models);
 
         assertEquals(1, assets.size());
-        assertEquals(new ModelId("laststand", "zombie"), assets.get(0).id());
-        assertEquals("laststand_zombie", assets.get(0).id().betterModelName());
+        assertEquals(new ModelId("laststand", "zombie_walker"), assets.get(0).id());
+        assertEquals("laststand_zombie_walker", assets.get(0).id().betterModelName());
         assertTrue(assets.get(0).bytes().length > 0);
     }
 }
