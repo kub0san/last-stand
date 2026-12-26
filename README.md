@@ -11,7 +11,7 @@ A Paper zombie-defense minigame plugin. Players build defenses during the day, s
 
 Last Stand runs a single match on one configured arena. A match alternates between a build phase and a zombie night: during the day players place defenses and prepare, at night zombies keep spawning and path toward the shop core until sunrise. The match ends when the configured nights are survived, the shop is destroyed, or no player is left standing.
 
-Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/<id>/map.yml`. There is no database, and placed blocks and saved inventories persist to `plugins/LastStand/state.yml` so they survive a crash. The plugin is unreleased (version `0.1.0`).
+Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/<id>/map.yml`. There is no database. Placed-block snapshots are flushed to `plugins/LastStand/state.yml` every 100 ticks (5 seconds), so a hard crash can lose changes since the last successful flush. Pre-match player inventories are saved for recovery on join; in-match inventory changes are not continuously persisted. Clean shutdown and map transitions perform additional flushes. The plugin is unreleased (version `0.1.0`).
 
 ## Features
 
@@ -54,7 +54,7 @@ Build and test with the Gradle wrapper from the repository root:
 .\gradlew.bat test
 ```
 
-The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin and copies PacketEvents into `run/plugins` automatically (Last Stand requires it). It does not install BetterModel, which is the other hard dependency: put a compatible BetterModel build in `run/plugins` before the first `runServer` (the build does not fetch it):
+The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a local Paper `26.3` test server via the `run-paper` plugin. It does **not** install PacketEvents or BetterModel — both are hard dependencies that must be placed in `run/plugins` manually before the first `runServer` (the build does not fetch them). Install the full shaded PacketEvents server plugin (not the thin Maven artifact) and a compatible BetterModel build:
 
 ```powershell
 .\gradlew.bat runServer
@@ -70,20 +70,21 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | `/laststand leave` | Leave the match |
 | `/laststand ready` | Toggle ready to skip the rest of the day |
 | `/laststand advancements` | Open your advancement progress |
-| `/laststand start [dry]` | Start a match; `dry` runs without players (console-friendly) |
-| `/laststand stop` | Stop the current match |
-| `/laststand skip` | Skip the current day |
-| `/laststand modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
-| `/laststand status` | Show phase, night, shop health, map/world, placed blocks and live zombies |
-| `/laststand ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
-| `/laststand spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
-| `/laststand clear` | Remove all live zombies |
-| `/laststand reset` | Remove zombies and all player-placed blocks (lobby only) |
-| `/laststand regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
-| `/laststand map <list\|info\|select\|reload\|validate\|regenerate> [args]` | Manage data-driven maps (`info`/`validate` take an id, `select` takes an id) |
+| `/laststand match start [dry]` | Start a match; `dry` runs without players (console-friendly) |
+| `/laststand match stop` | Stop the current match |
+| `/laststand match skip` | Skip the current day |
+| `/laststand match status` | Show phase, night, shop health, map/world, placed blocks and live zombies |
+| `/laststand match modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
+| `/laststand zombies spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
+| `/laststand zombies clear` | Remove all live zombies |
+| `/laststand maps list\|info\|select\|reload\|validate\|regenerate [args]` | Manage data-driven maps (`info`/`validate` take an id, `select` takes an id) |
+| `/laststand arena ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
+| `/laststand arena reset` | Remove zombies and all player-placed blocks (lobby only) |
+| `/laststand arena regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
+| `/laststand debug ...` | Debug commands (item, zombie, map, night, shop, modifier, reset) |
 | `/laststand help [topic]` | List the subcommands/topics you can use, or show one |
 
-`/laststand map` subcommands: `list`, `info <id>`, `select <id>`, `reload`, `validate <id>`, and `regenerate` (restore/soft-reset the active map). Map selection/reload/validate/regenerate are admin actions; selecting a map or regenerating requires the lobby. Maps are loaded from `maps/<id>/map.yml`; `/laststand map select` changes `active-map`. There are no map-preset overwrite commands — edit the map file or select another map.
+`/laststand maps` subcommands: `list`, `info <id>`, `select <id>`, `reload`, `validate <id>`, and `regenerate` (restore/soft-reset the active map). Map selection/reload/validate/regenerate are admin actions; selecting a map or regenerating requires the lobby. Maps are loaded from `maps/<id>/map.yml`; `/laststand maps select` changes `active-map`. There are no map-preset overwrite commands — edit the map file or select another map.
 
 ## Permissions
 
@@ -122,7 +123,7 @@ objectives:
   core:
     at: [0, 100, 10]
     reach: 1.8
-  ammo-box: { at: [2, 100, 9], yaw: 180 }
+  ammo-box: { at: [0, 100, 5], yaw: 180 }
 player-spawns:
   - at: [0, 100, 7]
     yaw: 180
