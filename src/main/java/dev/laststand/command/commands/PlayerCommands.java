@@ -40,7 +40,9 @@ public final class PlayerCommands {
                 .playerOnly(true)
                 .handler(ctx -> {
                     Player p = ctx.requirePlayer();
-                    ctx.info(d.game().ready(p));
+                    String result = d.game().ready(p);
+                    if (result.startsWith("Ready ")) ctx.success(result);
+                    else ctx.error(result);
                 })
                 .build();
     }

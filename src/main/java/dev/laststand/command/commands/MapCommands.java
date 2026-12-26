@@ -76,7 +76,7 @@ public final class MapCommands {
                 .handler(ctx -> {
                     String id = ctx.args().getString("id");
                     String result = d.lifecycle().activate(id);
-                    if (result.startsWith("Active map:")) ctx.success(result);
+                    if (isSelectSuccess(result)) ctx.success(result);
                     else ctx.error(result);
                 })
                 .build();
@@ -120,10 +120,22 @@ public final class MapCommands {
                 .lobbyOnly(true)
                 .handler(ctx -> {
                     String result = d.lifecycle().regenerateActive();
-                    if (result.startsWith("Regenerated map")) ctx.success(result);
+                    if (isRegenerateSuccess(result)) ctx.success(result);
                     else ctx.error(result);
                 })
                 .build();
+    }
+
+    // ---- result classification ----
+
+    /** Select reports success when a map becomes active or is already the active map. */
+    static boolean isSelectSuccess(String result) {
+        return result.startsWith("Active map:") || result.startsWith("Map already active:");
+    }
+
+    /** Regeneration succeeds on a pristine restore or the no-pristine soft reset. */
+    static boolean isRegenerateSuccess(String result) {
+        return result.startsWith("Regenerated map") || result.startsWith("Soft reset complete");
     }
 
     // ---- validation (mirrors the previous /laststand map validate) ----
