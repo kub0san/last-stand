@@ -488,22 +488,6 @@ public final class Game implements ZombieHooks {
         };
     }
 
-    private void spawnDrip() {
-        int total = match.nightSeconds(match.night());
-        int left = match.nightLeft();
-        int alive = zombies.alive().size();
-        int drip = SpawnCurve.count(match.night(), standingCount(), left, total);
-        for (int i = 0; i < drip && alive < maxAlive && !mix.isEmpty(); i++, alive++) {
-            zombies.spawn(mix.get(random.nextInt(mix.size())), healthMultiplier);
-        }
-        // Respect max-alive: if the horde is at the cap the boss waits for a free slot
-        // (bossesLeft stays set) instead of pushing the count past the configured limit.
-        if (bossesLeft > 0 && total - left >= total / 2 && alive < maxAlive) {
-            zombies.spawn(ZombieType.BOSS, healthMultiplier * (0.5 + 0.25 * Math.max(1, standingCount())));
-            bossesLeft--;
-        }
-    }
-
     /** Glow then remove zombies that stopped making progress; a boss is relocated instead. */
     private void cullStragglers() {
         for (Zombie z : zombies.alive()) {
