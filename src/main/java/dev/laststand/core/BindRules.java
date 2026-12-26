@@ -23,11 +23,13 @@ public final class BindRules {
         if (!standing) return Decision.NONE;
         if (spec != null) {
             if (atBox && rounds.missing(spec) > 0) return new Decision(Action.REFILL, "F: refill");
+        }
+        if (inShopRange && duringDay) return new Decision(Action.SHOP, "F: open shop");
+        if (spec != null) {
             if (rounds.canReload(spec)) return new Decision(Action.RELOAD, "F: reload");
             if (rounds.magazine() >= spec.magazine()) return new Decision(Action.NONE, "F: magazine full");
             return new Decision(Action.NONE, "No reserve ammo - use the ammo box");
         }
-        if (inShopRange && duringDay) return new Decision(Action.SHOP, "F: open shop");
         return Decision.NONE;
     }
 }

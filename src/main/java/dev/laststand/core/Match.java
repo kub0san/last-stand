@@ -8,6 +8,7 @@ public final class Match {
 
     private final int nights, daySeconds;
     private int shopMax;
+    private final int originalShopMax;
     private final int nightBase, nightGrowth, nightMax;
     private Phase phase = Phase.LOBBY;
     private Outcome outcome;
@@ -18,6 +19,7 @@ public final class Match {
         this.nights = nights;
         this.daySeconds = daySeconds;
         this.shopMax = shopMax;
+        this.originalShopMax = shopMax;
         this.nightBase = nightBase;
         this.nightGrowth = nightGrowth;
         this.nightMax = nightMax;
@@ -91,6 +93,7 @@ public final class Match {
         dayLeft = 0;
         nightLeft = 0;
         shop = 0;
+        shopMax = originalShopMax;
     }
     public boolean running() { return phase == Phase.DAY || phase == Phase.NIGHT; }
     public Phase phase() { return phase; }

@@ -23,12 +23,34 @@ public final class ShopListener implements Listener {
         if (slot < 0 || slot >= items.size()) return;
         ShopItemDef def = items.get(slot);
         if (e.getClick() == ClickType.LEFT) {
-            ShopService.Result r = ShopService.purchase(player, def, game);
-            if (r.success()) {
-                player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
-                game.openShop(player);
+            if (def.supports(dev.laststand.core.ShopOperation.UPGRADE) && def.supports(dev.laststand.core.ShopOperation.PURCHASE)) {
+                // For base_reinforce: first purchase activates, subsequent upgrades
+                int level = game.upgradeLevel(def.upgradeTrackId());
+                if (level == 0) {
+                    ShopService.Result r = ShopService.purchase(player, def, game);
+                    if (r.success()) {
+                        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+                        game.openShop(player);
+                    } else {
+                        game.notice(player, r.message());
+                    }
+                } else {
+                    ShopService.Result r = ShopService.upgrade(player, def, game);
+                    if (r.success()) {
+                        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+                        game.openShop(player);
+                    } else {
+                        game.notice(player, r.message());
+                    }
+                }
             } else {
-                game.notice(player, r.message());
+                ShopService.Result r = ShopService.purchase(player, def, game);
+                if (r.success()) {
+                    player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
+                    game.openShop(player);
+                } else {
+                    game.notice(player, r.message());
+                }
             }
         } else {
             if (def.supports(dev.laststand.core.ShopOperation.SELL)) {

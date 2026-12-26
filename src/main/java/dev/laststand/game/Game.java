@@ -80,7 +80,6 @@ public final class Game implements ZombieHooks {
     private boolean dryRun;
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
-    private final NamespacedKey shopKey;
     private final ProfileStore profiles;
     private final boolean firstJoinTips, dawnTips;
     private final int nightBonus, shopRange;
@@ -111,7 +110,6 @@ public final class Game implements ZombieHooks {
         this.profiles = new ProfileStore(plugin);
         this.advancements = new Advancements(profiles, advancementPackets,
                 cfg.getBoolean("advancements.enabled", true));
-        shopKey = new NamespacedKey(plugin, "shop_token");
         firstJoinTips = cfg.getBoolean("instructions.first-join", true);
         dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
@@ -202,7 +200,7 @@ public final class Game implements ZombieHooks {
         profiles.markSeen(player.getUniqueId(), "welcomed");
         player.sendMessage(Component.text("Welcome to Last Stand!", NamedTextColor.GOLD));
         player.sendMessage(Component.text("- /laststand join, then /laststand ready to skip the day"));
-        player.sendMessage(Component.text("- Right-click your emerald by day near the core to shop"));
+        player.sendMessage(Component.text("- Press F by day near the core to open the shop"));
         player.sendMessage(Component.text("- Survive the night: build, shoot and revive downed teammates"));
         player.sendMessage(Component.text("- /laststand help lists every topic"));
     }
@@ -287,6 +285,7 @@ public final class Game implements ZombieHooks {
         sessionRevives.clear();
         arsenal.clear();
         ammoBox.reset();
+        upgradeLevels.clear();
         players.values().forEach(this::enter);
         wallet.clear();
         granted.clear();
@@ -652,16 +651,10 @@ public final class Game implements ZombieHooks {
 
     /** Starting gear. Everything after this is bought. */
     private List<ItemStack> kit() {
-        ItemStack token = new ItemStack(Material.EMERALD);
-        token.editMeta(meta -> {
-            meta.displayName(Component.text("Shop (right-click or F by day)"));
-            meta.lore(List.of(Component.text("Right-click by day near the core")));
-            meta.getPersistentDataContainer().set(shopKey, PersistentDataType.BYTE, (byte) 1);
-        });
         List<ItemStack> kit = new ArrayList<>();
         kit.add(m9 != null && m9.enabled() ? m9.item() : new ItemStack(Material.STONE_SWORD));
         kit.addAll(List.of(new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
-                new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8), token));
+                new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8)));
         if (grenade.enabled()) kit.add(grenade.item());
         if (m203 != null && m203.enabled()) kit.add(m203.item());
         if (flame.enabled()) kit.add(flame.item());
@@ -670,11 +663,6 @@ public final class Game implements ZombieHooks {
     }
 
     // ---- shop ----
-
-    boolean isShopToken(ItemStack item) {
-        return item != null && item.hasItemMeta()
-                && item.getItemMeta().getPersistentDataContainer().has(shopKey, PersistentDataType.BYTE);
-    }
 
     boolean inShopRange(Player player) {
         Participant p = participant(player);
@@ -708,16 +696,23 @@ public final class Game implements ZombieHooks {
         return plugin.getConfig().getInt("shop.prices." + id, defaultPrice);
     }
 
-    void giveItem(Player player, Material mat, int amount, String itemId) {
-        ItemStack stack = new ItemStack(mat, amount);
+    ItemStack createShopItem(ShopItemDef def) {
+        if (def.id().equals("m1911") && m1911 != null && m1911.enabled()) return m1911.item().clone();
+        if (def.id().equals("skorpion") && skorpion != null && skorpion.enabled()) return skorpion.item().clone();
+        ItemStack stack = new ItemStack(def.icon(), def.amount());
         if (stack.getItemMeta() != null) {
             var meta = stack.getItemMeta();
             meta.getPersistentDataContainer().set(
                 new org.bukkit.NamespacedKey("laststand", "purchased"),
-                org.bukkit.persistence.PersistentDataType.STRING, itemId);
+                org.bukkit.persistence.PersistentDataType.STRING, def.id());
             stack.setItemMeta(meta);
         }
-        player.getInventory().addItem(stack);
+        return stack;
+    }
+
+    boolean giveItem(Player player, ItemStack item) {
+        var leftovers = player.getInventory().addItem(item);
+        return leftovers.isEmpty();
     }
 
     void restockAmmo(Player player) {
@@ -772,6 +767,7 @@ public final class Game implements ZombieHooks {
     /** @return why this player cannot shop now, or null */
     private String shopRefusal(Player player) {
         Participant p = participant(player);
+        if (p == null || p.state != Participant.State.STANDING) return "You can't shop right now";
         if (match.phase() != Match.Phase.DAY) return "The shop is only open by day";
         if (!player.getWorld().equals(arena.world())
                 || player.getLocation().distanceSquared(arena.core()) > shopRange * shopRange) {
@@ -787,7 +783,7 @@ public final class Game implements ZombieHooks {
     void openShop(Player player) {
         String refusal = shopRefusal(player);
         if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
-        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopCatalogue.all()).getInventory());
+        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopCatalogue.all(), this::shopPrice).getInventory());
     }
 
     /** @return helmet, chestplate, leggings, boots occupied, in that order */

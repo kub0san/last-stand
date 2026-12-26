@@ -3,8 +3,6 @@ package dev.laststand.game;
 import dev.laststand.core.Ownership;
 import dev.laststand.core.ShopOperation;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -22,15 +20,43 @@ public final class ShopService {
         if (!game.isShopEligible(player)) return new Result(false, "Not eligible");
         if (!def.supports(ShopOperation.PURCHASE)) return new Result(false, "Cannot purchase");
         int price = game.shopPrice(def.id(), def.defaultPrice());
+        if (price < 0) price = 0;
         if (game.wallet().balance(player.getUniqueId()) < price) return new Result(false, "Not enough cash");
-        // inventory capacity check for personal items
+
+        // Build exact item first
+        ItemStack item = game.createShopItem(def);
+
+        // Inventory capacity check for personal items
         if (def.ownership() == Ownership.PERSONAL) {
-            if (!hasRoom(player, def.icon(), def.amount())) return new Result(false, "Inventory full");
+            if (!hasRoom(player, item)) return new Result(false, "Inventory full");
         }
-        // charge first, then apply
+
+        // Shared operations: validate before charging
+        if (def.ownership() == Ownership.SHARED) {
+            switch (def.id()) {
+                case "repair" -> {
+                    if (!game.repairShop(100)) return new Result(false, "Shop already at full health");
+                }
+                case "ammo" -> {
+                    // handled below with special pricing
+                }
+                case "base_reinforce" -> {
+                    // handled as upgrade
+                }
+            }
+        }
+
+        // Charge
         if (price > 0) game.wallet().spend(player.getUniqueId(), price);
+
+        // Apply
         if (def.ownership() == Ownership.PERSONAL) {
-            game.giveItem(player, def.icon(), def.amount(), def.id());
+            boolean ok = game.giveItem(player, item);
+            if (!ok) {
+                // refund on failure
+                if (price > 0) game.wallet().add(player.getUniqueId(), price);
+                return new Result(false, "Inventory full");
+            }
         } else {
             applyShared(def, game, player);
         }
@@ -42,11 +68,9 @@ public final class ShopService {
         if (!game.isShopEligible(player)) return new Result(false, "Not eligible");
         if (!def.supports(ShopOperation.SELL)) return new Result(false, "Cannot sell");
         if (def.saleValue() <= 0) return new Result(false, "Not sellable");
-        // find a sellable stack in inventory
         int slot = findSellableSlot(player, def);
         if (slot < 0) return new Result(false, "No eligible item to sell");
-        // remove one item (or the stack)
-        ItemStack stack = player.getInventory().getItem(slot);
+        org.bukkit.inventory.ItemStack stack = player.getInventory().getItem(slot);
         if (stack == null) return new Result(false, "No item");
         int remove = Math.min(stack.getAmount(), def.amount());
         stack.setAmount(stack.getAmount() - remove);
@@ -59,33 +83,42 @@ public final class ShopService {
     public static Result upgrade(Player player, ShopItemDef def, Game game) {
         if (!game.isShopEligible(player)) return new Result(false, "Not eligible");
         if (!def.supports(ShopOperation.UPGRADE)) return new Result(false, "Cannot upgrade");
-        int currentLevel = game.upgradeLevel(def.upgradeTrackId());
+        String track = def.upgradeTrackId();
+        int currentLevel = game.upgradeLevel(track);
         if (currentLevel >= def.maxUpgradeLevel()) return new Result(false, "Max level reached");
-        int price = game.upgradePrice(def.upgradeTrackId(), currentLevel + 1);
+        int nextLevel = currentLevel + 1;
+        int price = game.upgradePrice(track, nextLevel);
         if (game.wallet().balance(player.getUniqueId()) < price) return new Result(false, "Not enough cash");
         game.wallet().spend(player.getUniqueId(), price);
-        game.setUpgradeLevel(def.upgradeTrackId(), currentLevel + 1);
-        applyUpgradeEffect(def, game, currentLevel + 1);
-        return new Result(true, "Upgraded " + def.displayName() + " to level " + (currentLevel + 1));
+        game.setUpgradeLevel(track, nextLevel);
+        game.applyBaseReinforceUpgrade(nextLevel);
+        return new Result(true, "Upgraded " + def.displayName() + " to level " + nextLevel);
     }
 
-    private static boolean hasRoom(Player player, Material mat, int amount) {
+    private static boolean hasRoom(Player player, ItemStack item) {
+        int needed = item.getAmount();
         int free = 0;
-        for (ItemStack is : player.getInventory().getContents()) {
-            if (is == null || is.getType() == Material.AIR) free += mat.getMaxStackSize();
-            else if (is.getType() == mat) free += (mat.getMaxStackSize() - is.getAmount());
+        for (org.bukkit.inventory.ItemStack is : player.getInventory().getContents()) {
+            if (is == null || is.getType() == org.bukkit.Material.AIR) {
+                free += item.getMaxStackSize();
+            } else if (is.isSimilar(item)) {
+                free += item.getMaxStackSize() - is.getAmount();
+            }
         }
-        return free >= amount;
+        return free >= needed;
     }
 
     private static int findSellableSlot(Player player, ShopItemDef def) {
         for (int i = 0; i < player.getInventory().getSize(); i++) {
-            ItemStack is = player.getInventory().getItem(i);
+            org.bukkit.inventory.ItemStack is = player.getInventory().getItem(i);
             if (is == null || is.getType() != def.icon()) continue;
-            // check PDC metadata for purchased
-            if (is.getItemMeta() != null && is.getItemMeta().getPersistentDataContainer()
-                    .has(new org.bukkit.NamespacedKey("laststand", "purchased"), org.bukkit.persistence.PersistentDataType.STRING)) {
-                return i;
+            if (is.getItemMeta() != null) {
+                String purchased = is.getItemMeta().getPersistentDataContainer()
+                        .get(new org.bukkit.NamespacedKey("laststand", "purchased"),
+                             org.bukkit.persistence.PersistentDataType.STRING);
+                if (purchased != null && purchased.equals(def.id())) {
+                    return i;
+                }
             }
         }
         return -1;
@@ -95,13 +128,13 @@ public final class ShopService {
         switch (def.id()) {
             case "repair" -> game.repairShop(100);
             case "ammo" -> game.restockAmmo(player);
-            case "base_reinforce" -> game.purchaseBaseReinforce(player);
-        }
-    }
-
-    private static void applyUpgradeEffect(ShopItemDef def, Game game, int level) {
-        if (def.id().equals("base_reinforce")) {
-            game.applyBaseReinforceUpgrade(level);
+            case "base_reinforce" -> {
+                // First purchase activates level 1
+                if (game.upgradeLevel("base_reinforce") == 0) {
+                    game.setUpgradeLevel("base_reinforce", 1);
+                    game.applyBaseReinforceUpgrade(1);
+                }
+            }
         }
     }
 }
