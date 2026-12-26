@@ -667,16 +667,10 @@ public final class Game implements ZombieHooks {
         }
     }
 
-    /** Starting gear. Everything after this is bought. */
+    /** Starting gear: M9 only. Everything else is bought in the shop. */
     private List<ItemStack> kit() {
         List<ItemStack> kit = new ArrayList<>();
         kit.add(m9 != null && m9.enabled() ? m9.item() : new ItemStack(Material.STONE_SWORD));
-        kit.addAll(List.of(new ItemStack(Material.BOW), new ItemStack(Material.ARROW, 32),
-                new ItemStack(Material.OAK_PLANKS, 16), new ItemStack(Material.BREAD, 8)));
-        if (grenade.enabled()) kit.add(grenade.item());
-        if (m203 != null && m203.enabled()) kit.add(m203.item());
-        if (flame.enabled()) kit.add(flame.item());
-        if (buildPieces != null && buildPieces.enabled()) kit.add(buildPieces.tool());
         return kit;
     }
 

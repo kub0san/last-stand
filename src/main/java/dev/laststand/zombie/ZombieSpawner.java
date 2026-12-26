@@ -5,7 +5,9 @@ import dev.laststand.arena.Arena;
 import dev.laststand.core.IdleTracker;
 import dev.laststand.core.SpawnAnimation;
 import dev.laststand.model.ModelManager;
+import dev.laststand.pack.PackManager;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntPredicate;
 import net.kyori.adventure.text.Component;
@@ -59,13 +61,19 @@ public final class ZombieSpawner implements Listener {
     /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
     public void sunburn(boolean sunburn) { this.sunburn = sunburn; }
 
-    public ZombieSpawner(Plugin plugin, Arena arena, ModelManager modelManager) {
+    public ZombieSpawner(Plugin plugin, Arena arena, ModelManager modelManager,
+                         Predicate<UUID> packLoaded) {
         this.arena = arena;
         this.plugin = plugin;
         this.emergeTicks = plugin.getConfig().getInt("zombies.spawn-animation-ticks", 20);
         this.goalKey = GoalKey.of(Zombie.class, new NamespacedKey(plugin, "zombie_ai"));
-        this.visuals = new ZombieVisuals(plugin, modelManager);
+        this.visuals = new ZombieVisuals(plugin, modelManager, packLoaded);
         this.visuals.start();
+    }
+
+    /** Re-evaluates vanilla-body visibility when a player's resource-pack load state changes. */
+    public void packStatusChanged() {
+        visuals.packStatusChanged();
     }
 
     /** One zombie mid-emerge: where it must surface and what the floor looks like. */
@@ -175,25 +183,34 @@ public final class ZombieSpawner implements Listener {
     /** Surfaces the zombie and hands it to its goal. The old spawn tail, shared by instant spawns. */
     private void finish(Zombie zombie, ZombieType type, double surfaceY) {
         if (!zombie.isValid()) return;
-        boolean modelled = visuals.attach(zombie, type);
+        ZombieVisuals.AttachResult result = visuals.attach(zombie, type);
         zombie.teleport(atY(zombie.getLocation(), surfaceY));
         zombie.setAI(true);
         zombie.setGravity(true);
         zombie.setCollidable(true);
         zombie.setSilent(false);
-        zombie.setInvisible(modelled);          // vanilla body stays hidden under a model
+        switch (result) {
+            case MODELLED -> {
+                // ZombieVisuals already hid the vanilla body when every player has the pack;
+                // otherwise the body stays visible until pack load completes. The model draws gear.
+            }
+            case NOT_AVAILABLE, FAILED -> {
+                zombie.setInvisible(false);
+                dress(zombie, type); // no model: show the vanilla look with type-appropriate gear
+            }
+        }
         zombie.setInvulnerable(false);
         zombie.setFallDistance(0);
         zombie.setFireTicks(0);
         zombie.setArmsRaised(false);
-        if (!modelled) dress(zombie, type);     // the model already shows the gear
         Bukkit.getMobGoals().addGoal(zombie, 1,
                 new ZombieGoal(goalKey, zombie, type, arena, hooks, idle, visuals));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
     }
 
     private void beginEmerge(Zombie zombie, ZombieType type, int groundY) {
-        if (visuals.attach(zombie, type)) visuals.action(zombie.getUniqueId(), "spawn", 20);
+        ZombieVisuals.AttachResult result = visuals.attach(zombie, type);
+        if (result == ZombieVisuals.AttachResult.MODELLED) visuals.action(zombie.getUniqueId(), "spawn", 20);
         int lower = Math.max(arena.rules().arena().min().y(), arena.world().getMinHeight()) + 1;
         double depth = SpawnAnimation.depth(zombie.getHeight(), groundY - lower);
         if (depth < 0.25) {

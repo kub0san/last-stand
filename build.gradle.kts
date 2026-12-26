@@ -31,21 +31,6 @@ dependencies {
 
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
 
-// Resolvable copy of the external PacketEvents artifact for the bundled runServer task.
-val packetEventsRuntime = configurations.create("packetEventsRuntime") {
-    isCanBeResolved = true
-    dependencies.add(project.dependencies.create("com.github.retrooper:packetevents-spigot:$packetEventsVersion"))
-}
-
-// LastStand now requires PacketEvents, so the bundled runServer task needs it in run/plugins.
-val copyPacketEvents = tasks.register<Copy>("copyPacketEvents") {
-    from(packetEventsRuntime) {
-        include("packetevents-spigot-*.jar")
-        rename { "packetevents.jar" }
-    }
-    into(layout.projectDirectory.dir("run/plugins"))
-}
-
 val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     from("resourcepack")
     exclude("README.md")
@@ -66,4 +51,4 @@ tasks {
     runServer { minecraftVersion("26.3") }
 }
 
-tasks.named("runServer") { dependsOn(copyPacketEvents) }
+// PacketEvents is installed manually as the full shaded server plugin per the packaging decision.

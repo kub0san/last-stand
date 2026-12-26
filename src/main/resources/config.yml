@@ -129,9 +129,9 @@ weapons:
     damage: 2.5
     range: 20.0
     min-damage: 0.4
-    spread: 2.5
-    bloom-per-shot: 0.25
-    max-spread: 3.5        # added bloom cap (spread reaches 6.0)
+    spread: 1.8
+    bloom-per-shot: 0.12
+    max-spread: 1.2        # added bloom cap (spread reaches 3.0)
     bloom-reset-ticks: 15
     fire-interval-ticks: 2
     magazine: 20
