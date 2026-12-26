@@ -13,6 +13,8 @@ Last Stand runs a single match on one configured arena. A match alternates betwe
 
 Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/<id>/map.yml`. There is no database, and placed blocks and saved inventories persist to `plugins/LastStand/state.yml` so they survive a crash. The plugin is unreleased (version `0.1.0`).
 
+For the intended full-game direction (dedicated lobby, session/results lifecycle, base-first objective, assault waves, shop redesign, perks), see [GAME_DESIGN.md](GAME_DESIGN.md).
+
 ## Features
 
 - **Day/night match loop** — build by day, fight by night; nights end at sunrise on a countdown that grows longer each night, and the day/night switch fades the sky instead of jumping.

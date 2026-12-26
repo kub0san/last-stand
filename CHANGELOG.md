@@ -6,6 +6,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Added
 
+- Game design reference: `GAME_DESIGN.md` documents the intended full-game direction (dedicated lobby, session/results lifecycle, base-first objective, assault waves, shop redesign, perks) and the staged implementation roadmap. Issue #68 tracks Stage 1 (full game lifecycle).
 - M203 kit launcher: a single-shot 40mm launcher (1-round magazine, 12 reserve, auto-reload after every shot, 2.8 s reload) with a bigger, harder-hitting blast than the Grenade Launcher (65 vs 45 damage, 5.5 vs 4.0 radius). Every value is configurable under `weapons.m203`.
 - Shared explosive VFX redesign: both launchers use one `ExplosionFx` timeline (flash, fireball, expanding shockwave ring, fire columns, embers and lingering smoke), a new `explosion_blast` BetterModel, and original `laststand:explosion`, `laststand:gun_m203` and `laststand:reload_m203` sounds.
 - Weapon VFX framework: every weapon has a `WeaponStyle` (palette, blazing tracer, muzzle flash, impact burst, custom fire/reload/ambient sounds with vanilla fallbacks). Hitscan guns use BetterModel `tracer_*` beams with particle fallback; the M9, M1911, Skorpion, Grenade Launcher and Flamethrower now share one `WeaponVfx` service, pack sounds (`sounds.json`) and particle styling.
