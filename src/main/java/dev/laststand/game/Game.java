@@ -171,6 +171,12 @@ public final class Game implements ZombieHooks {
 
     public void openAdvancements(Player player) { advancements.open(player); }
 
+    /** Shows existing zombie models to a player who just joined. Main thread only. */
+    public void showZombieModels(Player player) {
+        zombies.showModelsTo(player);
+        zombies.packStatusChanged();
+    }
+
     /** Thread-safe: true while this player is a participant. Callable from packet threads. */
     public boolean inMatch(UUID id) { return participantIds.contains(id); }
     Location playerSpawn() { return arena.playerSpawn(); }

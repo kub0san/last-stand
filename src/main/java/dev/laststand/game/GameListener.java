@@ -234,5 +234,7 @@ public final class GameListener implements Listener {
                     NamedTextColor.RED));
         }
         game.welcome(player);
+        // Show existing zombie models to the joining player (main thread).
+        game.showZombieModels(player);
     }
 }
