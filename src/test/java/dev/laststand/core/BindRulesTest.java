@@ -28,4 +28,10 @@ class BindRulesTest {
         assertEquals(Action.NONE, BindRules.decide(true, null, new Rounds(0, 0), false, false, true).action());
         assertEquals(Action.NONE, BindRules.decide(true, null, new Rounds(0, 0), false, true, false).action());
     }
+
+    @Test
+    void shopTakesPriorityOverReloadWhenHoldingGun() {
+        // Holding a gun with missing ammo: shop proximity outranks reload
+        assertEquals(Action.SHOP, BindRules.decide(true, spec, new Rounds(1, 5), false, true, true).action());
+    }
 }

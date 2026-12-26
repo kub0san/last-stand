@@ -63,7 +63,7 @@ public final class ShopService {
         return new Result(true, "Purchased " + def.displayName());
     }
 
-    /** Sell an eligible purchased item. */
+    /** Sell an eligible purchased item. Requires a complete eligible bundle. */
     public static Result sell(Player player, ShopItemDef def, Game game) {
         if (!game.isShopEligible(player)) return new Result(false, "Not eligible");
         if (!def.supports(ShopOperation.SELL)) return new Result(false, "Cannot sell");
@@ -72,8 +72,8 @@ public final class ShopService {
         if (slot < 0) return new Result(false, "No eligible item to sell");
         org.bukkit.inventory.ItemStack stack = player.getInventory().getItem(slot);
         if (stack == null) return new Result(false, "No item");
-        int remove = Math.min(stack.getAmount(), def.amount());
-        stack.setAmount(stack.getAmount() - remove);
+        if (stack.getAmount() < def.amount()) return new Result(false, "Need a full stack of " + def.amount());
+        stack.setAmount(stack.getAmount() - def.amount());
         if (stack.getAmount() <= 0) player.getInventory().setItem(slot, null);
         game.wallet().add(player.getUniqueId(), def.saleValue());
         return new Result(true, "Sold " + def.displayName());
