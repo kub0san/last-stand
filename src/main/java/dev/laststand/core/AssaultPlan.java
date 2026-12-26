@@ -14,6 +14,10 @@ public final class AssaultPlan {
      * @return ordered list of assault groups for this night
      */
     public static List<AssaultGroup> groups(int night, int players) {
+        return groups(night, players, Modifier.NONE);
+    }
+
+    public static List<AssaultGroup> groups(int night, int players, Modifier modifier) {
         int p = Math.max(1, players);
         double base = (4 + 2 * night) * (0.5 + 0.25 * p);
         int horde = (int) Math.round(base);
@@ -55,7 +59,30 @@ public final class AssaultPlan {
             groups.add(new AssaultGroup(walkers, groupClimbers, groupRunners, groupBombers, groupBosses, healthMult));
         }
 
-        return groups;
+        List<AssaultGroup> result = groups;
+
+        // Apply modifier effects
+        if (modifier == Modifier.SWARM) {
+            List<AssaultGroup> modified = new ArrayList<>();
+            for (AssaultGroup g : result) {
+                int newWalkers = (int) Math.round(g.walkers() * 1.6);
+                modified.add(new AssaultGroup(newWalkers, g.climbers(),
+                        (int) Math.round(g.runners() * 1.6), g.bombers(), g.bosses(),
+                        g.healthMultiplier() * 0.6));
+            }
+            result = modified;
+        } else if (modifier == Modifier.CLIMBERS) {
+            List<AssaultGroup> modified = new ArrayList<>();
+            for (AssaultGroup g : result) {
+                int moved = g.walkers() / 2;
+                modified.add(new AssaultGroup(g.walkers() - moved, g.climbers() + moved,
+                        g.runners(), g.bombers(), g.bosses(), g.healthMultiplier()));
+            }
+            result = modified;
+        }
+        // FOG and NONE: no composition change
+
+        return result;
     }
 
     /** Number of assault groups for a given round. */

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 class HudLinesTest {
     private static HudState state(Match.Phase phase, String modifier, List<Downed> downed) {
-        return new HudState(phase, 3, 15, 42, 30, 1, 2, modifier, 12, 750, 1000, downed);
+        return new HudState(phase, 3, 15, 42, 30, 1, 2, modifier, 12, 750, 1000, 1, 4, downed);
     }
 
     @Test
@@ -40,7 +40,7 @@ class HudLinesTest {
     @Test
     void nightSidebarShowsSunriseAndTheHorde() {
         List<String> lines = HudLines.sidebar(state(Match.Phase.NIGHT, "", List.of()));
-        assertTrue(lines.contains("Sunrise in 30s"));
+        assertTrue(lines.contains("Assault 1/4"));
         assertTrue(lines.contains("Zombies: 12"));
         assertFalse(lines.contains("Night in 42s"));
     }

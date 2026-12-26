@@ -18,6 +18,7 @@ public final class HudLines {
     public record HudState(Match.Phase phase, int night, int nights, int dayLeft, int nightLeft,
                            int ready, int standing, String modifier,
                            int zombiesLeft, int shop, int shopMax,
+                           int currentAssault, int totalAssaults,
                            List<Downed> downed) {}
 
     public static String bossBar(int shop, int shopMax) {
@@ -40,7 +41,10 @@ public final class HudLines {
         lines.add("Night " + s.night() + "/" + s.nights());
         switch (s.phase()) {
             case NIGHT -> {
-                lines.add("Sunrise in " + s.nightLeft() + "s");
+                lines.add("Night " + s.night() + "/" + s.nights());
+                if (s.totalAssaults() > 1) {
+                    lines.add("Assault " + s.currentAssault() + "/" + s.totalAssaults());
+                }
                 lines.add("Zombies: " + s.zombiesLeft());
             }
             case DAY -> lines.add("Night in " + s.dayLeft() + "s");

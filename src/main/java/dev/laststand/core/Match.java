@@ -70,12 +70,8 @@ public final class Match {
     }
 
     public void damageShop(int amount) {
-        if (phase == Phase.NIGHT) {
+        if (phase == Phase.NIGHT || phase == Phase.DAY) {
             shop = Math.max(0, shop - amount);
-            if (shop <= 0) {
-                phase = Phase.RESULTS;
-                outcome = Outcome.DEFEAT;
-            }
         }
     }
 

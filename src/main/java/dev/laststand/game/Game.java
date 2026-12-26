@@ -60,6 +60,7 @@ public final class Game implements ZombieHooks {
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> granted = new HashSet<>();
     private WaveDirector director;
+    private final java.util.Queue<ZombieType> specialWalkerQueue = new java.util.LinkedList<>();
     private int assaultBreakLeft = 0;
     private int totalAssaults = 0;
     private int currentAssault = 0;
@@ -361,50 +362,59 @@ public final class Game implements ZombieHooks {
             if (director != null && !director.nightComplete()) {
                 if (assaultBreakLeft > 0) {
                     assaultBreakLeft--;
-                    if (assaultBreakLeft == 0 && zombies.alive().isEmpty()) {
-                        // break over, advance to next group
-                        if (director.advance()) {
-                            currentAssault = director.currentAssault();
-                        }
+                    if (assaultBreakLeft == 0 && zombies.alive().isEmpty() && director.currentAssault() < director.groupCount()) {
+                        director.advance();
+                        currentAssault = director.currentAssault();
                     }
-                } else {
-                    // spawning phase
-                    if (director.hasPending()) {
-                        int alive = zombies.alive().size();
-                        int batchSize = Math.max(1, maxAlive / 4);
-                        while (director.hasPending() && alive < maxAlive) {
-                            WaveDirector.SpawnType type = director.consumeNext();
-                            if (type == null) break;
-                            ZombieType zt = toZombieType(type);
-                            double hm = director.currentHealthMultiplier();
-                            if (type == WaveDirector.SpawnType.BOSS) {
-                                zombies.spawn(zt, hm * (0.5 + 0.25 * Math.max(1, standingCount())));
-                            } else {
-                                zombies.spawn(zt, hm);
-                            }
-                            alive++;
-                        }
-                    }
-                    cullStragglers();
-                    // check group completion
-                    if (director.groupComplete()) {
-                        if (director.currentAssault() < director.groupCount()) {
-                            // start break before next group
-                            assaultBreakLeft = interAssaultBreakSeconds;
+                } else if (director.groupComplete() && director.currentAssault() < director.groupCount() && zombies.alive().isEmpty()) {
+                    director.advance();
+                    currentAssault = director.currentAssault();
+                }
+
+                if (assaultBreakLeft == 0 && !director.nightComplete() && director.hasPending()) {
+                    int alive = zombies.alive().size();
+                    while (director.hasPending() && alive < maxAlive) {
+                        WaveDirector.SpawnType type = director.peekNext();
+                        if (type == null) break;
+                        ZombieType zt;
+                        if (type == WaveDirector.SpawnType.WALKER && !specialWalkerQueue.isEmpty()) {
+                            zt = specialWalkerQueue.poll();
                         } else {
-                            // night complete
-                            Match.Event evt = match.endNight();
-                            if (evt == Match.Event.WON) {
-                                advancements.recordAll(players.values().stream()
-                                        .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
-                                        Criterion.NIGHTS_SURVIVED, 1);
-                                advancements.recordAll(players.values().stream()
-                                        .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
-                                        Criterion.WINS, 1);
-                                end();
-                            } else if (evt == Match.Event.DAY_STARTED) {
-                                startDay();
-                            }
+                            zt = toZombieType(type);
+                        }
+                        double hm = director.currentHealthMultiplier();
+                        boolean boss = (type == WaveDirector.SpawnType.BOSS);
+                        boolean ok = boss
+                                ? zombies.spawn(zt, hm * (0.5 + 0.25 * Math.max(1, standingCount())))
+                                : zombies.spawn(zt, hm);
+                        if (ok) {
+                            director.confirmSpawn();
+                            alive++;
+                        } else {
+                            director.skipPending();
+                        }
+                    }
+                }
+
+                if (assaultBreakLeft == 0) {
+                    cullStragglers();
+                }
+
+                if (director.groupComplete() && assaultBreakLeft == 0) {
+                    if (director.currentAssault() < director.groupCount()) {
+                        assaultBreakLeft = interAssaultBreakSeconds;
+                    } else {
+                        Match.Event evt = match.endNight();
+                        if (evt == Match.Event.WON) {
+                            advancements.recordAll(players.values().stream()
+                                    .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
+                                    Criterion.NIGHTS_SURVIVED, 1);
+                            advancements.recordAll(players.values().stream()
+                                    .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
+                                    Criterion.WINS, 1);
+                            end();
+                        } else if (evt == Match.Event.DAY_STARTED) {
+                            startDay();
                         }
                     }
                 }
@@ -456,11 +466,18 @@ public final class Game implements ZombieHooks {
             zombies.sunburn(false);
         }
         zombies.context(match.night(), modifier.name());
-        director = WaveDirector.forNight(match.night(), players.size());
+        director = WaveDirector.forNight(match.night(), players.size(), modifier);
         totalAssaults = director.groupCount();
         currentAssault = 1;
         assaultBreakLeft = 0;
         healthMultiplier = director.currentHealthMultiplier();
+        // Special zombies: replace walker slots
+        specialWalkerQueue.clear();
+        int totalWalkers = 0;
+        for (var grp : AssaultPlan.groups(match.night(), players.size(), modifier)) {
+            totalWalkers += grp.walkers();
+        }
+        specialWalkerQueue.addAll(SpecialMix.apply(match.night(), totalWalkers, disabledTypes(), random));
         players.values().forEach(p -> closeShop(p.player));
         ready.clear();
         fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> arena.world().setTime(SkyTime.NIGHT));
@@ -892,7 +909,8 @@ public final class Game implements ZombieHooks {
         return new HudLines.HudState(match.phase(), match.night(), match.nights(), match.dayLeft(),
                 match.nightLeft(), readyCount(), standingCount(),
                 modifier == Modifier.NONE ? "" : modifier.title,
-                zombies.alive().size(), match.shop(), match.shopMax(), downed);
+                zombies.alive().size(), match.shop(), match.shopMax(),
+                currentAssault, totalAssaults, downed);
     }
 
     /** Boss HP lives on each boss's nameplate, never on the shared bar. */

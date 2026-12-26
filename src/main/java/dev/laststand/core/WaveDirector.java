@@ -11,8 +11,6 @@ public final class WaveDirector {
     private int pendingWalkers, pendingClimbers, pendingRunners, pendingBombers, pendingBosses;
     private int aliveInGroup = 0;
     private boolean nightComplete = false;
-    private int totalSpawned = 0;
-    private long groupStartTick = 0;
 
     public WaveDirector(List<AssaultGroup> groups) {
         this.groups = new ArrayList<>(groups);
@@ -30,7 +28,7 @@ public final class WaveDirector {
         pendingBombers = group.bombers();
         pendingBosses = group.bosses();
         aliveInGroup = 0;
-        totalSpawned = 0;
+
     }
 
     /** Number of assault groups this night. */
@@ -66,7 +64,7 @@ public final class WaveDirector {
     public int aliveCount() { return aliveInGroup; }
 
     /** Returns the next zombie type to spawn, or null if queue is empty.
-     *  Does NOT update alive count — caller must call onSpawn() after. */
+     *  Does NOT consume — caller must call confirmSpawn() after successful creation. */
     public SpawnType peekNext() {
         if (pendingWalkers > 0) return SpawnType.WALKER;
         if (pendingClimbers > 0) return SpawnType.CLIMBER;
@@ -76,10 +74,10 @@ public final class WaveDirector {
         return null;
     }
 
-    /** Consume the next pending spawn slot. Returns the type spawned. */
-    public SpawnType consumeNext() {
+    /** Consume the next pending slot after a successful spawn. */
+    public void confirmSpawn() {
         SpawnType t = peekNext();
-        if (t == null) return null;
+        if (t == null) return;
         switch (t) {
             case WALKER -> pendingWalkers--;
             case CLIMBER -> pendingClimbers--;
@@ -88,8 +86,7 @@ public final class WaveDirector {
             case BOSS -> pendingBosses--;
         }
         aliveInGroup++;
-        totalSpawned++;
-        return t;
+
     }
 
     /** Called when a zombie dies or is removed (including culling). */
@@ -101,7 +98,7 @@ public final class WaveDirector {
      *  (and at least one was spawned). */
     public boolean groupComplete() {
         if (nightComplete) return true;
-        return !hasPending() && aliveInGroup <= 0 && totalSpawned > 0;
+        return !hasPending() && aliveInGroup <= 0;
     }
 
     /** True when all groups are resolved. */
@@ -122,7 +119,19 @@ public final class WaveDirector {
         return true;
     }
 
-    /** Force-complete the current group (stuck recovery). */
+    /** Remove the next pending slot without incrementing alive (spawn failed). */
+    public void skipPending() {
+        SpawnType t = peekNext();
+        if (t == null) return;
+        switch (t) {
+            case WALKER -> pendingWalkers--;
+            case CLIMBER -> pendingClimbers--;
+            case RUNNER -> pendingRunners--;
+            case BOMBER -> pendingBombers--;
+            case BOSS -> pendingBosses--;
+        }
+        // counted as resolved
+    }
     public void forceComplete() {
         pendingWalkers = 0;
         pendingClimbers = 0;
@@ -133,12 +142,14 @@ public final class WaveDirector {
     }
 
     /** Set the tick at which the current group started (for timeout). */
-    public void setGroupStartTick(long tick) { groupStartTick = tick; }
-    public long groupStartTick() { return groupStartTick; }
 
     /** Create a director for a given night. */
     public static WaveDirector forNight(int night, int players) {
-        return new WaveDirector(AssaultPlan.groups(night, players));
+        return forNight(night, players, Modifier.NONE);
+    }
+
+    public static WaveDirector forNight(int night, int players, Modifier modifier) {
+        return new WaveDirector(AssaultPlan.groups(night, players, modifier));
     }
 
     public enum SpawnType { WALKER, CLIMBER, RUNNER, BOMBER, BOSS }

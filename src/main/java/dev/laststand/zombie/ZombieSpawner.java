@@ -103,7 +103,7 @@ public final class ZombieSpawner implements Listener {
 
     public void hooks(ZombieHooks hooks) { this.hooks = hooks; }
 
-    public void spawn(ZombieType type, double healthMultiplier) {
+    public boolean spawn(ZombieType type, double healthMultiplier) {
         double health = type.health * healthMultiplier;
         var random = ThreadLocalRandom.current();
         dev.laststand.map.SpawnGroup group = dev.laststand.map.SpawnSelector.groupFor(
@@ -111,7 +111,7 @@ public final class ZombieSpawner implements Listener {
         if (group == null) {
             Bukkit.getLogger().warning("No eligible spawn group for night=" + spawnNight
                     + " modifier=" + spawnModifier + " type=" + type.name());
-            return;
+            return false;
         }
         dev.laststand.core.BlockPos base = dev.laststand.map.SpawnSelector.location(group);
         int r = Math.max(0, group.radius());
@@ -150,7 +150,7 @@ public final class ZombieSpawner implements Listener {
         });
         if (zombie == null) {
             Bukkit.getLogger().warning("Could not spawn zombie at " + at + " (world unloaded or peaceful?)");
-            return;
+            return false;
         }
         Bukkit.getMobGoals().removeAllGoals(zombie);
         idle.track(zombie.getUniqueId(), Bukkit.getCurrentTick());
@@ -166,13 +166,14 @@ public final class ZombieSpawner implements Listener {
             types.remove(zombie.getUniqueId());
             emerging.remove(zombie.getUniqueId());
             Bukkit.getLogger().warning("Skipped zombie spawn (no safe surface) for type=" + type.name() + " at " + at);
-            return;
+            return false;
         }
         if (emergeTicks <= 0) {
             finish(zombie, type, groundY);
-            return;
+            return true;
         }
         beginEmerge(zombie, type, groundY);
+        return true;
     }
 
     /** Surfaces the zombie and hands it to its goal. The old spawn tail, shared by instant spawns. */
@@ -317,6 +318,7 @@ public final class ZombieSpawner implements Listener {
         idle.remove(id);
         types.remove(id);
         detachModel(zombie);
+        hooks.onZombieDeath();
     }
 
     /** Vanilla looks that tell the specials apart. */

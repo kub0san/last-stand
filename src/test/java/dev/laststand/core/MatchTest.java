@@ -11,7 +11,7 @@ class MatchTest {
 
     private static Match.Event tick(Match m, int seconds) {
         Match.Event event = Match.Event.NONE;
-        for (int i = 0; i < seconds; i++) event = m.second(true);
+        for (int i = 0; i < seconds; i++) event = m.second(m.shop() > 0);
         return event;
     }
 
@@ -19,13 +19,13 @@ class MatchTest {
     void fullRunIsWonAfterTheLastSunrise() {
         Match m = match(2, 1, 100);
         m.start();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
         assertEquals(Match.Phase.NIGHT, m.phase());
         assertEquals(60, m.nightLeft());
         tick(m, 60);
         assertEquals(Match.Event.DAY_STARTED, m.endNight());
         assertEquals(2, m.night());
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
         assertEquals(84, m.nightLeft());
         tick(m, 84);
         assertEquals(Match.Event.WON, m.endNight());
@@ -39,20 +39,22 @@ class MatchTest {
         Match team = match(15, 1, 100);
         team.start();
         // Zero players standing no longer ends match as long as base (shop) is alive!
-        assertEquals(Match.Event.NIGHT_STARTED, team.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, team.second(team.shop() > 0));
         assertEquals(Match.Phase.NIGHT, team.phase());
 
         Match shop = match(15, 1, 10);
         shop.start();
-        assertEquals(Match.Event.NIGHT_STARTED, shop.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, shop.second(shop.shop() > 0));
         shop.damageShop(50);
+        assertEquals(Match.Event.LOST, shop.second(shop.shop() > 0));
         assertEquals(Match.Phase.RESULTS, shop.phase());
         assertEquals(Match.Outcome.DEFEAT, shop.outcome());
 
         Match shopNight = match(15, 1, 10);
         shopNight.start();
-        assertEquals(Match.Event.NIGHT_STARTED, shopNight.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, shopNight.second(shopNight.shop() > 0));
         shopNight.damageShop(50);
+        assertEquals(Match.Event.LOST, shopNight.second(shopNight.shop() > 0));
         assertEquals(Match.Phase.RESULTS, shopNight.phase());
         assertEquals(Match.Outcome.DEFEAT, shopNight.outcome());
     }
@@ -62,12 +64,12 @@ class MatchTest {
         Match m = match(15, 60, 100);
         m.start();
         m.skipDay();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
         assertEquals(Match.Phase.NIGHT, m.phase());
         assertEquals(60, m.nightLeft());
         m.skipDay(); // ignored at night
         assertEquals(1, m.night());
-        assertEquals(Match.Event.NONE, m.second(true));
+        assertEquals(Match.Event.NONE, m.second(m.shop() > 0));
     }
 
     @Test
@@ -101,7 +103,7 @@ class MatchTest {
         assertEquals(60, m.dayLeft());
         assertEquals(100, m.shop());
         m.skipDay();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
     }
 
     @Test
@@ -115,19 +117,19 @@ class MatchTest {
     void noEventsAfterWonOrLost() {
         Match won = match(1, 1, 100);
         won.start();
-        assertEquals(Match.Event.NIGHT_STARTED, won.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, won.second(won.shop() > 0));
         tick(won, 60);
         assertEquals(Match.Event.WON, won.endNight());
-        assertEquals(Match.Event.NONE, won.second(true));
+        assertEquals(Match.Event.NONE, won.second(won.shop() > 0));
         assertEquals(Match.Event.NONE, won.second(false));
         assertEquals(Match.Phase.RESULTS, won.phase());
         assertEquals(Match.Outcome.VICTORY, won.outcome());
 
         Match lost = match(15, 1, 10);
         lost.start();
-        assertEquals(Match.Event.NIGHT_STARTED, lost.second(true));
+        assertEquals(Match.Event.NIGHT_STARTED, lost.second(lost.shop() > 0));
         lost.damageShop(20);
-        assertEquals(Match.Event.NONE, lost.second(true));
+        assertEquals(Match.Event.LOST, lost.second(lost.shop() > 0));
         assertEquals(Match.Phase.RESULTS, lost.phase());
         assertEquals(Match.Outcome.DEFEAT, lost.outcome());
     }
