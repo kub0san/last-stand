@@ -4,14 +4,21 @@ import dev.laststand.model.ModelId;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 
 /**
  * Discovers {@code .bbmodel} assets and extracts bundled defaults into the server data folder.
@@ -19,8 +26,8 @@ import java.util.Objects;
  * <p>Layout: {@code <modelsDir>/<namespace>/<value>.bbmodel}. The parent directory is the
  * namespace, the file name (minus {@code .bbmodel}) is the value. Discovery is deterministic
  * (sorted by id) and rejects duplicate ids and duplicate flattened BetterModel names within the
- * scanned tree. External files are the operational source; bundled defaults are copied out on
- * first run without overwriting.</p>
+ * scanned tree. External files are the operational source; bundled defaults are copied out and
+ * outdated copies are refreshed on every run, while admin edits are preserved.</p>
  */
 public final class BetterModelAssetLoader {
 
@@ -50,6 +57,8 @@ public final class BetterModelAssetLoader {
             "laststand/tracer_skorpion.bbmodel");
 
     private static final String EXTENSION = ".bbmodel";
+
+    private static final String MANIFEST = ".bundled.properties";
 
     private BetterModelAssetLoader() {
     }
@@ -123,26 +132,65 @@ public final class BetterModelAssetLoader {
     }
 
     /**
-     * Copies bundled default resources into {@code modelsDir} when absent (never overwrites an
-     * external file). Returns the number of files extracted.
+     * Copies bundled default resources into {@code modelsDir}, replacing outdated copies. A file the
+     * admin edited since the last extraction is left alone; a file with no recorded hash (older
+     * plugin versions) is backed up to {@code <name>.bak} and replaced. Returns the number of files
+     * written.
      *
      * <p>The entries are relative to {@code modelsDir}; resource lookups add the {@code models/}
      * classpath root (see {@link #resourcePath(String)}).</p>
      */
     public static int extractBundled(JavaPlugin plugin, Path modelsDir, List<String> resources)
             throws IOException {
-        int extracted = 0;
-        for (String resource : resources) {
-            Path destination = modelsDir.resolve(resource);
-            if (Files.exists(destination)) continue;
-            try (var in = Objects.requireNonNull(
-                    plugin.getResource(resourcePath(resource)),
-                    "Missing bundled resource: " + resource)) {
-                Files.createDirectories(destination.getParent());
-                Files.copy(in, destination);
-                extracted++;
+        Files.createDirectories(modelsDir);
+        Path manifest = modelsDir.resolve(MANIFEST);
+        Properties hashes = new Properties();
+        if (Files.exists(manifest)) {
+            try (InputStream in = Files.newInputStream(manifest)) {
+                hashes.load(in);
             }
         }
-        return extracted;
+        int written = 0;
+        for (String resource : resources) {
+            byte[] bundled;
+            try (var in = Objects.requireNonNull(
+                    plugin.getResource(resourcePath(resource)), "Missing bundled resource: " + resource)) {
+                bundled = in.readAllBytes();
+            }
+            String newHash = sha1(bundled);
+            Path destination = modelsDir.resolve(resource);
+            if (Files.exists(destination)) {
+                String onDisk = sha1(Files.readAllBytes(destination));
+                if (onDisk.equals(newHash)) {
+                    hashes.setProperty(resource, newHash);
+                    continue;
+                }
+                String recorded = hashes.getProperty(resource);
+                if (recorded != null && !recorded.equals(onDisk)) {
+                    plugin.getLogger().warning("[models] keeping edited model " + resource);
+                    continue;
+                }
+                if (recorded == null) {
+                    Files.copy(destination, destination.resolveSibling(destination.getFileName() + ".bak"),
+                            StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            Files.createDirectories(destination.getParent());
+            Files.write(destination, bundled);
+            hashes.setProperty(resource, newHash);
+            written++;
+        }
+        try (OutputStream out = Files.newOutputStream(manifest)) {
+            hashes.store(out, "Hashes of bundled models as last extracted");
+        }
+        return written;
+    }
+
+    private static String sha1(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

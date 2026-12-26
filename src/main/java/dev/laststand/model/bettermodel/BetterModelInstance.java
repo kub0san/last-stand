@@ -5,7 +5,6 @@ import dev.laststand.model.ModelInstance;
 import kr.toxicity.model.api.animation.AnimationModifier;
 import kr.toxicity.model.api.bukkit.platform.BukkitAdapter;
 import kr.toxicity.model.api.tracker.DummyTracker;
-import kr.toxicity.model.api.tracker.EntityTracker;
 import kr.toxicity.model.api.tracker.ModelRotation;
 import kr.toxicity.model.api.tracker.ModelScaler;
 import kr.toxicity.model.api.tracker.Tracker;
@@ -36,19 +35,6 @@ public final class BetterModelInstance implements ModelInstance {
     @Override
     public ModelId id() {
         return id;
-    }
-
-    @Override
-    public void showTo(Player player) {
-        if (closed.get() || player == null) return;
-        if (!(tracker instanceof EntityTracker et)) return;
-        try {
-            et.markPlayerForSpawn(BukkitAdapter.adapt(player));
-            et.getPipeline().viewFilter(p -> true);
-            et.refresh();
-        } catch (RuntimeException e) {
-            // Best-effort: a failed show does not invalidate the instance.
-        }
     }
 
     @Override

@@ -6,7 +6,6 @@ import dev.laststand.core.IdleTracker;
 import dev.laststand.core.SpawnAnimation;
 import dev.laststand.model.ModelManager;
 import java.util.*;
-import java.util.function.Predicate;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntPredicate;
 import net.kyori.adventure.text.Component;
@@ -60,24 +59,13 @@ public final class ZombieSpawner implements Listener {
     /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
     public void sunburn(boolean sunburn) { this.sunburn = sunburn; }
 
-    public ZombieSpawner(Plugin plugin, Arena arena, ModelManager modelManager,
-                         Predicate<UUID> packLoaded) {
+    public ZombieSpawner(Plugin plugin, Arena arena, ModelManager modelManager) {
         this.arena = arena;
         this.plugin = plugin;
         this.emergeTicks = plugin.getConfig().getInt("zombies.spawn-animation-ticks", 20);
         this.goalKey = GoalKey.of(Zombie.class, new NamespacedKey(plugin, "zombie_ai"));
-        this.visuals = new ZombieVisuals(plugin, modelManager, packLoaded);
+        this.visuals = new ZombieVisuals(plugin, modelManager);
         this.visuals.start();
-    }
-
-    /** Re-evaluates vanilla-body visibility when a player's resource-pack load state changes. */
-    public void packStatusChanged() {
-        visuals.packStatusChanged();
-    }
-
-    /** Shows all live models to a player who just joined an active match. */
-    public void showModelsTo(Player player) {
-        visuals.showAll(player);
     }
 
     /** One zombie mid-emerge: where it must surface and what the floor looks like. */
@@ -253,14 +241,7 @@ public final class ZombieSpawner implements Listener {
                     e.groundY + SpawnAnimation.offsetY(elapsed, emergeTicks, e.depth)));
             if (!e.revealed && SpawnAnimation.revealed(elapsed, emergeTicks)) {
                 e.revealed = true;
-                if (visuals.isModelled(z.getUniqueId())) {
-                    // Modelled: reconcile visibility based on pack load state.
-                    visuals.packStatusChanged();
-                } else {
-                    // Not modelled: show vanilla body.
-                    z.setInvisible(false);
-                    // Dress if not already dressed (attach failed path).
-                }
+                if (!visuals.isModelled(z.getUniqueId())) z.setInvisible(false);
             }
             emergeParticles(e, elapsed);
             idle.progress(z.getUniqueId(), now);
@@ -451,11 +432,6 @@ public final class ZombieSpawner implements Listener {
 
     public ZombieType type(Zombie zombie) { return types.get(zombie.getUniqueId()); }
 
-    /** Thread-safe: called from the PacketEvents network thread. */
-    public boolean isModelledEntityId(int entityId) {
-        return visuals.isModelledEntityId(entityId);
-    }
-
     /** True for zombies this spawner manages, so weapons only damage the horde. */
     public boolean isManaged(Zombie zombie) {
         UUID id = zombie.getUniqueId();
@@ -554,11 +530,6 @@ public final class ZombieSpawner implements Listener {
                 && e.getEntity().getWorld().equals(arena.world())) e.setCancelled(true);
     }
 
-    @EventHandler
-    public void onPlayerJoin(org.bukkit.event.player.PlayerJoinEvent e) {
-        visuals.showAll(e.getPlayer());
-    }
-
     @EventHandler(ignoreCancelled = true)
     public void onFlinch(EntityDamageEvent e) {
         if (e.getEntity() instanceof Zombie z && alive.containsKey(z.getUniqueId())) {
@@ -571,8 +542,11 @@ public final class ZombieSpawner implements Listener {
         UUID id = e.getEntity().getUniqueId();
         if (alive.remove(id) == null) return;
         ZombieType type = types.remove(id);
-        if (type != null && visuals.isModelled(id)) visuals.corpse(e.getEntity().getLocation(), type);
+        boolean modelled = visuals.isModelled(id);
+        if (type != null && modelled) visuals.corpse(e.getEntity().getLocation(), type);
         visuals.release(id);
+        // Safe only AFTER release: stops the vanilla death animation showing over the corpse model.
+        if (modelled) e.getEntity().setInvisible(true);
         idle.remove(id);
         emerging.remove(id);
         e.getDrops().clear();

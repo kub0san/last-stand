@@ -23,7 +23,6 @@ import dev.laststand.model.ModelManager;
 import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
 import dev.laststand.packet.PacketManager;
-import dev.laststand.packet.ZombiePacketManager;
 import dev.laststand.packet.listener.AdvancementCleanupListener;
 import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.store.StateStore;
@@ -53,7 +52,6 @@ public final class LastStandPlugin extends JavaPlugin {
     private StateStore store;
     private PackManager pack;
     private PacketManager packets;
-    private ZombiePacketManager zombiePackets;
     private ModelManager modelManager;
     private BuildPieces buildPieces;
     private AmmoBox ammoBox;
@@ -140,8 +138,7 @@ public final class LastStandPlugin extends JavaPlugin {
         arena.holdChunks(this);
         store = new StateStore(this);
         store.clearLeftoverBlocks(world);
-        zombies = new ZombieSpawner(this, arena, modelManager, pack::loaded);
-        pack.onStatusChange(id -> zombies.packStatusChanged());
+        zombies = new ZombieSpawner(this, arena, modelManager);
         AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
         game = new Game(this, arena, zombies, store, advancementPackets, fogVisuals, lobby);
         store.startFlush(this, world, arena.placed());
@@ -193,8 +190,6 @@ public final class LastStandPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        zombiePackets = new ZombiePacketManager(getLogger(), zombies::isModelledEntityId);
-        zombiePackets.register();
         MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces, lobby);
         CommandDeps deps = new CommandDeps(game, arena, zombies, maps, worlds, lifecycle, ammoBox, this);
         CommandManager commands = new CommandManager(deps);
@@ -209,7 +204,6 @@ public final class LastStandPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (buildPieces != null) buildPieces.stop();
-        if (zombiePackets != null) zombiePackets.unregister();
         if (packets != null) {
             // Bounded second attempt for a genuinely failed removal. The manager keeps the
             // listener flagged and logs if it still fails; there is no further automatic retry.

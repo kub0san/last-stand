@@ -36,9 +36,6 @@ public interface ModelInstance extends AutoCloseable {
 
     boolean isClosed();
 
-    /** Shows this model to the given player (no-op for non-player-scoped backends). */
-    default void showTo(org.bukkit.entity.Player player) {}
-
     /** Makes a standalone (location-spawned) model visible to the player; attached models ignore it. */
     default void spawnFor(org.bukkit.entity.Player player) {}
 

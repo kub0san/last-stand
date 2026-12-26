@@ -54,6 +54,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Shop: leaving and rejoining mid-match no longer repeats the catch-up cash, while a rejoin still receives the kit (a player who left was restored to their lobby inventory).
 - Modifiers: `/laststand modifier` is refused when `modifiers.enabled` is false.
 - Zombies: an exploded Bomber is dropped from the spawner bookkeeping (max-alive throttle, boss bar and status counts).
+- Zombies: regenerated all bundled models with textures and valid animator bindings; removed the obsolete `showTo`, resource-pack-status and zombie-equipment packet workarounds now that BetterModel handles visibility and joining players.
 - Config: `map-presets` now defaults to `true` in code, matching the documented default; installs without the key can run the map presets again.
 - Dev: bad `/laststand` arguments print the usage line; map presets reset the subway overhang past the arena edge; a full inventory no longer loses the block refund on break; the first map slab step no longer overwrites the shop wall.
 - README: `blocks` values are the claw hits needed to break a block, not counts.

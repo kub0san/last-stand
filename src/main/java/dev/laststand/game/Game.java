@@ -177,12 +177,6 @@ public final class Game implements ZombieHooks {
     /** Drops per-session LastStand advancement sync state when a player quits. */
     public void forgetAdvancements(UUID playerId) { advancements.forget(playerId); }
 
-    /** Shows existing zombie models to a player who just joined. Main thread only. */
-    public void showZombieModels(Player player) {
-        zombies.showModelsTo(player);
-        zombies.packStatusChanged();
-    }
-
     /** Thread-safe: true while this player is a participant. Callable from packet threads. */
     public boolean inMatch(UUID id) { return participantIds.contains(id); }
     Location playerSpawn() { return arena.playerSpawn(); }
