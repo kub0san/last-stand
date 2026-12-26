@@ -1,5 +1,6 @@
 package dev.laststand.game;
 
+import dev.laststand.core.PerkRules;
 import dev.laststand.store.StateStore;
 import java.util.HashMap;
 import java.util.Map;
@@ -23,6 +24,8 @@ final class Participant {
     private GameMode mode;
     /** Perk loadout snapshotted at match start; immutable during the match. */
     private PerkProfile perkLoadout;
+    /** Adrenaline damage-reduction ticks remaining, or 0. */
+    private int adrenalineTicks;
 
     Participant(Player player, StateStore store) {
         this.player = player;
@@ -65,11 +68,13 @@ final class Participant {
         this.mode = save.mode();
     }
 
-    /** Set the perk loadout snapshotted at match start. */
-    void setPerkLoadout(PerkProfile loadout) { this.perkLoadout = loadout; }
+    /** Set the perk loadout snapshotted at match start. Stores a defensive copy. */
+    void setPerkLoadout(PerkProfile loadout) {
+        this.perkLoadout = loadout == null ? null : loadout.sanitized();
+    }
 
-    /** @return the snapshotted perk loadout, or null if not yet snapshotted */
-    PerkProfile perkLoadout() { return perkLoadout; }
+    /** @return a defensive copy of the snapshotted perk loadout, or null if not yet snapshotted */
+    PerkProfile perkLoadout() { return perkLoadout == null ? null : perkLoadout.sanitized(); }
 
     /**
      * Restores the last saved state and removes the backup only after the restore succeeded.
@@ -112,6 +117,7 @@ final class Participant {
         normal();
         player.setGameMode(GameMode.SURVIVAL);
         player.teleport(at);
+        applyMaxHealth();
         player.setHealth(health);
         player.setFoodLevel(20);
         player.setFireTicks(0);
@@ -136,9 +142,36 @@ final class Participant {
     }
 
     void heal() {
-        player.setHealth(20);
+        applyMaxHealth();
+        player.setHealth(maxHealth());
         player.setFoodLevel(20);
     }
+
+    /** Maximum health including Reinforced; also keeps the attribute in sync. */
+    double maxHealth() {
+        return PerkRules.maximumHealth(20, has("def_reinforced"));
+    }
+
+    private void applyMaxHealth() {
+        var attr = player.getAttribute(Attribute.MAX_HEALTH);
+        if (attr != null) attr.setBaseValue(maxHealth());
+    }
+
+    boolean has(String perkId) {
+        return perkLoadout != null && perkLoadout.has(perkId);
+    }
+
+    /** Starts the Adrenaline damage-reduction window after a revive. */
+    void grantAdrenaline() {
+        adrenalineTicks = PerkRules.ADRENALINE_DURATION_SECONDS;
+    }
+
+    /** Decrements per-buff timers once per game second. */
+    void tickPerkTimers() {
+        if (adrenalineTicks > 0) adrenalineTicks--;
+    }
+
+    boolean hasAdrenaline() { return adrenalineTicks > 0; }
 
     void give(List<ItemStack> items) {
         items.forEach(i -> player.getInventory().addItem(i));

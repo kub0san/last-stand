@@ -73,6 +73,7 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | `/laststand leave` | Leave the match |
 | `/laststand ready` | Toggle ready to skip the rest of the day |
 | `/laststand advancements` | Open your advancement progress |
+| `/laststand perk` | Open the lobby perk menu (one perk per category; saves to your profile) |
 | `/laststand match start [dry]` | Start a match; `dry` runs without players (console-friendly) |
 | `/laststand match stop` | Stop the current match |
 | `/laststand match skip` | Skip the current day |

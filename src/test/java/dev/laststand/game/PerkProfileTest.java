@@ -20,11 +20,11 @@ class PerkProfileTest {
         PerkProfile profile = new PerkProfile();
         profile.select(PerkCategory.OFFENSE, "off_marksman");
         profile.select(PerkCategory.DEFENSE, "def_reinforced");
-        profile.select(PerkCategory.ECONOMY, "econ_thrifty");
+        profile.select(PerkCategory.ECONOMY, "econ_quartermaster");
         assertTrue(profile.complete());
         assertEquals("off_marksman", profile.selection(PerkCategory.OFFENSE));
         assertEquals("def_reinforced", profile.selection(PerkCategory.DEFENSE));
-        assertEquals("econ_thrifty", profile.selection(PerkCategory.ECONOMY));
+        assertEquals("econ_quartermaster", profile.selection(PerkCategory.ECONOMY));
     }
 
     @Test
@@ -52,6 +52,19 @@ class PerkProfileTest {
         source.put(PerkCategory.DEFENSE, "def_reinforced");
         assertNull(profile.selection(PerkCategory.DEFENSE),
                 "constructing a profile should copy, not share, the map");
+    }
+
+    @Test
+    void sanitizedDropsUnknownPerksAndWrongCategory() {
+        PerkProfile profile = new PerkProfile(Map.of(
+                PerkCategory.OFFENSE, "off_marksman",
+                PerkCategory.DEFENSE, "off_marksman", // wrong category
+                PerkCategory.ECONOMY, "gone_perk"));
+        PerkProfile clean = profile.sanitized();
+        assertEquals("off_marksman", clean.selection(PerkCategory.OFFENSE));
+        assertNull(clean.selection(PerkCategory.DEFENSE));
+        assertNull(clean.selection(PerkCategory.ECONOMY));
+        assertFalse(clean.complete());
     }
 
     @Test

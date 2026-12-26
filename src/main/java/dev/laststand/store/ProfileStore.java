@@ -70,7 +70,7 @@ public final class ProfileStore {
         write();
     }
 
-    /** Load the player's perk selections from profiles.yml. */
+    /** Load the player's perk selections from profiles.yml, discarding invalid/obsolete entries. */
     public PerkProfile loadPerks(UUID id) {
         String base = "players." + id + ".perks";
         var section = yaml.getConfigurationSection(base);
@@ -86,17 +86,17 @@ public final class ProfileStore {
                 }
             }
         }
-        return new PerkProfile(selections);
+        return new PerkProfile(selections).sanitized();
     }
 
-    /** Save the player's perk selections to profiles.yml. */
-    public void savePerks(UUID id, PerkProfile profile) {
+    /** Save the player's perk selections to profiles.yml. @return true when persisted */
+    public boolean savePerks(UUID id, PerkProfile profile) {
         String base = "players." + id + ".perks";
         yaml.set(base, null);
         for (Map.Entry<PerkCategory, String> entry : profile.selections().entrySet()) {
             yaml.set(base + "." + entry.getKey().name(), entry.getValue());
         }
-        write();
+        return write();
     }
 
     /** Whether a one-off flag was already shown for this player. */

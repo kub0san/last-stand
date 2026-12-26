@@ -10,27 +10,27 @@ public final class PerkCatalogue {
     private static final List<PerkDef> PERKS = List.of(
         // Offense
         new PerkDef("off_marksman", PerkCategory.OFFENSE, "Marksman",
-            "Ranged weapons deal slightly more damage"),
-        new PerkDef("off_brawler", PerkCategory.OFFENSE, "Brawler",
-            "Melee weapons swing faster and hit harder"),
-        new PerkDef("off_ammo_conservation", PerkCategory.OFFENSE, "Ammo Conservation",
-            "Ranged weapons consume less reserve ammunition"),
+            "Ranged firearm damage increased by 15%"),
+        new PerkDef("off_demolitionist", PerkCategory.OFFENSE, "Demolitionist",
+            "Explosive weapon damage increased by 25%"),
+        new PerkDef("off_quickdraw", PerkCategory.OFFENSE, "Quickdraw",
+            "Firearm reload duration reduced by 25%"),
 
         // Defense
         new PerkDef("def_reinforced", PerkCategory.DEFENSE, "Reinforced",
-            "Increased maximum health"),
+            "Increase maximum health by 4 points"),
         new PerkDef("def_medic", PerkCategory.DEFENSE, "Medic",
-            "Revive teammates faster"),
-        new PerkDef("def_sturdy", PerkCategory.DEFENSE, "Sturdy",
-            "Reduced chance of being downed"),
+            "Revive teammates 30% faster"),
+        new PerkDef("def_adrenaline", PerkCategory.DEFENSE, "Adrenaline",
+            "After being revived, receive 20% damage reduction for 5 seconds"),
 
         // Economy
-        new PerkDef("econ_thrifty", PerkCategory.ECONOMY, "Thrifty",
-            "Items cost slightly less"),
+        new PerkDef("econ_payday", PerkCategory.ECONOMY, "Payday",
+            "Receive an additional $100 whenever the team completes a night"),
         new PerkDef("econ_scavenger", PerkCategory.ECONOMY, "Scavenger",
-            "Zombies drop slightly more cash"),
-        new PerkDef("econ_investor", PerkCategory.ECONOMY, "Investor",
-            "Start the match with extra cash")
+            "Receive 15% additional cash from zombie kills"),
+        new PerkDef("econ_quartermaster", PerkCategory.ECONOMY, "Quartermaster",
+            "Ammo-box restocking costs 20% less")
     );
 
     private PerkCatalogue() {}

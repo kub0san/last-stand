@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import dev.laststand.core.PerkCategory;
+import dev.laststand.core.PerkDef;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -27,12 +28,31 @@ public final class PerkProfile {
         else selections.put(cat, perkId);
     }
 
-    /** @return true when every category has a selection */
+    /** Whether a specific perk ID is selected in any category. */
+    public boolean has(String perkId) {
+        return selections.containsValue(perkId);
+    }
+
+    /** @return true when every category has a valid selection */
     public boolean complete() {
         for (PerkCategory cat : PerkCategory.values()) {
-            if (!selections.containsKey(cat)) return false;
+            String id = selections.get(cat);
+            if (!PerkCatalogue.allIds().contains(id)) return false;
         }
         return true;
+    }
+
+    /**
+     * Returns a new profile with invalid or obsolete selections removed,
+     * keeping only entries whose perk exists and belongs to the category.
+     */
+    public PerkProfile sanitized() {
+        Map<PerkCategory, String> valid = new EnumMap<>(PerkCategory.class);
+        for (Map.Entry<PerkCategory, String> e : selections.entrySet()) {
+            PerkDef def = PerkCatalogue.byId(e.getValue()).orElse(null);
+            if (def != null && def.category() == e.getKey()) valid.put(e.getKey(), e.getValue());
+        }
+        return new PerkProfile(valid);
     }
 
     public Map<PerkCategory, String> selections() { return new EnumMap<>(selections); }

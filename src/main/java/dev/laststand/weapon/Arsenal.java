@@ -1,6 +1,7 @@
 package dev.laststand.weapon;
 
 import dev.laststand.core.AmmoSpec;
+import dev.laststand.core.PerkRules;
 import dev.laststand.core.Rounds;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -25,14 +26,17 @@ import org.bukkit.scheduler.BukkitTask;
 public final class Arsenal {
     private final Plugin plugin;
     private final Predicate<Player> canUse;
+    private final Predicate<Player> quickdraw;
     private final BiConsumer<Player, Component> notice;
     private final NamespacedKey weaponKey, magazineKey, reserveKey;
     private final Map<String, Gun> guns = new LinkedHashMap<>();
     private final Map<UUID, BukkitTask> reloads = new HashMap<>();
 
-    public Arsenal(Plugin plugin, Predicate<Player> canUse, BiConsumer<Player, Component> notice) {
+    public Arsenal(Plugin plugin, Predicate<Player> canUse, BiConsumer<Player, Component> notice,
+                   Predicate<Player> quickdraw) {
         this.plugin = plugin;
         this.canUse = canUse;
+        this.quickdraw = quickdraw;
         this.notice = notice;
         this.weaponKey = new NamespacedKey(plugin, "weapon");
         this.magazineKey = new NamespacedKey(plugin, "ammo_magazine");
@@ -81,6 +85,7 @@ public final class Arsenal {
         Gun gun = gun(held);
         if (gun == null || !rounds(held).canReload(gun.spec())) return false;
         AmmoSpec spec = gun.spec();
+        int ticks = quickdraw.test(player) ? PerkRules.reloadTicks(spec.reloadTicks(), true) : spec.reloadTicks();
         gun.reloadSound(player);
         int[] elapsed = {0};
         reloads.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -94,9 +99,9 @@ public final class Arsenal {
                 return;
             }
             elapsed[0] += 2;
-            if (elapsed[0] < spec.reloadTicks()) {
-                notice.accept(player, WeaponItems.line("Reloading "
-                        + WeaponItems.meter(elapsed[0] * 10 / spec.reloadTicks(), 10), WeaponItems.MUTED));
+            if (elapsed[0] < ticks) {
+                notice.accept(player, WeaponItems.line("Reloading"
+                        + WeaponItems.meter(elapsed[0] * 10 / ticks, 10), WeaponItems.MUTED));
                 return;
             }
             Rounds after = rounds(now).reloaded(spec);

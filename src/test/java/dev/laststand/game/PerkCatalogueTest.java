@@ -39,7 +39,7 @@ class PerkCatalogueTest {
     void byIdReturnsCorrectPerk() {
         assertEquals(PerkCategory.OFFENSE, PerkCatalogue.byId("off_marksman").orElseThrow().category());
         assertEquals(PerkCategory.DEFENSE, PerkCatalogue.byId("def_reinforced").orElseThrow().category());
-        assertEquals(PerkCategory.ECONOMY, PerkCatalogue.byId("econ_thrifty").orElseThrow().category());
+        assertEquals(PerkCategory.ECONOMY, PerkCatalogue.byId("econ_quartermaster").orElseThrow().category());
     }
 
     @Test

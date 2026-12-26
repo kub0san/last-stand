@@ -2,6 +2,7 @@ package dev.laststand.weapon;
 
 import dev.laststand.core.AmmoSpec;
 import dev.laststand.core.GrenadeRules;
+import dev.laststand.core.PerkRules;
 import dev.laststand.core.Rounds;
 import dev.laststand.core.WeaponVisuals;
 import dev.laststand.model.ModelManager;
@@ -38,6 +39,7 @@ import org.bukkit.util.Vector;
 public final class GrenadeLauncher implements Gun {
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
+    private final Predicate<Player> demolitionist;
     private final BiConsumer<Player, Component> notice;
     private final Arsenal arsenal;
     private final LauncherSpec launcher;
@@ -62,7 +64,7 @@ public final class GrenadeLauncher implements Gun {
 
     public GrenadeLauncher(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
                            BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal,
-                           WeaponVfx vfx, LauncherSpec launcher) {
+                           WeaponVfx vfx, LauncherSpec launcher, Predicate<Player> demolitionist) {
         this.launcher = launcher;
         this.arsenal = arsenal;
         this.effects = new ModelEffects(plugin, models);
@@ -70,6 +72,7 @@ public final class GrenadeLauncher implements Gun {
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
+        this.demolitionist = demolitionist;
         this.notice = notice;
         weaponKey = new NamespacedKey(plugin, "weapon");
         grenadeKey = new NamespacedKey(plugin, launcher.id() + "_grenade");
@@ -204,8 +207,9 @@ public final class GrenadeLauncher implements Gun {
             double push = GrenadeRules.knockback(knockback, distance, radius);
             // Knockback first: a lethal hit must not write velocity to a dead entity.
             zombie.setVelocity(zombie.getVelocity().add(away.multiply(push)));
-            if (shooter != null) zombie.damage(damage, shooter);
-            else zombie.damage(damage);
+            double dmg = PerkRules.explosiveDamage(damage, shooter != null && demolitionist.test(shooter));
+            if (shooter != null) zombie.damage(dmg, shooter);
+            else zombie.damage(dmg);
         }
 
         if (shooter != null && !hit.isEmpty()) vfx.confirm(shooter);

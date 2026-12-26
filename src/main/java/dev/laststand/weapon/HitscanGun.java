@@ -2,6 +2,7 @@ package dev.laststand.weapon;
 
 import dev.laststand.core.AmmoSpec;
 import dev.laststand.core.GunRules;
+import dev.laststand.core.PerkRules;
 import dev.laststand.core.HoldRule;
 import dev.laststand.core.Rounds;
 import dev.laststand.weapon.effect.WeaponStyle;
@@ -43,6 +44,7 @@ public final class HitscanGun implements Gun {
     private final Plugin plugin;
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
+    private final Predicate<Player> marksman;
     private final BiConsumer<Player, Component> notice;
     private final Arsenal arsenal;
     private final NamespacedKey modelKey;
@@ -66,10 +68,12 @@ public final class HitscanGun implements Gun {
 
     public HitscanGun(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
                       BiConsumer<Player, Component> notice, Arsenal arsenal, WeaponVfx vfx,
-                      WeaponStyle style, String label, Material material, boolean automatic) {
+                      WeaponStyle style, String label, Material material, boolean automatic,
+                      Predicate<Player> marksman) {
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
+        this.marksman = marksman;
         this.notice = notice;
         this.arsenal = arsenal;
         this.vfx = vfx;
@@ -222,6 +226,7 @@ public final class HitscanGun implements Gun {
             double distance = end.distance(eye.toVector());
             double dealt = GunRules.damageAt(damage, distance, range, minDamage);
             if (dealt > 0) {
+                dealt = PerkRules.rangedDamage(dealt, marksman.test(player));
                 zombie.damage(dealt, player);
                 struck = true;
             }

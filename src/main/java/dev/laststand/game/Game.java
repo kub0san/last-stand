@@ -27,6 +27,7 @@ import dev.laststand.core.WaveDirector;
 import dev.laststand.core.AssaultPlan;
 import dev.laststand.core.AssaultGroup;
 import dev.laststand.store.ProfileStore;
+import dev.laststand.core.PerkRules;
 import dev.laststand.core.PerkCategory;
 import dev.laststand.core.PerkDef;
 import dev.laststand.game.PerkCatalogue;
@@ -314,7 +315,7 @@ public final class Game implements ZombieHooks {
     }
 
     private void enter(Participant p) {
-        p.stand(arena.playerSpawn(), 20);
+        p.stand(arena.playerSpawn(), p.maxHealth());
         hud.enter(p.player);
     }
 
@@ -368,6 +369,7 @@ public final class Game implements ZombieHooks {
             return;
         }
         tickDowned();
+        players.values().forEach(p -> p.tickPerkTimers());
         players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
         // Check base destruction FIRST (priority over victory)
@@ -546,11 +548,12 @@ public final class Game implements ZombieHooks {
                 Criterion.NIGHTS_SURVIVED, 1);
         advancements.saveAll();
         for (Participant p : players.values()) {
-            if (p.state != Participant.State.STANDING) p.stand(arena.playerSpawn(), 20);
+            if (p.state != Participant.State.STANDING) p.stand(arena.playerSpawn(), p.maxHealth());
             p.heal();
-            wallet.add(p.player.getUniqueId(), nightBonus);
+            int bonus = PerkRules.nightReward(nightBonus, p.has("econ_payday"));
+            wallet.add(p.player.getUniqueId(), bonus);
             p.give(List.of(new ItemStack(Material.ARROW, 8)));
-            p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
+            p.player.sendMessage(Component.text("+$" + bonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
         var cfg = plugin.getConfig();
@@ -693,12 +696,33 @@ public final class Game implements ZombieHooks {
         return ammoBox.supply().purchasable(plugin.getConfig().getInt("ammo.box.min-lot", 500), cash, ammoPrice());
     }
 
+    private int ammoRestockCost(UUID id, int units) {
+        int base = units * ammoPrice();
+        Participant p = players.get(id);
+        if (p != null && p.has("econ_quartermaster")) return PerkRules.ammoRestockCost(base, true);
+        return base;
+    }
+
+    PerkProfile loadout(Player p) {
+        Participant part = participant(p);
+        return part == null ? null : part.perkLoadout();
+    }
+
+    boolean has(Player p, String perkId) {
+        PerkProfile loadout = loadout(p);
+        return loadout != null && loadout.has(perkId);
+    }
+
+    public boolean hasQuickdraw(Player p) { return has(p, "off_quickdraw"); }
+    public boolean hasMarksman(Player p) { return has(p, "off_marksman"); }
+    public boolean hasDemolitionist(Player p) { return has(p, "off_demolitionist"); }
+
     /** $1 per unit by default; buys as much of the lot as the player can pay for. */
     private String buyAmmo(UUID id) {
         if (ammoBox.supply().used() == 0) return "The ammo box is already full";
         int lot = ammoLot(wallet.balance(id));
         if (lot == 0) return "Not enough money";
-        wallet.spend(id, ammoBox.restock(lot) * ammoPrice());
+        wallet.spend(id, ammoRestockCost(id, ammoBox.restock(lot)));
         return null;
     }
 
@@ -742,7 +766,7 @@ public final class Game implements ZombieHooks {
             hud.notice(player, Notices.Priority.HIGH, Component.text("Not enough money"));
             return;
         }
-        wallet.spend(id, ammoBox.restock(lot) * ammoPrice());
+        wallet.spend(id, ammoRestockCost(id, ammoBox.restock(lot)));
     }
 
     int upgradePrice(String trackId, int level) {
@@ -815,9 +839,9 @@ public final class Game implements ZombieHooks {
         player.openInventory(new PerkMenu(profile).getInventory());
     }
 
-    /** Save a perk profile to the player's persistent profile. */
-    void savePerkProfile(Player player, PerkProfile profile) {
-        profiles.savePerks(player.getUniqueId(), profile);
+    /** Save a perk profile to the player's persistent profile. @return true when persisted */
+    boolean savePerkProfile(Player player, PerkProfile profile) {
+        return profiles.savePerks(player.getUniqueId(), profile);
     }
 
     /** @return helmet, chestplate, leggings, boots occupied, in that order */
@@ -854,19 +878,24 @@ public final class Game implements ZombieHooks {
                             && o.player.getLocation().distanceSquared(p.player.getLocation()) <= 4)
                     .findFirst().orElse(null);
             int wasProgress = p.reviveProgress;
-            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, reviveSeconds, p.bleedLeft,
+            int needed = reviveSeconds;
+            if (helper != null && helper.has("def_medic")) {
+                needed = PerkRules.reviveSeconds(reviveSeconds, true);
+            }
+            ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, needed, p.bleedLeft,
                     match.phase() == Match.Phase.NIGHT);
             p.reviveProgress = outcome.progress();
             p.bleedLeft = outcome.bleedLeft();
             bleedRing(p);
             if (helper != null) {
-                Component msg = Component.text("Reviving " + p.reviveProgress + "/" + reviveSeconds);
+                Component msg = Component.text("Reviving " + p.reviveProgress + "/" + needed);
                 hud.notice(helper.player, Notices.Priority.HIGH, msg);
                 hud.notice(p.player, Notices.Priority.HIGH, msg);
                 reviveLine(helper.player, p.player);
                 p.player.getWorld().playSound(p.player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f,
                         1f + 0.1f * p.reviveProgress);
                 if (outcome.revived()) {
+                    if (p.has("def_adrenaline")) p.grantAdrenaline();
                     p.stand(p.player.getLocation(), 8);
                     revived(p, helper);
                 }
@@ -1102,6 +1131,8 @@ public final class Game implements ZombieHooks {
         int configured = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
         int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
         if (reward <= 0) return;
+        Participant kp = participant(killer);
+        if (kp != null && kp.has("econ_scavenger")) reward = PerkRules.killReward(reward, true);
         wallet.add(killer.getUniqueId(), reward);
         hud.notice(killer, Notices.Priority.NORMAL, Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
     }

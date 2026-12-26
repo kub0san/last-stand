@@ -22,27 +22,29 @@ public final class PerkListener implements Listener {
 
         int slot = e.getSlot();
 
-        // Close button
-        if (slot == 26) {
+        // Close button: discard uncommitted changes
+        if (slot == PerkMenu.closeSlot()) {
             player.closeInventory();
             return;
         }
 
-        // Confirm button
-        if (slot == 18) {
+        // Confirm button: only when complete; save and report persistence
+        if (slot == PerkMenu.confirmSlot()) {
             if (!menu.confirmEnabled()) return;
-            game.savePerkProfile(player, menu.profile());
-            player.closeInventory();
-            game.notice(player, "Perk loadout saved to your profile");
+            if (game.savePerkProfile(player, menu.profile())) {
+                player.closeInventory();
+                game.notice(player, "Perk loadout saved to your profile");
+            } else {
+                game.notice(player, "Could not save your perk profile; your menu is still open");
+            }
             return;
         }
 
-        // Perk clicks: slots 1-2 (Offense), 4-5 (Defense), 7-8 (Economy)
-        // Slot 0, 3, 6 are category labels
+        // Perk clicks use the canonical slot mapping (matching PerkMenu.render).
         PerkCategory cat = categoryForSlot(slot);
         if (cat == null) return;
 
-        int perkIndex = perkIndexInRow(slot);
+        int perkIndex = perkIndexInSlot(slot, cat);
         java.util.List<PerkDef> perks = PerkCatalogue.byCategory(cat);
         if (perkIndex < 0 || perkIndex >= perks.size()) return;
 
@@ -61,22 +63,18 @@ public final class PerkListener implements Listener {
         game.openPerkMenu(player, current);
     }
 
+    /** Returns the category for a label or perk slot, or null for controls. */
     private static PerkCategory categoryForSlot(int slot) {
-        if (slot >= 1 && slot <= 2) return PerkCategory.OFFENSE;
-        if (slot >= 4 && slot <= 5) return PerkCategory.DEFENSE;
-        if (slot >= 7 && slot <= 8) return PerkCategory.ECONOMY;
+        for (PerkCategory cat : PerkCategory.values()) {
+            if (slot >= PerkMenu.labelSlot(cat) && slot <= PerkMenu.labelSlot(cat) + 3) return cat;
+        }
         return null;
     }
 
-    private static int perkIndexInRow(int slot) {
-        return switch (slot) {
-            case 1 -> 0;
-            case 2 -> 1;
-            case 4 -> 0;
-            case 5 -> 1;
-            case 7 -> 0;
-            case 8 -> 1;
-            default -> -1;
-        };
+    /** Returns the index within the category's three perk slots, or -1. */
+    private static int perkIndexInSlot(int slot, PerkCategory cat) {
+        int first = PerkMenu.firstPerkSlot(cat);
+        if (slot < first || slot >= first + 3) return -1;
+        return slot - first;
     }
 }

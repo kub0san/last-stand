@@ -3,6 +3,7 @@ package dev.laststand.game;
 import dev.laststand.core.CombatRules;
 import dev.laststand.core.HangingRules;
 import dev.laststand.core.OffhandRules;
+import dev.laststand.core.PerkRules;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Hanging;
@@ -82,6 +83,9 @@ public final class GameListener implements Listener {
         if (!(e.getEntity() instanceof Player player) || game.match().phase() == dev.laststand.core.Match.Phase.LOBBY) return;
         Participant p = game.participant(player);
         if (p == null) return;
+        if (p.hasAdrenaline()) {
+            e.setDamage(e.getDamage() * PerkRules.ADRENALINE_DAMAGE_MULTIPLIER);
+        }
         if (e.getCause() == EntityDamageEvent.DamageCause.VOID || e.getCause() == EntityDamageEvent.DamageCause.KILL) {
             e.setCancelled(true);
             player.teleport(game.playerSpawn());
