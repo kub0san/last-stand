@@ -171,6 +171,12 @@ public final class Game implements ZombieHooks {
 
     public void openAdvancements(Player player) { advancements.open(player); }
 
+    /** Populates the native LastStand advancements tab when a player joins. */
+    public void syncAdvancements(Player player) { advancements.sync(player); }
+
+    /** Drops per-session LastStand advancement sync state when a player quits. */
+    public void forgetAdvancements(UUID playerId) { advancements.forget(playerId); }
+
     /** Shows existing zombie models to a player who just joined. Main thread only. */
     public void showZombieModels(Player player) {
         zombies.showModelsTo(player);

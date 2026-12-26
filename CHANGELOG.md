@@ -25,7 +25,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Riot shields block arrows and bolts from the front; Boomer blasts break only player-placed blocks; Spitter and Toxic leave poison clouds on death.
 - `map-presets` config switch to disable the map preset commands.
 - PacketEvents 2.15.1 is now a required dependency (`depend` instead of `softdepend`), with a dedicated packet subsystem: `PacketManager` owns listener registration/lifecycle, input and advancement listeners are separate, and startup fails clearly if PacketEvents is missing or does not support the server version. There is no Bukkit-only fallback.
-- Real advancement toasts: unlocking an achievement sends a synthetic `laststand:` advancement definition and progress, so clients show a genuine Minecraft toast. Vanilla advancement suppression no longer hides these; synthetic definitions are removed after the toast and on rejoin.
+- Real advancement toasts: unlocking an achievement sends a synthetic `laststand:` advancement definition and progress, so clients show a genuine Minecraft toast. Vanilla advancement suppression no longer hides these; synthetic definitions live in one persistent `laststand:root` tab and are refreshed on rejoin or cleared when advancements are disabled.
 
 ### Changed
 
@@ -45,7 +45,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Fixed
 
-- Synthetic advancement packets no longer reset the client's advancement state: awards are incremental (`reset=false`, `showAdvancements=true`) and use a `null` parent with the holder carrying the `laststand:<id>` identifier. The suppression listener now leaves synthetic packets untouched instead of rebuilding them, and mixed packets pass through rather than discarding unrelated entries.
+- Synthetic advancement packets no longer reset the client's advancement state: awards are incremental (`reset=false`, `showAdvancements=true`) and resolve through a single `laststand:root` parent so the tab persists instead of being a root-less, per-toast entry. The suppression listener now leaves synthetic packets untouched instead of rebuilding them, and mixed packets pass through rather than discarding unrelated entries.
 - PacketManager registration rollback now also covers `LinkageError`, attempts to unregister both listeners independently, and normal unregistration is best-effort for both.
 - PacketEvents lifecycle now tracks input/advancement registration separately, retries and logs failed removals with listener identity and the full exception, and preserves failed-removal state for a later cleanup attempt. Mixed advancement packets are logged at FINE and passed through; advancement icons are built per recipient client version (server fallback) instead of the latest release; cleanup is scheduled only after a successful send.
 - `onDisable` makes a bounded second unregister attempt for a genuinely failed listener removal; docs now state that retries require another `unregister()` caller and that no automatic retry occurs after the second attempt.

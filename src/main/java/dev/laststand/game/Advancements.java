@@ -15,8 +15,9 @@ import org.bukkit.entity.Player;
 
 /**
  * Feeds criteria from the match and presents unlocks. Progress is lifetime and per player;
- * presentation is a genuine client advancement toast sent by PacketEvents (see
- * {@code AdvancementPacketSender}), not a Bukkit title/sound stand-in.
+ * presentation uses synthetic, client-only {@code laststand:} advancements so unlocks show a
+ * genuine Minecraft toast and light up one persistent tab in the vanilla advancements screen
+ * (see {@code AdvancementPacketSender}).
  */
 final class Advancements {
     private final ProfileStore store;
@@ -52,7 +53,21 @@ final class Advancements {
             player.sendMessage(Component.text("Advancements are disabled", NamedTextColor.RED));
             return;
         }
+        player.sendMessage(Component.text("Tip: press L to view your Last Stand advancements tab.", NamedTextColor.GRAY));
         player.openInventory(new AdvancementMenu(progress(player.getUniqueId())).getInventory());
+    }
+
+    /** Populates the native advancements tab with lifetime progress (or clears it when disabled). */
+    void sync(Player player) {
+        if (!enabled) {
+            sender.cleanup(player);
+            return;
+        }
+        sender.sync(player, progress(player.getUniqueId()));
+    }
+
+    void forget(UUID playerId) {
+        sender.forget(playerId);
     }
 
     /** Persists counters that have not unlocked anything yet. */

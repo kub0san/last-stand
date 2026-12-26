@@ -23,7 +23,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 - **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
 - **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
 - **Weapons** — the kit supplies an M9 pistol, bow/arrows, a Grenade Launcher (4 + 12), an M203 (single-shot, 1 + 12) and a Flamethrower; the shop sells the M1911 and Skorpion. The launchers share one explosion VFX design, guns use a carried reserve, and one shared ammo box restocks the team. Tune everything under `weapons` and `ammo` in `config.yml`.
-- **Advancement toasts** — unlocking an achievement shows a genuine Minecraft advancement toast through a synthetic `laststand:` advancement definition, while vanilla advancements stay locked. Definitions are client-only and removed after the toast / on rejoin.
+- **Advancement toasts and tab** — unlocking an achievement shows a genuine Minecraft advancement toast and fills one persistent `laststand:root` tab in the vanilla advancements screen (press L), with all seven catalog nodes laid out in three lanes and lifetime progress. `/laststand advancements` remains the have/goal counter view. Vanilla advancements stay locked; synthetic definitions are client-only and refreshed on rejoin or cleared when advancements are disabled.
 - **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with a gun held it reloads (or refills when you are looking at the ammo box), and with the Shop emerald held it opens the shop. The action bar says what F would do.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
 - **Build rules and building pieces** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist; the build tool can place wall/ramp/floor pieces as one piece when `building.pieces` is enabled.
@@ -69,7 +69,7 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | `/laststand join` | Join the match |
 | `/laststand leave` | Leave the match |
 | `/laststand ready` | Toggle ready to skip the rest of the day |
-| `/laststand advancements` | Open your advancement progress |
+| `/laststand advancements` | Open your have/goal advancement counter (tip: press L for the native tab) |
 | `/laststand match start [dry]` | Start a match; `dry` runs without players (console-friendly) |
 | `/laststand match stop` | Stop the current match |
 | `/laststand match skip` | Skip the current day |
