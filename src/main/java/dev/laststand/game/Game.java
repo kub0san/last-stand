@@ -683,11 +683,6 @@ public final class Game implements ZombieHooks {
                 && player.getLocation().distanceSquared(arena.core()) <= shopRange * shopRange;
     }
 
-    private int price(ShopItem item) {
-        if (item == ShopItem.AMMO) return ammoLot(Integer.MAX_VALUE) * ammoPrice();
-        return Math.max(0, plugin.getConfig().getInt("shop.prices." + item.name().toLowerCase(Locale.ROOT), item.price));
-    }
-
     private int ammoPrice() {
         return Math.max(0, plugin.getConfig().getInt("ammo.box.price-per-unit", 1));
     }
@@ -793,61 +788,6 @@ public final class Game implements ZombieHooks {
         String refusal = shopRefusal(player);
         if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
         else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopCatalogue.all()).getInventory());
-    }
-
-    void buy(Player player, ShopItem item) {
-        String refusal = shopRefusal(player);
-        if (refusal == null) refusal = purchase(player, item);
-        if (refusal != null) {
-            hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
-            return;
-        }
-        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
-        // Reopen next tick so the title shows the new balance; only if the same menu is still open (E closes it).
-        ShopMenu menu = player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu open ? open : null;
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (menu != null && player.getOpenInventory().getTopInventory().getHolder() == menu
-                    && shopRefusal(player) == null) openShop(player);
-        });
-    }
-
-    /** Takes money only after every check has passed. @return the refusal, or null on success */
-    private String purchase(Player player, ShopItem item) {
-        UUID id = player.getUniqueId();
-        if (item == ShopItem.AMMO) return buyAmmo(id);
-        int price = price(item);
-        String refusal = ShopRules.money(wallet.balance(id), price);
-        if (refusal != null) return refusal;
-        PlayerInventory inv = player.getInventory();
-        if (item == ShopItem.REPAIR) {
-            if (!match.repairShop(100)) return "The shop is already at full health";
-        } else if (item == ShopItem.ARMOR) {
-            boolean[] fill = ShopRules.armorToFill(worn(inv));
-            if (!ShopRules.any(fill)) return "You already have full armor";
-            if (fill[0]) inv.setHelmet(new ItemStack(Material.IRON_HELMET));
-            if (fill[1]) inv.setChestplate(new ItemStack(Material.IRON_CHESTPLATE));
-            if (fill[2]) inv.setLeggings(new ItemStack(Material.IRON_LEGGINGS));
-            if (fill[3]) inv.setBoots(new ItemStack(Material.IRON_BOOTS));
-        } else if (item == ShopItem.M1911 || item == ShopItem.SKORPION) {
-            HitscanGun gun = item == ShopItem.M1911 ? m1911 : skorpion;
-            if (gun == null || !gun.enabled()) return "That weapon is disabled";
-            ItemStack weapon = gun.item();
-            if (!fits(inv, weapon, 1)) return "Your inventory is full";
-            inv.addItem(weapon);
-        } else {
-            if (!fits(inv, new ItemStack(item.icon), item.amount)) return "Your inventory is full";
-            inv.addItem(new ItemStack(item.icon, item.amount));
-        }
-        wallet.spend(id, price);
-        return null;
-    }
-
-    private ItemStack shopIcon(ShopItem item) {
-        return switch (item) {
-            case M1911 -> m1911.item();
-            case SKORPION -> skorpion.item();
-            default -> new ItemStack(item.icon, item.amount);
-        };
     }
 
     /** @return helmet, chestplate, leggings, boots occupied, in that order */
