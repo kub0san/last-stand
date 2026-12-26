@@ -230,20 +230,12 @@ def fx_texture():
     buf = io.BytesIO(); img.save(buf, "PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
-PUFF, HOT, EMBER = [0, 0, 16, 16], [17, 1, 30, 6], [17, 9, 30, 14]
-
 def cube(name, frm, to, uv):
     origin = [(a + b) / 2 for a, b in zip(frm, to)]
     sides = ("north", "south", "east", "west", "up", "down")
     faces = {f: {"uv": uv, "texture": 0} for f in sides}
     return {"name": name, "uuid": uid(name), "type": "cube", "from": frm, "to": to, "origin": origin,
             "rotation": [0, 0, 0], "light_emission": 15, "faces": faces}
-
-def puff(prefix, z, r):
-    """Three crossed planes, so it reads from the side and from behind."""
-    return [cube(prefix + "x", [-r, 0, z - r], [r, 0, z + r], PUFF),
-            cube(prefix + "y", [0, -r, z - r], [0, r, z + r], PUFF),
-            cube(prefix + "z", [-r, -r, z], [r, r, z], PUFF)]
 
 def keys(channel, points, salt=""):
     return [{"channel": channel, "time": t, "interpolation": "linear", "uuid": uid(f"k{salt}{channel}{t}{x}{y}{z}"),
@@ -267,63 +259,6 @@ def bbmodel(name, bones, anim, loop, length, texture=None):
                       "source": texture or fx_texture()}],
         "animations": [{"name": anim, "uuid": uid(name + anim), "loop": loop, "length": length,
                         "override": False, "animators": animators}]})
-
-def flame_jet():
-    bones = []
-    for i, (z, r) in enumerate([(-14, 3), (-30, 5), (-50, 8), (-73, 11), (-98, 14)]):
-        sizes = [0.8, 1.2, 0.9, 1.1]; sizes = sizes[i % 4:] + sizes[:i % 4]   # phase offset per tongue
-        frames = keys("scale", [(n * 0.1, (s, s, s)) for n, s in enumerate(sizes + sizes[:1])])
-        frames += keys("rotation", [(0, (0, 0, 0)), (0.2, (0, 0, 120 if i % 2 else -120)), (0.4, (0, 0, 0))])
-        bones.append((f"tongue{i}", [0, 0, z], puff(f"t{i}", z, r), frames))
-    bbmodel("flame_jet", bones, "burn", "loop", 0.4)
-
-def muzzle_flash():
-    frames = keys("scale", [(0, (.3, .3, .3)), (.05, (1.3, 1.3, 1.3)), (.15, (.01, .01, .01))])
-    bbmodel("muzzle_flash", [("flash", [0, 0, -4], puff("f", -4, 7), frames)], "flash", "once", 0.15)
-
-def puffs(prefix, center, r, uv=PUFF):
-    """Three crossed planes centred on a point."""
-    cx, cy, cz = center
-    return [cube(prefix + "x", [cx - r, cy, cz - r], [cx + r, cy, cz + r], uv),
-            cube(prefix + "y", [cx, cy - r, cz - r], [cx, cy + r, cz + r], uv),
-            cube(prefix + "z", [cx - r, cy - r, cz], [cx + r, cy + r, cz], uv)]
-
-def explosion_blast():
-    """Shared launcher blast: shockwave ring, hot flash, fireball, fire columns and embers."""
-    ring = []
-    for i in range(20):
-        a = math.tau * i / 20
-        x, z = round(16 * math.cos(a), 2), round(16 * math.sin(a), 2)
-        ring.append(cube(f"r{i}", [x - 2.2, 0, z - 2.2], [x + 2.2, 3.2, z + 2.2], HOT if i % 2 else EMBER))
-    ring_keys = keys("scale", [(0, (.15, 1, .15)), (.12, (2.3, 1, 2.3)), (.3, (3.45, .6, 3.45)),
-                               (.5, (4.15, .15, 4.15)), (.68, (.01, .01, .01))], "ring")
-    flash_keys = keys("scale", [(0, (.3, .3, .3)), (.06, (2.8, 2.8, 2.8)), (.2, (1.2, 1.2, 1.2)),
-                                (.36, (.01, .01, .01))], "flash")
-    fireball_keys = keys("scale", [(0, (.25, .25, .25)), (.1, (2, 2, 2)), (.24, (2.7, 2.5, 2.7)),
-                                   (.42, (2.2, 1.8, 2.2)), (.68, (.01, .01, .01))], "fire")
-    bones = [("ring", [0, 1.5, 0], ring, ring_keys),
-             ("flash", [0, 9, 0], puffs("h", (0, 9, 0), 4, HOT), flash_keys),
-             ("fireball", [0, 9, 0], puffs("f", (0, 9, 0), 9), fireball_keys)]
-    for i in range(6):
-        a = math.tau * i / 6
-        x, z = round(13 * math.cos(a), 2), round(13 * math.sin(a), 2)
-        col = [cube(f"col{i}", [x - 2.5, 0, z - 2.5], [x + 2.5, 24, z + 2.5], EMBER),
-               cube(f"colh{i}", [x - 1.2, 0, z - 1.2], [x + 1.2, 20, z + 1.2], HOT)]
-        frames = keys("scale", [(0, (.2, .1, .2)), (.12 + i * .01, (1, 1.15, 1)),
-                                (.32, (.7, 1.5, .7)), (.55, (.1, .01, .1))], f"col{i}")
-        bones.append((f"column{i}", [x, 0, z], col, frames))
-    for i in range(12):
-        a = math.tau * i / 12 + .3
-        rr = 24 + (i % 4) * 4
-        x, z = round(rr * math.cos(a), 2), round(rr * math.sin(a), 2)
-        y = 8 + (i % 5) * 5
-        size = 1.4 + (i % 3) * .5
-        ember = [cube(f"e{i}", [x - size, y - size, z - size], [x + size, y + size, z + size],
-                      HOT if i % 2 else EMBER)]
-        frames = keys("scale", [(0, (.01, .01, .01)), (.1, (.9, .9, .9)), (.3, (1.25, 1.25, 1.25)),
-                                (.62, (.01, .01, .01))], f"e{i}")
-        bones.append((f"ember{i}", [x, y, z], ember, frames))
-    bbmodel("explosion_blast", bones, "burst", "once", 0.7)
 
 def tracer_texture(core, mid, edge):
     """32x16: left = hot core fading along the beam, right = softer glow for the halo planes."""
@@ -349,14 +284,7 @@ def tracer(name, core, mid, edge):
     frames = keys("scale", [(0, (.25, .25, 1)), (.05, (1.15, 1.15, 1)), (.16, (.01, .01, 1))])
     bbmodel(name, [("beam", [0, 0, 0], cubes, frames)], "blaze", "once", 0.16, tracer_texture(core, mid, edge))
 
-def impact_spark():
-    frames = keys("scale", [(0, (.3, .3, .3)), (.06, (1.5, 1.5, 1.5)), (.2, (.01, .01, .01))])
-    bbmodel("impact_spark", [("spark", [0, 0, 0], puff("i", 0, 2), frames)], "burst", "once", 0.2)
-
 tracer("tracer_m9", (255, 242, 176), (255, 180, 70), (210, 100, 30))
 tracer("tracer_m1911", (255, 246, 222), (255, 122, 60), (176, 42, 28))
 tracer("tracer_skorpion", (240, 255, 208), (164, 240, 106), (62, 156, 78))
-impact_spark()
-
-flame_jet(); muzzle_flash(); explosion_blast()
 print("bbmodels ok")
