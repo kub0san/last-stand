@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -25,8 +26,10 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -55,6 +58,7 @@ public final class PackManager implements Listener {
     private ResourcePackInfo info;
     private HttpServer http;
     private volatile boolean enabled;
+    private final Set<UUID> loadedPlayers = new HashSet<>();
 
     public PackManager(LastStandPlugin plugin, PackArtifact artifact) {
         this.plugin = plugin;
@@ -125,10 +129,25 @@ public final class PackManager implements Listener {
     }
 
     public void disable() {
+        loadedPlayers.clear();
         if (http != null) http.stop();
     }
 
     public boolean enabled() { return enabled; }
+
+    /** @return true when the player has successfully loaded the current resource pack. */
+    public boolean loaded(UUID id) {
+        return loadedPlayers.contains(id);
+    }
+
+    /** Updates the loaded set for a pack callback; pure so the status mapping is unit-testable. */
+    static void applyStatus(Set<UUID> loaded, UUID id, ResourcePackStatus status) {
+        switch (status) {
+            case SUCCESSFULLY_LOADED -> loaded.add(id);
+            case DECLINED, FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD -> loaded.remove(id);
+            default -> { }
+        }
+    }
 
     /** Resolves the host to advertise: explicit config, then a reachable bind address, then auto-detection. */
     String advertisedHost(String configuredHost, String bindIp) {
@@ -325,6 +344,7 @@ public final class PackManager implements Listener {
     }
 
     private void onStatus(Player player, ResourcePackStatus status) {
+        applyStatus(loadedPlayers, player.getUniqueId(), status);
         switch (status) {
             case SUCCESSFULLY_LOADED ->
                     plugin.getLogger().info("[pack] " + player.getName() + " loaded the resource pack.");
@@ -332,6 +352,11 @@ public final class PackManager implements Listener {
                     plugin.getLogger().warning("[pack] " + player.getName() + " " + status);
             default -> plugin.getLogger().info("[pack] " + player.getName() + " " + status);
         }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        loadedPlayers.remove(event.getPlayer().getUniqueId());
     }
 
     /** Minimal HTTP/1.1 responder — no jdk.httpserver module dependency. */

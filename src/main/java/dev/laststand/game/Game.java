@@ -44,7 +44,6 @@ import org.bukkit.scheduler.BukkitTask;
 
 /** Runs one match on the one arena. Main thread only. */
 public final class Game implements ZombieHooks {
-    private static final int WEATHER_TICKS = 20 * 60 * 60;
     private final Plugin plugin;
     private final Arena arena;
     private final ZombieSpawner zombies;
@@ -59,6 +58,7 @@ public final class Game implements ZombieHooks {
     private List<ZombieType> mix = List.of();
     private final Hud hud;
     private final Advancements advancements;
+    private final FogVisuals fogVisuals;
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private final int glowSeconds, removeSeconds;
     private final int nightSpawnDelaySeconds;
@@ -69,7 +69,6 @@ public final class Game implements ZombieHooks {
     private int bossesLeft, endingIn, heartbeatWait;
     private int nightSpawnDelayLeft;
     private boolean dryRun;
-    private boolean fogStorm;
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
     private final NamespacedKey shopKey;
@@ -86,11 +85,12 @@ public final class Game implements ZombieHooks {
     private BuildPieces buildPieces;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store,
-                AdvancementPacketSender advancementPackets) {
+                AdvancementPacketSender advancementPackets, FogVisuals fogVisuals) {
         this.plugin = plugin;
         this.arena = arena;
         this.zombies = zombies;
         this.store = store;
+        this.fogVisuals = fogVisuals;
         this.recovery = new RecoveryCoordinator(store, UUID.randomUUID().toString());
         this.hud = new Hud(plugin);
         var cfg = plugin.getConfig();
@@ -185,7 +185,7 @@ public final class Game implements ZombieHooks {
             if (granted.add(id)) {
                 wallet.add(id, nightBonus * (match.night() - 1)); // catch up
             }
-            if (match.phase() == Match.Phase.NIGHT) p.out();
+            if (match.phase() == Match.Phase.NIGHT) goOut(p.player);
             hud.enter(player);
             hud.update(state());
             return true;
@@ -215,6 +215,7 @@ public final class Game implements ZombieHooks {
     public boolean leave(Player player) {
         closeShop(player);
         advancements.save(player);
+        fogVisuals.remove(player.getUniqueId());
         Participant p = players.remove(player.getUniqueId());
         participantIds.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
@@ -281,6 +282,7 @@ public final class Game implements ZombieHooks {
         for (int i = 0; i < starting.size(); i++) starting.get(i).installSaved(saves.get(i));
         for (Participant p : starting) p.clearInventory();
         dryRun = dry;
+        fogVisuals.clearAll();
         zombies.clear();
         arena.removePlaced();
         match.start();
@@ -310,6 +312,7 @@ public final class Game implements ZombieHooks {
         if (task != null) task.cancel();
         task = null;
         cancelFades();
+        fogVisuals.clearAll();
         zombies.clear();
         zombies.sunburn(false);
         if (grenade != null) grenade.clear();
@@ -324,7 +327,6 @@ public final class Game implements ZombieHooks {
         ready.clear();
         players.values().forEach(p -> closeShop(p.player));
         advancements.saveAll();
-        clearStorm();
         modifier = Modifier.NONE;
         if (match.phase() != Match.Phase.LOBBY) {
             players.values().forEach(p -> {
@@ -439,17 +441,13 @@ public final class Game implements ZombieHooks {
         players.values().forEach(p -> closeShop(p.player));
         ready.clear();
         fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> arena.world().setTime(SkyTime.NIGHT));
-        if (modifier == Modifier.FOG) {
-            fogStorm = true;
-            arena.world().setStorm(true);
-            arena.world().setThundering(false);
-            arena.world().setWeatherDuration(WEATHER_TICKS);
-        }
         announce("Night " + match.night(), modifier == Modifier.NONE ? wave.total() + " zombies"
                 : modifier.title + ": " + wave.total() + " zombies");
+        applyFog();
     }
 
     private void startDay() {
+        fogVisuals.clearAll();
         zombies.sunburn(true);
         // Zombies are spawned with daylight burning disabled; enable it now so the horde
         // burns visibly instead of being removed before it can burn.
@@ -475,7 +473,6 @@ public final class Game implements ZombieHooks {
             p.player.sendMessage(Component.text("+$" + nightBonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
-        clearStorm();
         var cfg = plugin.getConfig();
         modifier = cfg.getBoolean("modifiers.enabled", true)
                 ? Modifier.roll(match.night(), cfg.getInt("modifiers.from-night", 3), modifier, new Random())
@@ -531,7 +528,7 @@ public final class Game implements ZombieHooks {
     }
 
     private void end(String title, String subtitle) {
-        clearStorm();
+        fogVisuals.clearAll();
         zombies.clear();
         mix = List.of();
         announce(title, subtitle);
@@ -555,35 +552,14 @@ public final class Game implements ZombieHooks {
         return "Tonight: " + forced.name();
     }
 
-    /** White mist around a fogged player, a few clusters so it reads as haze rather than a blackout. */
+    /** Synchronizes the per-player post-effect with the current desired fog state. */
     private void applyFog() {
         boolean night = match.phase() == Match.Phase.NIGHT;
         for (Participant p : players.values()) {
-            if (FogRule.eachSecond(modifier == Modifier.FOG, night, p.state == Participant.State.OUT)
-                    == FogRule.Action.APPLY) {
-                haze(p.player);
-            }
+            boolean desired = FogRule.desired(modifier == Modifier.FOG, night,
+                    p.state == Participant.State.OUT);
+            fogVisuals.sync(p.player.getUniqueId(), desired);
         }
-    }
-
-    private void haze(Player player) {
-        World world = player.getWorld();
-        Location eye = player.getEyeLocation();
-        Random random = new Random();
-        for (int i = 0; i < 3; i++) {
-            Location at = eye.clone().add(random.nextDouble() * 8 - 4, random.nextDouble() * 3 - 1.5,
-                    random.nextDouble() * 8 - 4);
-            world.spawnParticle(Particle.CLOUD, at, 6, 0.4, 0.3, 0.4, 0.01);
-        }
-        world.spawnParticle(Particle.SMOKE, eye, 8, 2.5, 1.2, 2.5, 0.01);
-    }
-
-    /** Only touches the weather when this match started the storm, so natural weather is never stomped. */
-    private void clearStorm() {
-        if (!fogStorm) return;
-        fogStorm = false;
-        arena.world().setStorm(false);
-        arena.world().setWeatherDuration(WEATHER_TICKS);
     }
 
     /** Starting gear. Everything after this is bought. */
@@ -815,7 +791,15 @@ public final class Game implements ZombieHooks {
         Location at = p.player.getLocation();
         title(p.player, "OUT", NamedTextColor.RED);
         at.getWorld().playSound(at, Sound.ENTITY_WITHER_AMBIENT, 0.8f, 0.6f);
+        goOut(p.player);
+    }
+
+    /** Moves a participant to OUT and removes their fog immediately. */
+    void goOut(Player player) {
+        Participant p = participant(player);
+        if (p == null) return;
         p.out();
+        fogVisuals.remove(player.getUniqueId());
         refreshHud();
     }
 

@@ -26,6 +26,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Changed
 
+- Thick Fog visual: replaced the particle/weather approximation with a depth-aware `laststand:fog` post-effect shader, activated per player with the native 26.3 `/posteffect add/remove` commands only after the resource pack loads. Downed players retain it; OUT/spectators, sunrise, match end/stop, departure and bleed-out clear it. The old rain/cloud/smoke fog particles and the match storm toggle were removed.
 - Command system redesigned: `/laststand` commands are metadata-driven nodes in `dev.laststand.command` (grouped under `match`, `zombies`, `maps`, `arena`, `debug` and `help`) with centralized permissions, argument validation, tab completion and registry-generated help; the old flat `DevCommand`/`Subcommand` tree is gone. Old root-level paths (`start`, `stop`, `skip`, `spawn`, `modifier`, `status`, `ammobox`, `clear`, `reset`, `regenerate`, `map`) moved to their groups; invalid arguments are rejected with usage instead of clamped or ignored.
 - Weapon feel: all six guns now draw their colors, tracer/impact models, blast or flame effects and sounds from `WeaponStyles`; the Grenade Launcher and M203 share one redesigned explosion look and sound, and the flamethrower loop is a single 1 s retriggered cue.
 - Nights now end at sunrise on a countdown instead of when a wave dies; each night is longer than the last (`match.night-base-seconds`, `night-growth-seconds`, `night-max-seconds`, defaults 60/24/400), and the last sunrise wins the match.

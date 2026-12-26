@@ -10,6 +10,7 @@ import dev.laststand.arena.BuildListener;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
+import dev.laststand.game.FogVisuals;
 import dev.laststand.game.GameListener;
 import dev.laststand.game.ShopListener;
 import dev.laststand.map.MapDefinition;
@@ -36,8 +37,10 @@ import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.Objects;
 import java.util.logging.Level;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class LastStandPlugin extends JavaPlugin {
@@ -93,6 +96,21 @@ public final class LastStandPlugin extends JavaPlugin {
         pack = new PackManager(this, packed.artifact());
         pack.enable();
         modelManager.setRuntimeAvailable(pack.enabled());
+        if (!pack.enabled() && getConfig().getBoolean("modifiers.enabled", true)) {
+            getLogger().warning("Resource pack disabled; Thick Fog's post-effect visual will be inactive.");
+        }
+        FogVisuals fogVisuals = new FogVisuals(getLogger(), pack::loaded,
+                id -> {
+                    Player player = Bukkit.getPlayer(id);
+                    return player != null && player.isOnline();
+                },
+                (action, id) -> {
+                    Player player = Bukkit.getPlayer(id);
+                    if (player == null || !player.isOnline()) return FogVisuals.Result.OFFLINE;
+                    boolean sent = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                            "posteffect " + action + " " + id + " " + FogVisuals.EFFECT);
+                    return sent ? FogVisuals.Result.APPLIED : FogVisuals.Result.FAILED;
+                });
 
         boolean disableVanilla = !getConfig().getString("advancements.vanilla", "disable")
                 .equalsIgnoreCase("allow");
@@ -106,7 +124,7 @@ public final class LastStandPlugin extends JavaPlugin {
         store.clearLeftoverBlocks(world);
         zombies = new ZombieSpawner(this, arena, modelManager);
         AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
-        game = new Game(this, arena, zombies, store, advancementPackets);
+        game = new Game(this, arena, zombies, store, advancementPackets, fogVisuals);
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
         Arsenal arsenal = new Arsenal(this, game::canFire, game::notify);

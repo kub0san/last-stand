@@ -6,14 +6,19 @@ import org.junit.jupiter.api.Test;
 
 class FogRuleTest {
     @Test
-    void fogAppliesAtNightExceptToOutPlayers() {
-        assertEquals(FogRule.Action.APPLY, FogRule.eachSecond(true, true, false));
-        assertEquals(FogRule.Action.CLEAR, FogRule.eachSecond(true, true, true));
+    void appliesToStandingAndDownedPlayersAtNight() {
+        assertTrue(FogRule.desired(true, true, false));
+    }
+
+    @Test
+    void clearsFogForOutPlayersAtNight() {
+        assertFalse(FogRule.desired(true, true, true));
     }
 
     @Test
     void nothingWithoutFogOrByDay() {
-        assertEquals(FogRule.Action.NONE, FogRule.eachSecond(false, true, false));
-        assertEquals(FogRule.Action.NONE, FogRule.eachSecond(true, false, false));
+        assertFalse(FogRule.desired(false, true, false));
+        assertFalse(FogRule.desired(true, false, false));
+        assertFalse(FogRule.desired(false, true, true));
     }
 }
