@@ -13,12 +13,14 @@ import org.bukkit.util.Vector;
 final class Abilities {
     private final Zombie zombie;
     private final ZombieType type;
+    private final ZombieVisuals visuals;
     private long next, windup;
     private Player aim;
 
-    Abilities(Zombie zombie, ZombieType type) {
+    Abilities(Zombie zombie, ZombieType type, ZombieVisuals visuals) {
         this.zombie = zombie;
         this.type = type;
+        this.visuals = visuals;
         this.next = Bukkit.getCurrentTick() + 60; // never act the moment it spawns
     }
 
@@ -58,12 +60,14 @@ final class Abilities {
         }
         next = now + cooldown;
         windup = now + warning;
+        visuals.action(zombie.getUniqueId(), "windup", warning);
         zombie.getPathfinder().stopPathfinding();
         zombie.getWorld().playSound(zombie.getLocation(), Sound.ENTITY_CREEPER_PRIMED, 0.8f, 1.6f);
         return true;
     }
 
     private void release(Player target) {
+        visuals.action(zombie.getUniqueId(), "release", 8);
         Location from = zombie.getEyeLocation();
         Vector to = target.getEyeLocation().toVector().subtract(from.toVector());
         double distance = to.length();
@@ -106,10 +110,12 @@ final class Abilities {
         if (distance < 3 || distance > 9 || !zombie.isOnGround()) return;
         next = now + 80;
         zombie.setVelocity(to.normalize().multiply(0.7).setY(0.48));
+        visuals.action(zombie.getUniqueId(), "leap", 16);
     }
 
     private void protect(long now) {
         next = now + 40;
+        visuals.action(zombie.getUniqueId(), "pulse", 20);
         for (Entity near : zombie.getNearbyEntities(6, 3, 6)) {
             if (!(near instanceof Zombie ally)) continue;
             ally.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 0));

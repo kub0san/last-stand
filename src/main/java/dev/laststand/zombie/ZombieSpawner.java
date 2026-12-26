@@ -4,8 +4,6 @@ import com.destroystokyo.paper.entity.ai.GoalKey;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.IdleTracker;
 import dev.laststand.core.SpawnAnimation;
-import dev.laststand.model.ModelId;
-import dev.laststand.model.ModelInstance;
 import dev.laststand.model.ModelManager;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -46,7 +44,6 @@ public final class ZombieSpawner implements Listener {
     private final Map<UUID, Zombie> alive = new LinkedHashMap<>();
     private final IdleTracker idle = new IdleTracker();
     private final Map<UUID, ZombieType> types = new HashMap<>();
-    private final Map<UUID, ModelInstance> models = new HashMap<>();
     private final Map<UUID, Emerge> emerging = new HashMap<>();
     private BukkitTask emergeTask;
     private final int emergeTicks;
@@ -54,10 +51,8 @@ public final class ZombieSpawner implements Listener {
     private boolean sunburn;
     private double bossScale = 1.4;
     private final Plugin plugin;
-    private final ModelManager modelManager;
+    private final ZombieVisuals visuals;
     private final List<AreaEffectCloud> clouds = new ArrayList<>();
-    private static final ModelId ZOMBIE_MODEL = new ModelId("laststand", "zombie");
-    private static final ModelId BOSS_MODEL = new ModelId("laststand", "boss");
 
     public void bossScale(double scale) { this.bossScale = scale; }
 
@@ -67,9 +62,10 @@ public final class ZombieSpawner implements Listener {
     public ZombieSpawner(Plugin plugin, Arena arena, ModelManager modelManager) {
         this.arena = arena;
         this.plugin = plugin;
-        this.modelManager = modelManager;
         this.emergeTicks = plugin.getConfig().getInt("zombies.spawn-animation-ticks", 20);
         this.goalKey = GoalKey.of(Zombie.class, new NamespacedKey(plugin, "zombie_ai"));
+        this.visuals = new ZombieVisuals(plugin, modelManager);
+        this.visuals.start();
     }
 
     /** One zombie mid-emerge: where it must surface and what the floor looks like. */
@@ -179,23 +175,25 @@ public final class ZombieSpawner implements Listener {
     /** Surfaces the zombie and hands it to its goal. The old spawn tail, shared by instant spawns. */
     private void finish(Zombie zombie, ZombieType type, double surfaceY) {
         if (!zombie.isValid()) return;
+        boolean modelled = visuals.attach(zombie, type);
         zombie.teleport(atY(zombie.getLocation(), surfaceY));
         zombie.setAI(true);
         zombie.setGravity(true);
         zombie.setCollidable(true);
         zombie.setSilent(false);
-        zombie.setInvisible(false);
+        zombie.setInvisible(modelled);          // vanilla body stays hidden under a model
         zombie.setInvulnerable(false);
         zombie.setFallDistance(0);
         zombie.setFireTicks(0);
         zombie.setArmsRaised(false);
-        dress(zombie, type);
-        Bukkit.getMobGoals().addGoal(zombie, 1, new ZombieGoal(goalKey, zombie, type, arena, hooks, idle));
+        if (!modelled) dress(zombie, type);     // the model already shows the gear
+        Bukkit.getMobGoals().addGoal(zombie, 1,
+                new ZombieGoal(goalKey, zombie, type, arena, hooks, idle, visuals));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
-        attachModel(zombie, type);
     }
 
     private void beginEmerge(Zombie zombie, ZombieType type, int groundY) {
+        if (visuals.attach(zombie, type)) visuals.action(zombie.getUniqueId(), "spawn", 20);
         int lower = Math.max(arena.rules().arena().min().y(), arena.world().getMinHeight()) + 1;
         double depth = SpawnAnimation.depth(zombie.getHeight(), groundY - lower);
         if (depth < 0.25) {
@@ -232,7 +230,7 @@ public final class ZombieSpawner implements Listener {
                     e.groundY + SpawnAnimation.offsetY(elapsed, emergeTicks, e.depth)));
             if (!e.revealed && SpawnAnimation.revealed(elapsed, emergeTicks)) {
                 e.revealed = true;
-                z.setInvisible(false);
+                if (!visuals.isModelled(z.getUniqueId())) z.setInvisible(false);
             }
             emergeParticles(e, elapsed);
             idle.progress(z.getUniqueId(), now);
@@ -304,7 +302,7 @@ public final class ZombieSpawner implements Listener {
             emerging.remove(z.getUniqueId());
             idle.remove(z.getUniqueId());
             types.remove(z.getUniqueId());
-            detachModel(z);
+            visuals.release(z.getUniqueId());
             hooks.onZombieDeath();
             return true;
         });
@@ -318,7 +316,7 @@ public final class ZombieSpawner implements Listener {
         emerging.remove(id);
         idle.remove(id);
         types.remove(id);
-        detachModel(zombie);
+        visuals.release(id);
         if (wasPresent) hooks.onZombieDeath();
     }
 
@@ -368,37 +366,6 @@ public final class ZombieSpawner implements Listener {
             }
             default -> {}
         }
-    }
-
-    private ModelId modelId(ZombieType type) {
-        // Per-type variant mapping: each zombie type uses its own model when available.
-        // Only one variant model (boss) exists beyond the base; add more bbmodels here
-        // as they are authored.
-        return switch (type) {
-            case BOSS -> BOSS_MODEL;
-            default -> ZOMBIE_MODEL;
-        };
-    }
-
-    private void attachModel(Zombie zombie, ZombieType type) {
-        if (!modelManager.isAvailable()) return;
-        UUID id = zombie.getUniqueId();
-        if (models.containsKey(id)) return;
-        try {
-            ModelInstance model = modelManager.attach(modelId(type), zombie);
-            models.put(id, model);
-            model.playAnimation("idle");
-            for (org.bukkit.entity.Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
-                model.showTo(p);
-            }
-        } catch (RuntimeException e) {
-            plugin.getLogger().fine("[models] zombie model attach failed: " + e.getMessage());
-        }
-    }
-
-    private void detachModel(Entity entity) {
-        ModelInstance model = models.remove(entity.getUniqueId());
-        if (model != null) model.close();
     }
 
     /** What a zombie leaves behind when killed (not when the game removes it). */
@@ -453,6 +420,11 @@ public final class ZombieSpawner implements Listener {
     }
 
     public ZombieType type(Zombie zombie) { return types.get(zombie.getUniqueId()); }
+
+    /** Thread-safe: called from the PacketEvents network thread. */
+    public boolean isModelledEntityId(int entityId) {
+        return visuals.isModelledEntityId(entityId);
+    }
 
     /** True for zombies this spawner manages, so weapons only damage the horde. */
     public boolean isManaged(Zombie zombie) {
@@ -510,8 +482,7 @@ public final class ZombieSpawner implements Listener {
         alive.clear();
         idle.clear();
         types.clear();
-        models.values().forEach(ModelInstance::close);
-        models.clear();
+        visuals.clear();
     }
 
     /** Turns daylight burning on/off for every living zombie. Zombies spawn with it off so they
@@ -555,24 +526,30 @@ public final class ZombieSpawner implements Listener {
 
     @EventHandler
     public void onPlayerJoin(org.bukkit.event.player.PlayerJoinEvent e) {
-        for (ModelInstance m : models.values()) {
-            m.showTo(e.getPlayer());
+        visuals.showAll(e.getPlayer());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onFlinch(EntityDamageEvent e) {
+        if (e.getEntity() instanceof Zombie z && alive.containsKey(z.getUniqueId())) {
+            visuals.action(z.getUniqueId(), "damage", 5);
         }
     }
 
     @EventHandler
     public void onDeath(EntityDeathEvent e) {
-        if (alive.remove(e.getEntity().getUniqueId()) != null) {
-            detachModel(e.getEntity());
-            emerging.remove(e.getEntity().getUniqueId());
-            idle.remove(e.getEntity().getUniqueId());
-            e.getDrops().clear();
-            e.setDroppedExp(0);
-            ZombieType type = types.remove(e.getEntity().getUniqueId());
-            var killer = e.getEntity().getKiller();
-            if (type != null && killer != null) hooks.onKill(killer, type);
-            if (type != null && e.getEntity() instanceof Zombie dead) deathEffect(dead, type);
-            hooks.onZombieDeath();
-        }
+        UUID id = e.getEntity().getUniqueId();
+        if (alive.remove(id) == null) return;
+        ZombieType type = types.remove(id);
+        if (type != null && visuals.isModelled(id)) visuals.corpse(e.getEntity().getLocation(), type);
+        visuals.release(id);
+        idle.remove(id);
+        emerging.remove(id);
+        e.getDrops().clear();
+        e.setDroppedExp(0);
+        var killer = e.getEntity().getKiller();
+        if (type != null && killer != null) hooks.onKill(killer, type);
+        if (type != null && e.getEntity() instanceof Zombie dead) deathEffect(dead, type);
+        hooks.onZombieDeath();
     }
 }
