@@ -92,6 +92,26 @@ class ArenaBypassTest {
         verify(block).setBlockData(stone, false);
     }
 
+    @Test
+    void discardPlacedDropsRecordsWithoutTouchingAnyBlock() {
+        // For an unloaded world (map regeneration): records must vanish, no block writes may happen.
+        BlockPos pos = new BlockPos(6, 64, 6);
+        arena.recordBypassRestore(pos, blockData(Material.STONE));
+        arena.placed().add(pos);
+        arena.placed().add(new BlockPos(7, 64, 6));
+
+        arena.discardPlaced();
+
+        assertEquals(0, arena.placed().size());
+        assertEquals(0, arena.bypassRestoreCount());
+        verify(block, never()).setType(any(), anyBoolean());
+        verify(block, never()).setBlockData(any(), anyBoolean());
+        // A later removePlaced() (e.g. from Game.stop()) must also be a no-op.
+        arena.removePlaced();
+        verify(block, never()).setType(any(), anyBoolean());
+        verify(block, never()).setBlockData(any(), anyBoolean());
+    }
+
     private Block blockAt(BlockPos pos) {
         Block b = mock(Block.class);
         when(b.getWorld()).thenReturn(world);

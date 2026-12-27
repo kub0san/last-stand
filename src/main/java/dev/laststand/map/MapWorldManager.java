@@ -247,17 +247,33 @@ public final class MapWorldManager {
         Path staging = live.resolveSibling(live.getFileName() + ".restore_tmp");
         Path backup = live.resolveSibling(live.getFileName() + ".restore_bak");
         restore = new PristineRestore();
-        restore.restore(live, staging, backup, stage -> {
-            if (looksLikeWorld(worldDir.toPath())) PristineRestore.copyTree(worldDir.toPath(), stage);
-            else unzip(pristineZip.toPath(), stage);
-            writeOwnershipMarker(def, stage.toFile());
-        });
+        try {
+            restore.restore(live, staging, backup, stage -> {
+                if (looksLikeWorld(worldDir.toPath())) PristineRestore.copyTree(worldDir.toPath(), stage);
+                else unzip(pristineZip.toPath(), stage);
+                writeOwnershipMarker(def, stage.toFile());
+            });
+        } catch (PristineRestore.RestoreRefusedException e) {
+            restore = null; // refused before any disk change: no transaction is in flight
+            throw e;
+        }
     }
 
-    public void commitRestore(MapDefinition def) throws IOException {
+    /**
+     * Best-effort backup cleanup after the restored world has loaded and runtime state was rebound.
+     * The regeneration itself has already succeeded; a leftover backup only costs disk space, so a
+     * deletion failure is logged instead of rolling back a working restore.
+     */
+    public void commitRestore(MapDefinition def) {
         if (restore != null) {
             Path live = resolveWorldFolder(def.worldName()).toPath();
-            restore.commit(live.resolveSibling(live.getFileName() + ".restore_bak"));
+            try {
+                restore.commit(live.resolveSibling(live.getFileName() + ".restore_bak"));
+            } catch (IOException e) {
+                plugin.getLogger().warning("Regenerated " + def.id()
+                        + " but could not delete its restore backup; remove " + def.worldName()
+                        + ".restore_bak manually: " + e.getMessage());
+            }
             restore = null;
         }
     }

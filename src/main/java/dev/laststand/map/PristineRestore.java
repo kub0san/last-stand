@@ -16,6 +16,15 @@ import java.util.Comparator;
 public final class PristineRestore {
     public enum Stage { NONE, STAGED, BACKED_UP, PROMOTED }
 
+    /**
+     * The restore was refused before anything on disk was modified (or a rollback was
+     * refused because both live and backup are valid and no transaction is in flight).
+     * The caller must not roll back: the previous world is still intact on disk.
+     */
+    public static final class RestoreRefusedException extends IOException {
+        public RestoreRefusedException(String message) { super(message); }
+    }
+
     @FunctionalInterface
     public interface Stager {
         /** Populates staging directory from the pristine source. */
@@ -49,7 +58,7 @@ public final class PristineRestore {
         recoverInterrupted(live, staging, backup);
         deleteTree(staging);
         if (Files.exists(backup) && isUsableWorld(backup) && isUsableWorld(live)) {
-            throw new IOException("Both live world and backup are valid for " + live.getFileName()
+            throw new RestoreRefusedException("Both live world and backup are valid for " + live.getFileName()
                     + "; manual resolution required (backup kept at " + backup.getFileName() + ")");
         }
         // Never delete a valid backup. Delete only clearly invalid leftover backup.
@@ -83,15 +92,29 @@ public final class PristineRestore {
         }
     }
 
-    /** Restores backup into live when the transaction fails after backing up. Keeps backup on copy failure. */
+    /**
+     * Restores backup into live when the transaction fails after backing up. Keeps backup on copy failure.
+     *
+     * <p>Only rolls back when live was actually moved aside (stage BACKED_UP/PROMOTED) or when live
+     * is unusable and a valid backup exists (crash recovery). Refuses when both live and backup are
+     * valid and no transaction is in flight: overwriting a valid live would destroy data. A successful
+     * rollback resets the stage so a repeated call is a safe no-op instead of an error.
+     */
     public void rollback(Path live, Path backup) throws IOException {
         this.backup = backup;
         try {
-            if (!isUsableWorld(backup)) {
-                if (stage == Stage.BACKED_UP || stage == Stage.PROMOTED) {
-                    throw new IOException("Cannot roll back: backup missing or invalid at " + backup);
+            boolean movedLive = stage == Stage.BACKED_UP || stage == Stage.PROMOTED;
+            if (!movedLive) {
+                if (!isUsableWorld(backup)) return; // nothing was moved from live; nothing to restore
+                if (isUsableWorld(live)) {
+                    throw new RestoreRefusedException("Both live world and backup are valid for "
+                            + live.getFileName() + " and no restore is in flight; manual resolution"
+                            + " required (backup kept at " + backup.getFileName() + ")");
                 }
-                return; // nothing was moved from live
+                // live is unusable: recover the backup (crash recovery)
+            }
+            if (!isUsableWorld(backup)) {
+                throw new IOException("Cannot roll back: backup missing or invalid at " + backup);
             }
             Path broken = live.resolveSibling(live.getFileName() + ".restore_failed");
             if (Files.exists(broken)) {
@@ -112,6 +135,7 @@ public final class PristineRestore {
             if (!isUsableWorld(live)) throw new IOException("Rollback copy produced invalid world");
             deleteTree(broken);
             deleteTree(backup); // rollback completed successfully
+            stage = Stage.NONE; // settled: a repeated rollback must no-op, not error
         } finally {
             if (staging != null) deleteTree(staging);
         }

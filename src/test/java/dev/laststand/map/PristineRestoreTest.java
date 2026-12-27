@@ -46,14 +46,45 @@ class PristineRestoreTest {
     }
 
     @Test
-    void rollbackRestoresBackupAfterPartialPromotion() throws IOException {
-        Path live = world("live", "PARTIAL");
+    void rollbackRestoresBackupAfterBrokenPromotion() throws IOException {
+        // A promotion that left live unusable (no level.dat): recover the backup.
+        Path live = root.resolve("live");
+        Files.createDirectories(live);
+        Files.writeString(live.resolve("partial.tmp"), "half");
         Path backup = world("live.restore_bak", "OLD");
         Path staging = root.resolve("live.restore_tmp");
         PristineRestore tx = new PristineRestore();
         tx.rollback(live, backup);
         assertEquals("OLD", Files.readString(live.resolve("level.dat")));
         assertFalse(Files.exists(staging));
+    }
+
+    @Test
+    void rollbackRefusesWhenBothLiveAndBackupAreValidWithoutInFlightRestore() throws IOException {
+        // stage NONE, both worlds valid: overwriting live with the backup would destroy data.
+        Path live = world("live", "LIVE");
+        Path backup = world("live.restore_bak", "OLD");
+        PristineRestore tx = new PristineRestore();
+        IOException ex = assertThrows(IOException.class, () -> tx.rollback(live, backup));
+        assertTrue(ex.getMessage().contains("manual resolution"));
+        assertEquals("LIVE", Files.readString(live.resolve("level.dat")));
+        assertEquals("OLD", Files.readString(backup.resolve("level.dat")));
+    }
+
+    @Test
+    void repeatedRollbackAfterSuccessIsANoOp() throws IOException {
+        // A rollback that completed reset its stage: calling it again must not error (#102).
+        Path live = root.resolve("live");
+        Files.createDirectories(live);
+        Files.writeString(live.resolve("partial.tmp"), "half");
+        Path backup = world("live.restore_bak", "OLD");
+        PristineRestore tx = new PristineRestore();
+        tx.stage(PristineRestore.Stage.BACKED_UP);
+        tx.rollback(live, backup);
+        assertEquals("OLD", Files.readString(live.resolve("level.dat")));
+        assertFalse(Files.exists(backup));
+        tx.rollback(live, backup); // second call: backup gone, stage NONE -> silent no-op
+        assertEquals("OLD", Files.readString(live.resolve("level.dat")));
     }
 
     @Test

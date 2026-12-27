@@ -278,6 +278,18 @@ public class StateStore {
         write();
     }
 
+    /**
+     * Drops the leftover-block record without touching any world block. For a world that was
+     * just restored from pristine: the recorded coordinates refer to blocks in the discarded
+     * world and airing them would delete pristine terrain.
+     */
+    public boolean forgetLeftoverBlocks() {
+        return mutatingWrite(() -> {
+            yaml.set("blocks", null);
+            yaml.set("blocks-world", null);
+        });
+    }
+
     /** Writes placed blocks every 5 s, but only when they changed. */
     public void startFlush(Plugin owner, World world, PlacedBlocks placed) {
         flush = Bukkit.getScheduler().runTaskTimer(owner, () -> flush(world, placed), 100, 100);

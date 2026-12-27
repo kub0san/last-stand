@@ -172,10 +172,25 @@ public final class MapLifecycle {
             arena.bind(def, restored);
             arena.holdChunks(plugin);
             store.rebind(plugin, restored, arena.placed());
-            store.clearLeftoverBlocks(restored);
+            // The world was replaced from pristine: airing the flushed placed-block coordinates
+            // here would delete pristine terrain. Drop the leftover record without touching blocks.
+            store.forgetLeftoverBlocks();
             lockout.rebind(restored);
-            worlds.commitRestore(def); // delete backup only after successful load/rebind
+            worlds.commitRestore(def); // delete backup only after successful load/rebind (best effort)
             return "Regenerated map " + def.id() + " from pristine source (players were evacuated to " + lobbyWorld.getName() + ")";
+        } catch (PristineRestore.RestoreRefusedException refused) {
+            // Nothing on disk was modified: the old world is intact, so rebind runtime to it.
+            try {
+                restoreOldRuntime(def);
+                return "Regeneration refused: " + refused.getMessage()
+                        + " Players were evacuated to " + lobbyWorld.getName()
+                        + "; the old map is active again.";
+            } catch (Exception restoreErr) {
+                plugin.getLogger().severe("Runtime restore failed after refused regeneration for "
+                        + def.id() + ": " + restoreErr.getMessage());
+                return "Regeneration refused and runtime restore failed: " + refused.getMessage()
+                        + " / runtime: " + restoreErr.getMessage();
+            }
         } catch (Exception e) {
             String detail = e.getMessage();
             try {
@@ -207,7 +222,7 @@ public final class MapLifecycle {
 
     private void clearRuntimeMemory() {
         // World already unloaded: avoid any block/entity operations against it.
-        arena.placed().clear(); // so Game.stop()/removePlaced() touches no world blocks
+        arena.discardPlaced(); // placed AND bypass-restore records: Game.stop()/removePlaced() must touch no world blocks
         game.stop();
         zombies.clear();
         buildPieces.clearAll();

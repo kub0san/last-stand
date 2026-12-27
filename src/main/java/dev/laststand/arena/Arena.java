@@ -126,6 +126,16 @@ public final class Arena {
         bypassRestore.clear();
     }
 
+    /**
+     * Drops the in-memory placed-block and bypass-restore records without touching any world
+     * block. For a world that was just unloaded (map regeneration): the blocks die with the
+     * world save, and removePlaced() must not run against the unloaded world.
+     */
+    public void discardPlaced() {
+        placed.clear();
+        bypassRestore.clear();
+    }
+
     /** Keeps map chunks around core/spawns ticking (bounded). */
     public void holdChunks(org.bukkit.plugin.Plugin plugin) {
         Set<Long> seen = new HashSet<>();
