@@ -5,6 +5,7 @@ import java.util.Set;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.WorldCreator;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -44,9 +45,15 @@ public final class LobbyService {
             throw new IllegalStateException("lobby.world '" + name
                     + "' is a primary server world; configure a dedicated lobby world instead");
         }
-        if (Bukkit.getWorld(name) == null) {
-            throw new IllegalStateException("Lobby world '" + name
-                    + "' is not loaded. Create/load a dedicated lobby world and set lobby.world/x/y/z/yaw/pitch in config.yml");
+        World world = Bukkit.getWorld(name);
+        if (world == null) {
+            // Ensure Last Stand's configured lobby world is loaded regardless of plugin
+            // enable order (e.g. another plugin that creates it may enable after us).
+            world = Bukkit.createWorld(new WorldCreator(name));
+            if (world == null) {
+                throw new IllegalStateException("Lobby world '" + name
+                        + "' is not loaded. Create/load a dedicated lobby world and set lobby.world/x/y/z/yaw/pitch in config.yml");
+            }
         }
         if (!Double.isFinite(coordinate("x", 0)) || !Double.isFinite(coordinate("y", 64))
                 || !Double.isFinite(coordinate("z", 0)) || !Double.isFinite(coordinate("yaw", 0))
