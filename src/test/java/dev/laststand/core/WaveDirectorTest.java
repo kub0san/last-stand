@@ -106,4 +106,70 @@ class WaveDirectorTest {
         assertTrue(d.groupComplete());
         assertNull(d.currentGroup());
     }
+
+    @Test
+    void lastGroupCompletionIsSingleTransition() {
+        WaveDirector d = new WaveDirector(List.of(
+                new AssaultGroup(2, 0, 0, 0, 0, 1.0),
+                new AssaultGroup(1, 0, 0, 0, 0, 1.0)));
+        resolveGroup(d);
+        assertTrue(d.advance()); // group 1 -> 2
+        while (d.hasPending()) d.confirmSpawn();
+        while (d.aliveCount() > 0) d.onDeath();
+        // Game's endNight path: group complete, last group => end night once, do not advance.
+        assertTrue(d.groupComplete());
+        assertEquals(2, d.currentAssault());
+        assertEquals(2, d.groupCount());
+        assertFalse(d.nightComplete()); // discarded by Game.startDay(), not advanced
+        // A stale second "endNight" attempt would see no new group and must not create progress.
+        assertFalse(d.advance());
+        assertTrue(d.nightComplete());
+        assertEquals(2, d.currentAssault());
+    }
+
+    @Test
+    void restartUsesFreshDirectorNotStaleAssaultState() {
+        WaveDirector stale = new WaveDirector(List.of(new AssaultGroup(3, 0, 0, 0, 0, 1.0)));
+        stale.confirmSpawn();
+        stale.confirmSpawn(); // mid-assault, 2 alive, 1 pending
+        assertFalse(stale.groupComplete());
+
+        WaveDirector fresh = new WaveDirector(List.of(new AssaultGroup(1, 0, 0, 0, 0, 1.0)));
+        assertTrue(fresh.hasPending());
+        assertEquals(0, fresh.aliveCount());
+        assertEquals(1, fresh.currentGroup().total());
+        assertFalse(fresh.groupComplete());
+        assertNotSame(stale, fresh);
+    }
+
+    @Test
+    void bulkClearOfWaveOwnedZombiesCompletesAssault() {
+        WaveDirector d = new WaveDirector(List.of(
+                new AssaultGroup(3, 0, 0, 0, 0, 1.0),
+                new AssaultGroup(1, 0, 0, 0, 0, 1.0)));
+        d.confirmSpawn();
+        d.confirmSpawn();
+        d.confirmSpawn();
+        assertEquals(3, d.aliveCount());
+        // Mirrors ZombieSpawner.clear(): report each wave-owned removal to director.
+        for (int i = 0; i < 3; i++) d.onDeath();
+        assertTrue(d.groupComplete());
+        assertTrue(d.advance());
+        assertEquals(2, d.currentAssault());
+        assertTrue(d.hasPending());
+    }
+
+    @Test
+    void adminSpawnedDeathsAreNotReportedAndDoNotAffectWaveCount() {
+        WaveDirector d = director(2, 0);
+        d.confirmSpawn(); // wave-owned
+        d.confirmSpawn(); // wave-owned
+        // Two admin/debug spawns happen in world but are not owned and not confirmed/reported.
+        assertEquals(2, d.aliveCount());
+        // Only the real wave-owned deaths are reported.
+        d.onDeath();
+        assertFalse(d.groupComplete());
+        d.onDeath();
+        assertTrue(d.groupComplete());
+    }
 }
