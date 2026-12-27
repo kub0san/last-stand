@@ -28,8 +28,13 @@ public final class ZombieCommands {
                 .handler(ctx -> {
                     ZombieType type = ctx.args().getEnum("type");
                     int count = ctx.args().has("count") ? ctx.args().getInt("count") : 1;
-                    for (int i = 0; i < count; i++) d.zombies().spawn(type, 1);
-                    ctx.success("Spawned " + count + " " + type);
+                    int spawned = 0;
+                    for (int i = 0; i < count; i++) {
+                        if (d.zombies().spawn(type, 1)) spawned++;
+                    }
+                    if (spawned == 0) ctx.error("No " + type + " spawned (no eligible spawn group or safe surface)");
+                    else if (spawned < count) ctx.error("Spawned only " + spawned + "/" + count + " " + type);
+                    else ctx.success("Spawned " + spawned + " " + type);
                 })
                 .build();
     }

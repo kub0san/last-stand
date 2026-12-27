@@ -4,6 +4,14 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+- Night no longer double-advances (#106): the previous night's WaveDirector stayed active after the final assault completed (the end-of-night path never marked it complete), so on the next night's first tick it ran before the `NIGHT_STARTED` event and called `Match.endNight()` a second time — skipping a night number, running `startDay()` twice, and starting a night while the match was back in DAY. `Game.startDay()` and `Game.stop()` now discard the finished director, making the sunrise path the single authoritative transition; `WaveDirectorTest` pins the lifecycle contract.
+- Wave progress is now scoped to wave-owned zombies (#108): zombie deaths only decrement the current assault's alive count when the zombie was spawned by the WaveDirector. Admin/test spawns (`/laststand zombies spawn`, `/laststand debug zombie`) no longer skew or prematurely complete assault groups.
+- `/laststand zombies clear` no longer stalls a running night (#107): bulk removal now reports each wave-owned removal to the WaveDirector, so a cleared assault can complete and the night can advance (or end) instead of hanging forever.
+- Straggler culling no longer throws `ConcurrentModificationException` (#109): `cullStragglers()` iterates a snapshot of the live zombie collection instead of the live view that `forget()` mutates.
+- `/laststand zombies spawn` now reports how many zombies were actually spawned (#113): it counts real `ZombieSpawner.spawn()` results and says "no eligible spawn group or safe surface" instead of a false success when zero were created.
+
 ### Added
 
 - Cause-based zombie death animations (#57): every zombie model now ships `death` (generic topple for gunshots and other causes), `death_burn` (flail and collapse) and `death_explode` (thrown ragdoll that shrinks away). Flamethrower hits/burn ticks, launcher blasts and tripmines tag their lethal damage, while Bukkit fire/explosion damage causes are detected as a fallback; corpse models still close after 24 ticks and are now also closed (with their timers cancelled) on match stop/plugin disable so no model is left behind.

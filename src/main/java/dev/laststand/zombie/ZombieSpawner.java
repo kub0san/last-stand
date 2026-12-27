@@ -45,6 +45,8 @@ public final class ZombieSpawner implements Listener {
     private final IdleTracker idle = new IdleTracker();
     private final Map<UUID, ZombieType> types = new HashMap<>();
     private final Map<UUID, Emerge> emerging = new HashMap<>();
+    /** Zombies that belong to the current assault group. Only their deaths count toward wave progress. */
+    private final Set<UUID> waveOwned = new HashSet<>();
     private BukkitTask emergeTask;
     private final int emergeTicks;
     private boolean warnedNoGround;
@@ -123,6 +125,15 @@ public final class ZombieSpawner implements Listener {
     public void hooks(ZombieHooks hooks) { this.hooks = hooks; }
 
     public boolean spawn(ZombieType type, double healthMultiplier) {
+        return spawn(type, healthMultiplier, false);
+    }
+
+    /**
+     * @param owned true when this zombie belongs to the current assault group: only
+     *              wave-owned deaths decrement the WaveDirector's alive count.
+     * @return true when the zombie was created and registered
+     */
+    public boolean spawn(ZombieType type, double healthMultiplier, boolean owned) {
         double health = type.health * healthMultiplier;
         var random = ThreadLocalRandom.current();
         dev.laststand.map.SpawnGroup group = dev.laststand.map.SpawnSelector.groupFor(
@@ -188,9 +199,11 @@ public final class ZombieSpawner implements Listener {
             return false;
         }
         if (emergeTicks <= 0) {
+            if (owned) waveOwned.add(zombie.getUniqueId());
             finish(zombie, type, groundY);
             return true;
         }
+        if (owned) waveOwned.add(zombie.getUniqueId());
         beginEmerge(zombie, type, groundY);
         return true;
     }
@@ -333,11 +346,12 @@ public final class ZombieSpawner implements Listener {
     public Collection<Zombie> alive() {
         alive.values().removeIf(z -> {
             if (z.isValid()) return false;
-            emerging.remove(z.getUniqueId());
-            idle.remove(z.getUniqueId());
-            types.remove(z.getUniqueId());
-            visuals.release(z.getUniqueId());
-            hooks.onZombieDeath();
+            UUID id = z.getUniqueId();
+            emerging.remove(id);
+            idle.remove(id);
+            types.remove(id);
+            visuals.release(id);
+            if (waveOwned.remove(id)) hooks.onZombieDeath();
             return true;
         });
         return alive.values();
@@ -346,12 +360,12 @@ public final class ZombieSpawner implements Listener {
     /** Drops a zombie the game removed itself: Entity#remove() fires no death event. */
     public void forget(Zombie zombie) {
         UUID id = zombie.getUniqueId();
-        boolean wasPresent = alive.remove(id) != null;
+        alive.remove(id);
         emerging.remove(id);
         idle.remove(id);
         types.remove(id);
         visuals.release(id);
-        if (wasPresent) hooks.onZombieDeath();
+        if (waveOwned.remove(id)) hooks.onZombieDeath();
     }
 
     /** Vanilla looks that tell the specials apart. */
@@ -510,6 +524,8 @@ public final class ZombieSpawner implements Listener {
             emergeTask.cancel();
             emergeTask = null;
         }
+        // Wave-owned removals must reach the director or the running assault can never complete.
+        int waveCount = waveOwned.size();
         emerging.clear();
         alive.values().forEach(Zombie::remove);
         clouds.forEach(AreaEffectCloud::remove);
@@ -518,7 +534,9 @@ public final class ZombieSpawner implements Listener {
         idle.clear();
         types.clear();
         recentCauses.clear();
+        waveOwned.clear();
         visuals.clear();
+        for (int i = 0; i < waveCount; i++) hooks.onZombieDeath();
     }
 
     /** Turns daylight burning on/off for every living zombie. Zombies spawn with it off so they
@@ -571,6 +589,7 @@ public final class ZombieSpawner implements Listener {
     public void onDeath(EntityDeathEvent e) {
         UUID id = e.getEntity().getUniqueId();
         if (alive.remove(id) == null) return;
+        boolean wasWaveOwned = waveOwned.remove(id);
         ZombieType type = types.remove(id);
         boolean modelled = visuals.isModelled(id);
         String deathAnimation = dev.laststand.core.ZombieAnim.deathAnimation(
@@ -586,6 +605,6 @@ public final class ZombieSpawner implements Listener {
         var killer = e.getEntity().getKiller();
         if (type != null && killer != null) hooks.onKill(killer, type);
         if (type != null && e.getEntity() instanceof Zombie dead) deathEffect(dead, type);
-        hooks.onZombieDeath();
+        if (wasWaveOwned) hooks.onZombieDeath();
     }
 }

@@ -412,6 +412,7 @@ public final class Game implements ZombieHooks {
         spawns.clear();
         arena.removePlaced();
         match.reset();
+        director = null; // a stopped match must never leave a director to process a later night
         endingIn = 0;
         if (ammoBox != null) ammoBox.reset();
     }
@@ -474,8 +475,8 @@ public final class Game implements ZombieHooks {
                         double hm = director.currentHealthMultiplier();
                         boolean boss = (type == WaveDirector.SpawnType.BOSS);
                         boolean ok = boss
-                                ? zombies.spawn(zt, hm * (0.5 + 0.25 * Math.max(1, standingCount())))
-                                : zombies.spawn(zt, hm);
+                                ? zombies.spawn(zt, hm * (0.5 + 0.25 * Math.max(1, standingCount())), true)
+                                : zombies.spawn(zt, hm, true);
                         if (ok) {
                             director.confirmSpawn();
                             alive++;
@@ -543,7 +544,8 @@ public final class Game implements ZombieHooks {
 
     /** Glow then remove zombies that stopped making progress; a boss is relocated instead. */
     private void cullStragglers() {
-        for (Zombie z : zombies.alive()) {
+        // Snapshot: forget() removes entries from the same live map alive() returns.
+        for (Zombie z : List.copyOf(zombies.alive())) {
             long idle = zombies.idleTicks(z);
             if (idle >= removeSeconds * 20L) {
                 if (zombies.type(z) == ZombieType.BOSS) zombies.relocate(z);
@@ -583,6 +585,10 @@ public final class Game implements ZombieHooks {
     }
 
     private void startDay() {
+        // The night's director is finished. Null it so a stale director can never process
+        // the next night's first tick (second() runs the director block before the
+        // NIGHT_STARTED event creates the replacement) — that double-advanced nights.
+        director = null;
         fogVisuals.clearAll();
         if (utilities != null) utilities.clear();
         zombies.sunburn(true);
