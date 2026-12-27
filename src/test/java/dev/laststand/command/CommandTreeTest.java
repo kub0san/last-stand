@@ -57,4 +57,14 @@ class CommandTreeTest {
         List<String> children = match.children().stream().map(CommandNode::name).toList();
         assertTrue(children.containsAll(List.of("start", "stop", "skip", "status", "modifier")));
     }
+
+    @Test
+    void debugGroupCarriesEveryTestHookAndTestAliasResolves() {
+        CommandNode debug = manager.resolve("debug").get(0);
+        List<String> children = debug.children().stream().map(CommandNode::name).toList();
+        assertTrue(children.containsAll(List.of("status", "ammobox", "item", "zombie", "map",
+                "night", "shop", "modifier", "reset")));
+        assertNotNull(manager.resolve("test", "night"));
+        assertEquals("debug", manager.resolve("test").get(0).name());
+    }
 }

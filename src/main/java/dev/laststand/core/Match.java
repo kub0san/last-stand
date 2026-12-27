@@ -86,6 +86,18 @@ public final class Match {
     }
 
     public void skipDay() { if (phase == Phase.DAY) dayLeft = 1; }
+
+    /**
+     * Debug/test hook: jumps to a specific night and enters the NIGHT phase immediately.
+     * @return false when the match is not running or the night is out of range
+     */
+    public boolean forceNight(int targetNight) {
+        if (!running() || targetNight < 1 || targetNight > nights) return false;
+        night = targetNight;
+        phase = Phase.NIGHT;
+        nightLeft = nightSeconds(night);
+        return true;
+    }
     public void reset() {
         phase = Phase.LOBBY;
         outcome = null;

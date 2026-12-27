@@ -74,4 +74,13 @@ class ArgumentTypesTest {
         assertEquals(List.of("none", "fog", "swarm", "climbers"), modifier.suggest(ctx, ""));
         assertEquals(List.of("fog"), CommandArgs.matching(modifier.suggest(ctx, ""), "F"));
     }
+
+    @Test
+    void choicesAcceptCaseInsensitiveMembersAndSuggestMatching() {
+        ArgumentType<String> weapon = ArgumentTypes.choices(List.of("m9", "m1911", "m203"));
+        assertEquals("m1911", weapon.parse(ctx, "M1911"));
+        assertThrows(ArgumentParseException.class, () -> weapon.parse(ctx, "rpg"));
+        assertEquals(List.of("m203"), weapon.suggest(ctx, "m2"));
+        assertEquals(List.of("m1911", "m203", "m9"), weapon.suggest(ctx, "M"));
+    }
 }

@@ -87,6 +87,28 @@ public final class ArgumentTypes {
         };
     }
 
+    /** A fixed set of tokens (lowercased), matched case-insensitively. */
+    public static ArgumentType<String> choices(List<String> options) {
+        List<String> allowed = options.stream().map(o -> o.toLowerCase(Locale.ROOT)).toList();
+        return new ArgumentType<>() {
+            @Override
+            public String parse(CommandContext context, String raw) {
+                String value = raw.trim().toLowerCase(Locale.ROOT);
+                if (!allowed.contains(value)) {
+                    throw new ArgumentParseException(
+                            CommandMessages.error("Unknown option '" + raw + "'. Valid: " + String.join(", ", allowed)),
+                            context.usage());
+                }
+                return value;
+            }
+
+            @Override
+            public List<String> suggest(CommandContext context, String prefix) {
+                return CommandArgs.matching(allowed, prefix);
+            }
+        };
+    }
+
     /** A map id: [a-z0-9_-], max 32 chars. Unknown ids are rejected by the handler. */
     public static ArgumentType<String> mapId() {
         return new ArgumentType<>() {

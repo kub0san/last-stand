@@ -685,6 +685,135 @@ public final class Game implements ZombieHooks {
         return "Tonight: " + forced.name();
     }
 
+    /** Debug/test hook: rolls tonight's modifier using the live config and current night. */
+    public String debugRollModifier() {
+        if (match.phase() != Match.Phase.DAY) return "Only during the day";
+        if (!plugin.getConfig().getBoolean("modifiers.enabled", true)) return "Modifiers are disabled";
+        var cfg = plugin.getConfig();
+        modifier = Modifier.roll(match.night(), cfg.getInt("modifiers.from-night", 3), modifier, random);
+        warn();
+        return "Tonight: " + modifier.name();
+    }
+
+    /** Debug/test hook: gives a weapon with an optional clamped ammo setting for both pools. */
+    public String debugGiveItem(Player player, String weaponId, Integer ammo) {
+        Gun gun = switch (weaponId) {
+            case "m9" -> m9;
+            case "m1911" -> m1911;
+            case "skorpion" -> skorpion;
+            case "grenade_launcher" -> grenade;
+            case "m203" -> m203;
+            case "flamethrower" -> flame;
+            default -> null;
+        };
+        if (gun == null) return "Unknown weapon: " + weaponId;
+        if (!gun.enabled()) return gun.label() + " is disabled";
+        ItemStack item = gun.item();
+        if (ammo != null) {
+            int value = Math.max(0, ammo);
+            int magazine = Math.min(value, gun.spec().magazine());
+            int reserve = Math.min(value, gun.spec().reserve());
+            arsenal.write(gun, item, new Rounds(magazine, reserve));
+        }
+        var leftover = player.getInventory().addItem(item);
+        leftover.values().forEach(stack -> player.getWorld().dropItem(player.getLocation(), stack));
+        Rounds rounds = arsenal.rounds(item);
+        return "Gave " + gun.label() + " (" + rounds.magazine() + " | " + rounds.reserve() + ")";
+    }
+
+    /**
+     * Debug/test hook: forces a specific night, or with null toggles the current phase
+     * (DAY starts that night immediately; NIGHT ends and resolves it like a normal sunrise).
+     */
+    public String debugNight(Integer requested) {
+        if (!match.running()) return "No running match";
+        if (requested == null) {
+            if (match.phase() == Match.Phase.DAY) {
+                match.forceNight(match.night());
+                startNight();
+                hud.update(state());
+                return "Night " + match.night() + " started";
+            }
+            Match.Event evt = match.endNight();
+            if (evt == Match.Event.WON) {
+                advancements.recordAll(players.values().stream()
+                        .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
+                        Criterion.NIGHTS_SURVIVED, 1);
+                advancements.recordAll(players.values().stream()
+                        .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
+                        Criterion.WINS, 1);
+                end();
+                return "Match won";
+            }
+            if (evt == Match.Event.DAY_STARTED) {
+                startDay();
+                hud.update(state());
+                return "Day " + match.night() + " started";
+            }
+            return "Nothing to change";
+        }
+        if (requested < 1 || requested > match.nights()) {
+            return "Night must be between 1 and " + match.nights();
+        }
+        if (match.phase() == Match.Phase.NIGHT) {
+            zombies.clear();
+            zombies.sunburn(false);
+        }
+        if (!match.forceNight(requested)) return "No running match";
+        startNight();
+        hud.update(state());
+        return "Night " + requested + " started";
+    }
+
+    /**
+     * Debug/test hook: simulates a shop purchase without a player present. Shared items apply
+     * their effect; personal items are validated and priced but no inventory is changed.
+     */
+    public String debugShop(String itemId) {
+        var opt = ShopCatalogue.byId(itemId);
+        if (opt.isEmpty()) return "Unknown shop item: " + itemId;
+        ShopItemDef def = opt.get();
+        if (match.phase() != Match.Phase.DAY) return "The shop is only open by day";
+        if (!isShopItemAvailable(def)) return def.displayName() + " is unavailable";
+        int price = Math.max(0, shopPrice(def.id(), def.defaultPrice()));
+        if (def.ownership() == Ownership.PERSONAL) {
+            createShopItem(def);
+            return "Simulated purchase: " + def.displayName() + " ($" + price + ") ok (personal; no inventory changed)";
+        }
+        switch (def.id()) {
+            case "repair" -> {
+                if (match.shop() >= match.shopMax()) return "Shop already at full health";
+                repairShop(100);
+                return "Simulated purchase: " + def.displayName() + " ($" + price + ") applied";
+            }
+            case "base_reinforce" -> {
+                if (upgradeLevel("base_reinforce") >= 1) return "Already reinforced";
+                setUpgradeLevel("base_reinforce", 1);
+                applyBaseReinforceUpgrade(1);
+                return "Simulated purchase: " + def.displayName() + " ($" + price + ") applied";
+            }
+            case "ammo" -> {
+                if (ammoBox == null) return "Ammo box is unavailable";
+                if (ammoBox.supply().used() == 0) return "The ammo box is already full";
+                var cfg = plugin.getConfig();
+                int lot = Math.max(cfg.getInt("ammo.box.min-lot", 500), ammoBox.supply().capacity() / 4);
+                int restocked = ammoBox.restock(Math.min(ammoBox.supply().used(), lot));
+                return "Simulated purchase: restocked " + restocked + " ammo units";
+            }
+            default -> {
+                return "Simulated purchase: " + def.displayName() + " ($" + price + ") ok";
+            }
+        }
+    }
+
+    /** Debug/test hook: stops the match and clears zombies, placed blocks and utilities. */
+    public String debugReset() {
+        stop();
+        zombies.clear();
+        arena.removePlaced();
+        return "Debug reset complete";
+    }
+
     /** Synchronizes the per-player post-effect with the current desired fog state. */
     private void applyFog() {
         boolean night = match.phase() == Match.Phase.NIGHT;

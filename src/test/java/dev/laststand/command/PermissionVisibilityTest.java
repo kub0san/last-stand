@@ -27,7 +27,8 @@ class PermissionVisibilityTest {
                 "maps", "maps list", "maps info", "maps select", "maps reload",
                 "maps validate", "maps regenerate",
                 "arena reset",
-                "debug status", "debug ammobox",
+                "debug status", "debug ammobox", "debug item", "debug zombie", "debug map",
+                "debug night", "debug shop", "debug modifier", "debug reset",
                 "help")) {
             assertTrue(paths.contains(path), path);
         }

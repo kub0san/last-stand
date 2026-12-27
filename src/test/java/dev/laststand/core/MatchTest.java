@@ -233,4 +233,24 @@ class MatchTest {
         assertFalse(m.repairShop(100));
         assertEquals(100, m.shop());
     }
+
+    @Test
+    void forceNightJumpsToAValidNightAndEntersNightPhase() {
+        Match m = match(15, 60, 100);
+        m.start(); // DAY, night 1
+        assertTrue(m.forceNight(7));
+        assertEquals(Match.Phase.NIGHT, m.phase());
+        assertEquals(7, m.night());
+        assertEquals(m.nightSeconds(7), m.nightLeft());
+        assertFalse(m.forceNight(0));
+        assertFalse(m.forceNight(16));
+        assertEquals(7, m.night());
+    }
+
+    @Test
+    void forceNightRefusesWhenNotRunning() {
+        Match m = match(15, 60, 100);
+        assertFalse(m.forceNight(3));
+        assertEquals(Match.Phase.LOBBY, m.phase());
+    }
 }
