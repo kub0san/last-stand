@@ -21,4 +21,17 @@ class ZombieAnimTest {
         assertTrue(ZombieAnim.loops("idle"));
         assertFalse(ZombieAnim.loops("attack"));
     }
+
+    @Test void deathAnimationMatchesTheDamageSourceWithAGenericFallback() {
+        assertEquals("death_burn", ZombieAnim.deathAnimation("BURN"));
+        assertEquals("death_burn", ZombieAnim.deathAnimation("FIRE_TICK"));
+        assertEquals("death_burn", ZombieAnim.deathAnimation("lava"));
+        assertEquals("death_explode", ZombieAnim.deathAnimation("EXPLODE"));
+        assertEquals("death_explode", ZombieAnim.deathAnimation("ENTITY_EXPLOSION"));
+        assertEquals("death_explode", ZombieAnim.deathAnimation("block_explosion"));
+        assertEquals("death", ZombieAnim.deathAnimation("ENTITY_ATTACK"));
+        assertEquals("death", ZombieAnim.deathAnimation("PROJECTILE"));
+        assertEquals("death", ZombieAnim.deathAnimation(null));
+        assertEquals("death", ZombieAnim.deathAnimation("  "));
+    }
 }

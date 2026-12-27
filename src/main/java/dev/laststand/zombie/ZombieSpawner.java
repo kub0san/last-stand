@@ -53,6 +53,29 @@ public final class ZombieSpawner implements Listener {
     private final Plugin plugin;
     private final ZombieVisuals visuals;
     private final List<AreaEffectCloud> clouds = new ArrayList<>();
+    /** Cause tags from custom weapons so the death animation matches how the zombie died. */
+    private final Map<UUID, CauseTag> recentCauses = new HashMap<>();
+    private record CauseTag(String cause, long expiresAt) {}
+    private static final int CAUSE_TAG_TICKS = 4;
+    /** Custom death source tags understood by {@link dev.laststand.core.ZombieAnim#deathAnimation(String)}. */
+    public static final String CAUSE_BURN = "BURN";
+    public static final String CAUSE_EXPLODE = "EXPLODE";
+
+    /**
+     * Records the source of damage a custom weapon is about to deal (burn, explosion) so a
+     * lethal hit picks the matching death animation; expires after a few ticks.
+     */
+    public void noteDamageCause(Zombie zombie, String cause) {
+        if (zombie == null || cause == null) return;
+        recentCauses.put(zombie.getUniqueId(), new CauseTag(cause, Bukkit.getCurrentTick() + CAUSE_TAG_TICKS));
+    }
+
+    private String consumeDeathCause(Zombie zombie) {
+        CauseTag tag = recentCauses.remove(zombie.getUniqueId());
+        if (tag != null && Bukkit.getCurrentTick() <= tag.expiresAt()) return tag.cause();
+        EntityDamageEvent last = zombie.getLastDamageCause();
+        return last == null || last.getCause() == null ? null : last.getCause().name();
+    }
 
     public void bossScale(double scale) { this.bossScale = scale; }
 
@@ -494,6 +517,7 @@ public final class ZombieSpawner implements Listener {
         alive.clear();
         idle.clear();
         types.clear();
+        recentCauses.clear();
         visuals.clear();
     }
 
@@ -549,7 +573,9 @@ public final class ZombieSpawner implements Listener {
         if (alive.remove(id) == null) return;
         ZombieType type = types.remove(id);
         boolean modelled = visuals.isModelled(id);
-        if (type != null && modelled) visuals.corpse(e.getEntity().getLocation(), type);
+        String deathAnimation = dev.laststand.core.ZombieAnim.deathAnimation(
+                e.getEntity() instanceof Zombie dead ? consumeDeathCause(dead) : null);
+        if (type != null && modelled) visuals.corpse(e.getEntity().getLocation(), type, deathAnimation);
         visuals.release(id);
         // Safe only AFTER release: stops the vanilla death animation showing over the corpse model.
         if (modelled) e.getEntity().setInvisible(true);

@@ -47,6 +47,8 @@ final class ZombieVisuals {
     private final ModelManager models;
     private final boolean enabled;
     private final Map<UUID, Visual> live = new HashMap<>();
+    /** Corpse models currently playing their death animation, with their scheduled close tasks. */
+    private final Map<ModelInstance, org.bukkit.scheduler.BukkitTask> corpses = new java.util.LinkedHashMap<>();
     private boolean warned;
 
     ZombieVisuals(Plugin plugin, ModelManager models) {
@@ -104,8 +106,8 @@ final class ZombieVisuals {
         if (v != null) v.model.close();
     }
 
-    /** A standalone model where a modelled zombie died; plays "death", then closes. */
-    void corpse(Location at, ZombieType type) {
+    /** A standalone model where a modelled zombie died; plays its death animation, then closes. */
+    void corpse(Location at, ZombieType type, String animation) {
         if (!enabled || !models.isAvailable()) return;
         try {
             ModelInstance body = models.spawn(modelId(type), at);
@@ -113,8 +115,12 @@ final class ZombieVisuals {
             for (Player p : at.getWorld().getPlayers()) {
                 if (p.getLocation().distanceSquared(at) <= VIEW_RANGE_SQUARED) body.spawnFor(p);
             }
-            body.playAnimationOnce("death");
-            Bukkit.getScheduler().runTaskLater(plugin, body::close, CORPSE_TICKS);
+            String anim = animation == null || animation.isBlank() ? "death" : animation;
+            body.playAnimationOnce(anim);
+            corpses.put(body, Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                corpses.remove(body);
+                body.close();
+            }, CORPSE_TICKS));
         } catch (RuntimeException e) {
             plugin.getLogger().fine("[models] corpse model failed: " + e.getMessage());
         }
@@ -123,6 +129,13 @@ final class ZombieVisuals {
     void clear() {
         live.values().forEach(v -> v.model.close());
         live.clear();
+        // Corpse models close on their own timer; close them now and cancel the timers so
+        // nothing is left behind after a stop or plugin disable.
+        corpses.forEach((body, task) -> {
+            task.cancel();
+            body.close();
+        });
+        corpses.clear();
     }
 
     private void tick() {

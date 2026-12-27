@@ -548,6 +548,7 @@ public final class UtilityService {
                 away.normalize().setY(Math.max(0.18, away.getY() * 0.4));
                 zombie.setVelocity(zombie.getVelocity().add(away.multiply(settings.tripmine.knockback())));
             }
+            zombies.noteDamageCause(zombie, ZombieSpawner.CAUSE_EXPLODE);
             if (owner != null && owner.isOnline()) zombie.damage(damage, owner);
             else zombie.damage(damage);
         }

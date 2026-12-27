@@ -277,6 +277,7 @@ public final class Flamethrower implements Gun {
             if (!FlameRules.coneHit(along, offAxis, range, spread)) continue;
             if (!hit.add(zombie.getUniqueId())) continue;
             double dealt = damage;
+            zombies.noteDamageCause(zombie, ZombieSpawner.CAUSE_BURN);
             zombie.damage(dealt, player);
             zombie.setVelocity(zombie.getVelocity().add(dir.clone().multiply(knockback)));
             refreshBurn(zombie, applier, now);
@@ -313,6 +314,7 @@ public final class Flamethrower implements Gun {
             FlameFx.burn(zombie, BurnCurve.fade(burn.expiry - now, burnDurationTicks));
             double damage = FlameRules.damagePerInterval(burnDamagePerSecond, interval);
             Player applier = Bukkit.getPlayer(burn.applier);
+            zombies.noteDamageCause(zombie, ZombieSpawner.CAUSE_BURN);
             if (applier != null && applier.isOnline()) zombie.damage(damage, applier);
             else zombie.damage(damage);
         }

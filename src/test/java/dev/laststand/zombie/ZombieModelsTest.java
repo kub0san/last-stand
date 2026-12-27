@@ -14,7 +14,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ZombieModelsTest {
-    private static final List<String> REQUIRED = List.of("idle", "walk", "spawn", "attack", "damage", "death");
+    private static final List<String> REQUIRED = List.of("idle", "walk", "spawn", "attack", "damage",
+            "death", "death_burn", "death_explode");
 
     @Test
     void everyTypeHasABundledModelWithTheRequiredAnimations() throws Exception {

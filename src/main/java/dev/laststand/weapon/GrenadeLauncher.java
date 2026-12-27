@@ -208,6 +208,7 @@ public final class GrenadeLauncher implements Gun {
             // Knockback first: a lethal hit must not write velocity to a dead entity.
             zombie.setVelocity(zombie.getVelocity().add(away.multiply(push)));
             double dmg = PerkRules.explosiveDamage(damage, shooter != null && demolitionist.test(shooter));
+            zombies.noteDamageCause(zombie, ZombieSpawner.CAUSE_EXPLODE);
             if (shooter != null) zombie.damage(dmg, shooter);
             else zombie.damage(dmg);
         }

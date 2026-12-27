@@ -29,4 +29,18 @@ public final class ZombieAnim {
     public static boolean loops(String animation) {
         return LOOPING.contains(animation);
     }
+
+    /**
+     * Picks the corpse animation for a death cause. Accepts our custom source tags
+     * ({@code BURN}, {@code EXPLODE}) and Bukkit {@code DamageCause} names; anything else
+     * falls back to the generic {@code death} topple.
+     */
+    public static String deathAnimation(String cause) {
+        if (cause == null) return "death";
+        return switch (cause.trim().toUpperCase(Locale.ROOT)) {
+            case "BURN", "FIRE", "FIRE_TICK", "LAVA", "HOT_FLOOR", "MELTING", "CAMPFIRE" -> "death_burn";
+            case "EXPLODE", "EXPLOSION", "ENTITY_EXPLOSION", "BLOCK_EXPLOSION" -> "death_explode";
+            default -> "death";
+        };
+    }
 }
