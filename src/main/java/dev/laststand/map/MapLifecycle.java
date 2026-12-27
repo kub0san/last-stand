@@ -8,12 +8,14 @@ import dev.laststand.game.LobbyService;
 import dev.laststand.store.StateStore;
 import dev.laststand.zombie.ZombieSpawner;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -83,8 +85,10 @@ public final class MapLifecycle {
             registry.setActiveId(next.id());
             plugin.getConfig().set("active-map", next.id());
             try {
-                plugin.saveConfig();
-            } catch (Exception saveErr) {
+                persistConfig();
+            } catch (IOException saveErr) {
+                // Paper's JavaPlugin.saveConfig() swallows IOException internally; we write
+                // explicitly so a config write failure really rolls the activation back.
                 registry.setActiveId(oldDef.id());
                 plugin.getConfig().set("active-map", oldActive);
                 throw saveErr;
@@ -119,8 +123,20 @@ public final class MapLifecycle {
             return "Reload rejected: active runtime map '" + current + "' is no longer valid; fix maps and try again";
         }
         plugin.reloadConfig();
-        plugin.getConfig().set("active-map", kept);
-        plugin.saveConfig();
+        // Respect an admin's active-map edit in config.yml: only adopt the running map id when
+        // disk names nothing or an unknown map. (Used to unconditionally overwrite disk with
+        // the running id, silently discarding edits between reloads.)
+        String diskActive = disk.getString("active-map");
+        String active = (diskActive != null && !diskActive.isBlank() && registry.get(diskActive) != null)
+                ? MapIds.normalize(diskActive)
+                : kept;
+        plugin.getConfig().set("active-map", active);
+        try {
+            persistConfig();
+        } catch (IOException saveErr) {
+            return "Reloaded maps: " + registry.all().size()
+                    + " but active-map could not be persisted: " + saveErr.getMessage();
+        }
         return "Reloaded maps: " + registry.all().size() + " (active runtime map: " + current + ")";
     }
 
@@ -244,28 +260,40 @@ public final class MapLifecycle {
     private EvacResult evacuate(java.util.List<Player> players, Location destination) {
         Map<Player, Location> moved = new LinkedHashMap<>();
         for (Player p : players) {
-            Location before = p.getLocation().clone();
-            boolean teleported = p.teleport(destination);
-            boolean arrived = p.getWorld().equals(destination.getWorld());
-            if (!arrived) {
-                String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
-                String currentDetail = "";
-                // Best effort: return the current player if they ended up elsewhere.
-                if (!p.getWorld().equals(before.getWorld())) {
-                    boolean back = p.teleport(before);
-                    boolean backArrived = p.getWorld().equals(before.getWorld());
-                    if (!backArrived) {
-                        String backActual = p.getWorld() == null ? "null" : p.getWorld().getName();
-                        currentDetail = "; failed to return " + p.getName() + " expected=" + before.getWorld().getName() + " actual=" + backActual + " teleport=" + back;
-                        plugin.getLogger().warning("Failed to return " + p.getName() + " to " + before.getWorld().getName() + " (actual=" + backActual + ", teleport=" + back + ")");
+            try {
+                Location before = p.getLocation().clone();
+                boolean teleported = p.teleport(destination);
+                World now = p.getWorld();
+                boolean arrived = now != null && now.equals(destination.getWorld());
+                if (!arrived) {
+                    String actual = now == null ? "null" : now.getName();
+                    String currentDetail = "";
+                    // Best effort: return the current player if they ended up elsewhere.
+                    if (now != null && before.getWorld() != null && !now.equals(before.getWorld())) {
+                        boolean back = p.teleport(before);
+                        boolean backArrived = p.getWorld() != null && p.getWorld().equals(before.getWorld());
+                        if (!backArrived) {
+                            String backActual = p.getWorld() == null ? "null" : p.getWorld().getName();
+                            currentDetail = "; failed to return " + p.getName() + " expected="
+                                    + before.getWorld().getName() + " actual=" + backActual + " teleport=" + back;
+                            plugin.getLogger().warning("Failed to return " + p.getName() + " to "
+                                    + before.getWorld().getName() + " (actual=" + backActual
+                                    + ", teleport=" + back + ")");
+                        }
                     }
+                    String rollbackDetail = rollbackEvac(moved);
+                    return EvacResult.fail("could not evacuate player " + p.getName()
+                            + " (teleport=" + teleported + ", expected="
+                            + destination.getWorld().getName() + ", actual=" + actual + ")"
+                            + currentDetail + rollbackDetail);
                 }
+                moved.put(p, before);
+            } catch (Exception e) {
+                plugin.getLogger().warning("Evacuation failed for " + p.getName() + ": " + e.getMessage());
                 String rollbackDetail = rollbackEvac(moved);
                 return EvacResult.fail("could not evacuate player " + p.getName()
-                        + " (teleport=" + teleported + ", expected=" + destination.getWorld().getName()
-                        + ", actual=" + actual + ")" + currentDetail + rollbackDetail);
+                        + ": " + e.getMessage() + rollbackDetail);
             }
-            moved.put(p, before);
         }
         return EvacResult.success();
     }
@@ -307,6 +335,14 @@ public final class MapLifecycle {
                     || e instanceof org.bukkit.entity.FallingBlock || e instanceof org.bukkit.entity.AreaEffectCloud
                     || e instanceof org.bukkit.entity.EvokerFangs) e.remove();
         }
+    }
+
+    /**
+     * Writes config.yml explicitly so an IOException surfaces instead of being swallowed by
+     * JavaPlugin.saveConfig() (which logs internally and returns normally).
+     */
+    private void persistConfig() throws IOException {
+        plugin.getConfig().save(new File(plugin.getDataFolder(), "config.yml"));
     }
 
     private record EvacResult(boolean ok, String error) {

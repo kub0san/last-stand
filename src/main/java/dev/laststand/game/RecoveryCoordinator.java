@@ -4,6 +4,7 @@ import dev.laststand.store.StateStore;
 import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * Coordinates crash recovery so an unresolved backup is never silently reapplied.
@@ -45,8 +46,16 @@ public final class RecoveryCoordinator {
             }
             return Result.PENDING;
         }
+        // Never mutate the live inventory before the pending marker is durable: if the marker
+        // write fails, a later retry could reapply this stale snapshot over any changes made
+        // since the first attempt. Snapshot first so the apply can be rolled back if marking fails.
+        ItemStack[] snapshot = player.getInventory().getContents().clone();
         if (!store.apply(player, saved, destination)) return Result.FAILED;
-        if (!store.markRecoveryPending(id, bootId)) return Result.FAILED;
+        if (!store.markRecoveryPending(id, bootId)) {
+            // Roll back the live inventory so nothing is lost; the backup stays for retry.
+            player.getInventory().setContents(snapshot);
+            return Result.FAILED;
+        }
         if (store.removePlayer(id)) {
             store.clearRecoveryPending(id);
             return Result.OK;

@@ -6,6 +6,7 @@ import dev.laststand.core.WorldPolicy;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.util.ArrayList;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
@@ -66,8 +67,13 @@ public class StateStore {
             yaml = loaded;
         } catch (IOException | InvalidConfigurationException e) {
             logger.severe("Could not read state.yml: " + e.getMessage());
-            // Keep the unreadable file instead of overwriting it with the next write.
-            file.renameTo(new File(file.getParentFile(), "state.yml.corrupt"));
+            // Keep the unreadable file instead of overwriting it with the next write; abort if
+            // quarantine itself fails so nothing can clobber the crash evidence.
+            File corrupt = new File(file.getParentFile(), "state.yml.corrupt");
+            if (!file.renameTo(corrupt)) {
+                throw new IllegalStateException("Could not quarantine unreadable state.yml to "
+                        + corrupt + "; refusing to start with a file we cannot protect");
+            }
         }
     }
 
@@ -267,15 +273,22 @@ public class StateStore {
         }
         List<?> raw = yaml.getList("blocks");
         if (raw == null) return;
+        List<Integer> cleared = new ArrayList<>();
         for (Object entry : raw) {
             if (!(entry instanceof List<?> l) || l.size() != 3) continue;
             if (!(l.get(0) instanceof Number x) || !(l.get(1) instanceof Number y)
                     || !(l.get(2) instanceof Number z)) continue;
             world.getBlockAt(x.intValue(), y.intValue(), z.intValue()).setType(Material.AIR);
+            cleared.add(x.intValue());
+            cleared.add(y.intValue());
+            cleared.add(z.intValue());
         }
-        yaml.set("blocks", null);
-        yaml.set("blocks-world", null);
-        write();
+        // Never discard the write result: on failure the in-memory record stays intact so a
+        // later flush doesn't erase coordinates the disk never got around to clearing.
+        mutatingWrite(() -> {
+            yaml.set("blocks", cleared.isEmpty() ? null : cleared);
+            yaml.set("blocks-world", null);
+        });
     }
 
     /**

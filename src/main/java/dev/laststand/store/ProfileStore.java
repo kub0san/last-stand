@@ -39,7 +39,13 @@ public final class ProfileStore {
             yaml = loaded;
         } catch (IOException | InvalidConfigurationException e) {
             plugin.getLogger().severe("Could not read profiles.yml: " + e.getMessage());
-            file.renameTo(new File(plugin.getDataFolder(), "profiles.yml.corrupt"));
+            // Keep the unreadable file instead of overwriting it with the next write; abort if
+            // quarantine itself fails so nothing can clobber the evidence.
+            File corrupt = new File(plugin.getDataFolder(), "profiles.yml.corrupt");
+            if (!file.renameTo(corrupt)) {
+                throw new IllegalStateException("Could not quarantine unreadable profiles.yml to "
+                        + corrupt + "; refusing to start with a file we cannot protect");
+            }
         }
     }
 
