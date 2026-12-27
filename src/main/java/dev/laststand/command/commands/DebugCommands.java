@@ -68,12 +68,37 @@ public final class DebugCommands {
 
     private static CommandNode item(CommandDeps d) {
         return CommandNode.builder("item")
-                .description("Give yourself a weapon with optional ammo")
-                .playerOnly(true)
+                .description("Give a weapon with optional ammo (player name needed from console)")
                 .arg("weapon", ArgumentTypes.choices(WEAPONS))
                 .arg("ammo", ArgumentTypes.integer(0, 9999, List.of("0", "30", "120", "999")), false)
+                .arg("player", new dev.laststand.command.argument.ArgumentType<String>() {
+                    @Override
+                    public String parse(dev.laststand.command.CommandContext context, String raw) {
+                        String value = raw.trim();
+                        if (value.isEmpty()) {
+                            throw new dev.laststand.command.argument.ArgumentParseException(
+                                    CommandMessages.error("Missing player name"), context.usage());
+                        }
+                        return value;
+                    }
+
+                    @Override
+                    public List<String> suggest(dev.laststand.command.CommandContext context, String prefix) {
+                        return List.of();
+                    }
+                }, false)
                 .handler(ctx -> {
-                    Player p = ctx.requirePlayer();
+                    Player p = ctx.player();
+                    if (ctx.args().has("player")) {
+                        p = d.plugin().getServer().getPlayerExact(ctx.args().getString("player"));
+                        if (p == null) {
+                            ctx.error("Player not online: " + ctx.args().getString("player"));
+                            return;
+                        }
+                    } else if (p == null) {
+                        ctx.error("Specify an online player when running from console");
+                        return;
+                    }
                     String weapon = ctx.args().getString("weapon");
                     Integer ammo = ctx.args().has("ammo") ? ctx.args().getInt("ammo") : null;
                     String result = d.game().debugGiveItem(p, weapon, ammo);
