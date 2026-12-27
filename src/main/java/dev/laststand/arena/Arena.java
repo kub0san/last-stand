@@ -10,6 +10,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 
 /** Active map facade. Stable API for gameplay code; bound to a map definition + world. */
 public final class Arena {
@@ -17,6 +18,8 @@ public final class Arena {
     private MapDefinition def;
     private BuildRules rules;
     private final PlacedBlocks placed = new PlacedBlocks();
+    /** Pre-bypass block states keyed by position, restored by removePlaced()/soft reset. */
+    private final Map<BlockPos, BlockData> bypassRestore = new LinkedHashMap<>();
 
     public Arena(MapDefinition def, World world) {
         bind(def, world);
@@ -29,6 +32,7 @@ public final class Arena {
         def.buildMaterials().keySet().forEach(m -> names.add(m.name()));
         this.rules = new BuildRules(def.bounds(), def.noBuild(), Set.copyOf(names), def.maxHeight());
         this.placed.clear(); // map-scoped: never carry placed blocks across maps
+        this.bypassRestore.clear();
     }
 
     public static BlockPos pos(Block b) { return new BlockPos(b.getX(), b.getY(), b.getZ()); }
@@ -75,9 +79,35 @@ public final class Arena {
         return SpawnAnimation.ground(startY, Math.max(0, maxDrop), Math.max(0, maxRise), Math.max(1, headroom), solid, clear);
     }
 
+    /** Remembers the pre-bypass state of a block the first time bypass changes it. */
+    public void recordBypassRestore(BlockPos pos, BlockData original) {
+        if (pos == null || original == null) return;
+        Material material = original.getMaterial();
+        if (material == Material.AIR || material == Material.CAVE_AIR || material == Material.VOID_AIR) return;
+        bypassRestore.putIfAbsent(pos, original);
+    }
+
+    /** Number of remembered bypass-restore states (test/diagnostic helper). */
+    public int bypassRestoreCount() { return bypassRestore.size(); }
+
+    /**
+     * Clears player-placed blocks and restores every block changed by creative bypass:
+     * bypass placements are reset to their pre-bypass state (normally air) and natural
+     * blocks broken by bypass are put back. Soft reset relies on this.
+     */
     public void removePlaced() {
-        placed.all().forEach(p -> block(p).setType(Material.AIR, false));
+        Set<BlockPos> handled = new HashSet<>();
+        for (BlockPos p : placed.all()) {
+            BlockData original = bypassRestore.get(p);
+            if (original != null) block(p).setBlockData(original, false);
+            else block(p).setType(Material.AIR, false);
+            handled.add(p);
+        }
+        for (Map.Entry<BlockPos, BlockData> entry : bypassRestore.entrySet()) {
+            if (!handled.contains(entry.getKey())) block(entry.getKey()).setBlockData(entry.getValue(), false);
+        }
         placed.clear();
+        bypassRestore.clear();
     }
 
     /** Keeps map chunks around core/spawns ticking (bounded). */

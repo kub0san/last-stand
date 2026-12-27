@@ -1,5 +1,6 @@
 package dev.laststand.arena;
 
+import dev.laststand.core.BlockPos;
 import dev.laststand.core.BuildRules.Verdict;
 import java.util.List;
 import java.util.function.Predicate;
@@ -27,9 +28,12 @@ public final class BuildListener implements Listener {
         this.mayEdit = mayEdit;
     }
 
+    private boolean bypass(Player p) {
+        return p.getGameMode() == GameMode.CREATIVE && p.hasPermission("laststand.bypass");
+    }
+
     private boolean ignored(Player p, Block b) {
-        return !b.getWorld().equals(arena.world())
-                || (p.getGameMode() == GameMode.CREATIVE && p.hasPermission("laststand.bypass"));
+        return !b.getWorld().equals(arena.world()) || bypass(p);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -54,11 +58,21 @@ public final class BuildListener implements Listener {
         e.getPlayer().sendActionBar(Component.text(reason, NamedTextColor.RED));
     }
 
-    /** MONITOR, so a placement cancelled by any plugin is never tracked. */
+    /**
+     * MONITOR, so a placement cancelled by any plugin is never tracked. Bypass edits skip the
+     * build rules but are still tracked, so soft reset and explosions clean them up; the
+     * pre-bypass block state is remembered so reset can restore replaced/broken terrain.
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void trackPlace(BlockPlaceEvent e) {
         Block b = e.getBlockPlaced();
-        if (!ignored(e.getPlayer(), b)) arena.placed().add(Arena.pos(b));
+        if (!b.getWorld().equals(arena.world())) return;
+        if (bypass(e.getPlayer())) {
+            arena.recordBypassRestore(Arena.pos(b), e.getBlockReplacedState().getBlockData());
+            arena.placed().add(Arena.pos(b));
+            return;
+        }
+        arena.placed().add(Arena.pos(b));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -71,8 +85,15 @@ public final class BuildListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void trackBreak(BlockBreakEvent e) {
         Block b = e.getBlock();
+        if (!b.getWorld().equals(arena.world())) return;
+        BlockPos pos = Arena.pos(b);
+        if (bypass(e.getPlayer()) && !arena.isPlaced(b)) {
+            // Bypass may break natural terrain: remember it so a soft reset can restore it.
+            arena.recordBypassRestore(pos, b.getBlockData());
+            return;
+        }
         if (!arena.isPlaced(b)) return;
-        arena.placed().remove(Arena.pos(b));
+        arena.placed().remove(pos);
         var leftover = e.getPlayer().getInventory().addItem(new ItemStack(b.getType()));
         leftover.values().forEach(item -> e.getPlayer().getWorld()
                 .dropItem(e.getPlayer().getLocation(), item));
