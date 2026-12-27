@@ -18,6 +18,7 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -102,7 +103,7 @@ class ParticipantTest {
         assertTrue(seedBackup(store, player));
 
         Location lobby = new Location(world("laststand_lobby"), 0.5, 64, 0.5);
-        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-a");
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000a");
         assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player, lobby));
         assertEquals(lobby, player.teleportedTo);
         assertNull(store.player(player.id));
@@ -128,10 +129,10 @@ class ParticipantTest {
         FakePlayer player = fakePlayer();
         assertTrue(seedBackup(store, player));
 
-        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-a");
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000a");
         assertEquals(RecoveryCoordinator.Result.PENDING, coordinator.recover(player.player));
         assertNotNull(store.player(player.id), "the backup must survive a failed deletion");
-        assertEquals("boot-a", store.pendingBootId(player.id));
+        assertEquals("00000000-0000-0000-0000-00000000000a", store.pendingBootId(player.id));
         int clearsAfterApply = player.clears();
 
         player.clearInventory(); // newer state while recovery is pending
@@ -156,7 +157,7 @@ class ParticipantTest {
         player.teleportOk = false;
         assertTrue(seedBackup(store, player));
 
-        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-a");
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000a");
         assertEquals(RecoveryCoordinator.Result.FAILED, coordinator.recover(player.player));
         assertNotNull(store.player(player.id), "the backup must survive a failed apply");
         // PREPARED marker may remain; it is safe because resume replays the backup.
@@ -170,13 +171,13 @@ class ParticipantTest {
         FakePlayer player = fakePlayer();
         assertTrue(seedBackup(store, player));
 
-        RecoveryCoordinator first = new RecoveryCoordinator(store, "boot-a");
+        RecoveryCoordinator first = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000a");
         assertEquals(RecoveryCoordinator.Result.PENDING, first.recover(player.player));
         int clearsAfterApply = player.clears();
 
         player.clearInventory(); // simulate state after restart/lost inventory
         store.failRemoval = false;
-        RecoveryCoordinator second = new RecoveryCoordinator(store, "boot-b");
+        RecoveryCoordinator second = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000b");
         assertEquals(RecoveryCoordinator.Result.OK, second.recover(player.player));
         assertEquals(clearsAfterApply + 1, player.clears(),
                 "APPLIED recovery must not reapply the stale backup after restart");
@@ -189,9 +190,9 @@ class ParticipantTest {
         StateStore store = store();
         FakePlayer player = fakePlayer();
         assertTrue(seedBackup(store, player));
-        assertTrue(store.markRecovery(player.id, StateStore.RecoveryStage.PREPARED, "boot-a"));
+        assertTrue(store.markRecovery(player.id, StateStore.RecoveryStage.PREPARED, "00000000-0000-0000-0000-00000000000a"));
 
-        RecoveryCoordinator second = new RecoveryCoordinator(store, "boot-b");
+        RecoveryCoordinator second = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000b");
         assertEquals(RecoveryCoordinator.Result.OK, second.recover(player.player));
         assertNull(store.player(player.id));
         assertNull(store.pendingBootId(player.id));
@@ -202,11 +203,181 @@ class ParticipantTest {
     void orphanedMarkerIsCleared() {
         StateStore store = store();
         FakePlayer player = fakePlayer();
-        assertTrue(store.markRecovery(player.id, StateStore.RecoveryStage.APPLIED, "boot-old"));
+        assertTrue(store.markRecovery(player.id, StateStore.RecoveryStage.APPLIED, "00000000-0000-0000-0000-0000000000c1"));
 
-        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-new");
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-0000000000c2");
         assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
         assertNull(store.recoveryMarker(player.id));
+    }
+
+    @Test
+    void legacyMarkerSameBootDoesNotReapply() throws Exception {
+        Parts parts = parts();
+        File file = parts.file();
+        StateStore store = new StateStore(file, parts.logger(), parts.worlds());
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
+        y.set("recovery-pending." + player.id, "00000000-0000-0000-0000-00000000000a"); // legacy plain boot id
+        y.save(file);
+        store = new StateStore(file, parts.logger(), parts.worlds());
+
+        player.clearInventory();
+        int clearsBefore = player.clears();
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000a");
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertEquals(clearsBefore, player.clears(), "same-boot legacy marker must not reapply stale backup");
+        assertNull(store.player(player.id));
+        assertNull(store.pendingBootId(player.id));
+    }
+
+    @Test
+    void legacyMarkerDifferentBootReapplies() throws Exception {
+        Parts parts = parts();
+        File file = parts.file();
+        StateStore store = new StateStore(file, parts.logger(), parts.worlds());
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
+        y.set("recovery-pending." + player.id, "00000000-0000-0000-0000-0000000000c1");
+        y.save(file);
+        store = new StateStore(file, parts.logger(), parts.worlds());
+
+        player.clearInventory();
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-0000000000c2");
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.player(player.id));
+        assertTrue(player.clears() > 1, "new boot must reapply legacy pending recovery");
+    }
+
+    @Test
+    void malformedMarkerIsTreatedAsResumeNotApplied() throws Exception {
+        Parts parts = parts();
+        File file = parts.file();
+        StateStore store = new StateStore(file, parts.logger(), parts.worlds());
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
+        y.set("recovery-pending." + player.id, "BROKEN:boot-x:???");
+        y.save(file);
+        store = new StateStore(file, parts.logger(), parts.worlds());
+
+        player.clearInventory();
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-0000000000c2");
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.player(player.id));
+        assertTrue(player.clears() > 1, "malformed marker must not skip reapply");
+    }
+
+    @Test
+    void malformedAppliedEmptyBootIdIsResumed() throws Exception {
+        Parts parts = parts();
+        StateStore store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(parts.file());
+        y.set("recovery-pending." + player.id, "APPLIED:");
+        y.save(parts.file());
+        store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+
+        player.clearInventory();
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, UUID.randomUUID().toString());
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.player(player.id));
+        assertTrue(player.clears() > 1, "APPLIED: must not be treated as successfully applied");
+    }
+
+    @Test
+    void malformedAppliedInvalidBootIdIsResumed() throws Exception {
+        Parts parts = parts();
+        StateStore store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(parts.file());
+        y.set("recovery-pending." + player.id, "APPLIED:not-a-uuid");
+        y.save(parts.file());
+        store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+
+        player.clearInventory();
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, UUID.randomUUID().toString());
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.player(player.id));
+        assertTrue(player.clears() > 1, "APPLIED:not-a-uuid must not be treated as successfully applied");
+    }
+
+    @Test
+    void malformedPreparedEmptyBootIdIsResumed() throws Exception {
+        Parts parts = parts();
+        StateStore store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(parts.file());
+        y.set("recovery-pending." + player.id, "PREPARED:");
+        y.save(parts.file());
+        store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+
+        player.clearInventory();
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, UUID.randomUUID().toString());
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.player(player.id));
+        assertTrue(player.clears() > 1, "PREPARED: must resume recovery");
+    }
+
+    @Test
+    void unknownStageInvalidBootIdIsResumed() throws Exception {
+        Parts parts = parts();
+        StateStore store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(parts.file());
+        y.set("recovery-pending." + player.id, "BROKEN:not-a-uuid");
+        y.save(parts.file());
+        store = new StateStore(parts.file(), parts.logger(), parts.worlds());
+
+        player.clearInventory();
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, UUID.randomUUID().toString());
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.player(player.id));
+        assertTrue(player.clears() > 1, "unknown stage with invalid boot id must not skip reapply");
+    }
+
+    @Test
+    void saveDataFailureKeepsBackupForRetry() {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        player.saveDataThrows = true;
+        assertTrue(seedBackup(store, player));
+
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000a");
+        assertEquals(RecoveryCoordinator.Result.FAILED, coordinator.recover(player.player));
+        assertNotNull(store.player(player.id), "backup must remain for retry");
+        StateStore.RecoveryMarker marker = store.recoveryMarker(player.id);
+        assertNotNull(marker);
+        assertEquals(StateStore.RecoveryStage.PREPARED, marker.stage());
+    }
+
+    @Test
+    void applyExceptionRollsBackAndKeepsBackup() throws Exception {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        ItemStack original = blankItem();
+        ItemStack diverged = blankItem();
+        player.inventory.inventory().setItem(3, original);
+        player.mode = GameMode.ADVENTURE;
+        assertTrue(seedBackup(store, player));
+        player.inventory.inventory().setItem(7, diverged); // diverge from backup (proves snapshot restore)
+        player.teleportThrows = true; // throws after inventory has been replaced by apply()
+
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "00000000-0000-0000-0000-00000000000a");
+        assertEquals(RecoveryCoordinator.Result.FAILED, coordinator.recover(player.player));
+
+        assertNotNull(store.player(player.id), "backup must remain after apply exception");
+        assertEquals(GameMode.ADVENTURE, player.mode, "original game mode must be restored");
+        assertEquals(player.location, player.teleportedTo, "rollback must attempt to restore original location");
+        ItemStack restored = player.inventory.inventory().getItem(3);
+        assertNotNull(restored, "original inventory item must be restored");
+        assertSame(original, restored);
+        assertSame(diverged, player.inventory.inventory().getItem(7), "pre-recovery live inventory must be restored");
     }
 
     @Test
@@ -283,6 +454,12 @@ class ParticipantTest {
                 name -> world());
     }
 
+    private static ItemStack blankItem() throws Exception {
+        var ctor = ItemStack.class.getDeclaredConstructor();
+        ctor.setAccessible(true);
+        return ctor.newInstance();
+    }
+
     private static World world() {
         return world("world");
     }
@@ -311,6 +488,8 @@ class ParticipantTest {
         final World world = world();
         final Location location = new Location(world, 10, 64, 30, 90f, 0f);
         boolean teleportOk = true;
+        boolean teleportThrows;
+        boolean saveDataThrows;
         Location teleportedTo;
         GameMode mode = GameMode.SURVIVAL;
         final Player player;
@@ -333,6 +512,7 @@ class ParticipantTest {
     private static final class FakeInventory {
         final ItemStack[] contents = new ItemStack[41];
         int clears;
+        boolean throwOnClear;
 
         PlayerInventory inventory() {
             return (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
@@ -346,7 +526,11 @@ class ParticipantTest {
                                         Math.min(fresh.length, contents.length));
                                 return null;
                             }
-                            case "clear": clears++; Arrays.fill(contents, null); return null;
+                            case "clear":
+                                clears++;
+                                if (throwOnClear) throw new RuntimeException("boom");
+                                Arrays.fill(contents, null);
+                                return null;
                             case "getSize": return contents.length;
                             case "setItem": contents[(Integer) args[0]] = (ItemStack) args[1]; return null;
                             case "getItem": return contents[(Integer) args[0]];
@@ -369,12 +553,18 @@ class ParticipantTest {
                 case "getUniqueId": return owner.id;
                 case "getInventory": return owner.inventory.inventory();
                 case "getLocation": return owner.location;
-                case "teleport": owner.teleportedTo = (Location) args[0]; return owner.teleportOk;
+                case "teleport":
+                    owner.teleportedTo = (Location) args[0];
+                    if (owner.teleportThrows) throw new RuntimeException("teleport boom");
+                    return owner.teleportOk;
                 case "getGameMode": return owner.mode;
                 case "setGameMode": owner.mode = (GameMode) args[0]; return null;
                 case "setHealth": case "setFoodLevel": case "setFireTicks":
                 case "setWalkSpeed": case "setGlowing": case "setPose": return null;
                 case "getAttribute": return null;
+                case "saveData":
+                    if (owner.saveDataThrows) throw new RuntimeException("save failed");
+                    return null;
                 case "toString": return "FakePlayer";
                 case "hashCode": return System.identityHashCode(proxy);
                 case "equals": return proxy == args[0];

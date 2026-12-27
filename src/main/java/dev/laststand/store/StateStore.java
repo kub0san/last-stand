@@ -212,7 +212,7 @@ public class StateStore {
         return true;
     }
 
-    public enum RecoveryStage { PREPARED, APPLIED }
+    public enum RecoveryStage { PREPARED, APPLIED, LEGACY }
 
     public record RecoveryMarker(RecoveryStage stage, String bootId) {
         String encode() { return stage.name() + ":" + bootId; }
@@ -220,11 +220,32 @@ public class StateStore {
         static RecoveryMarker decode(String raw) {
             if (raw == null || raw.isBlank()) return null;
             int sep = raw.indexOf(':');
-            if (sep < 0) return new RecoveryMarker(RecoveryStage.APPLIED, raw); // legacy plain boot id
+            if (sep < 0) return new RecoveryMarker(RecoveryStage.LEGACY, raw); // legacy plain boot id
+            String stageName = raw.substring(0, sep);
+            String boot = raw.substring(sep + 1);
             try {
-                return new RecoveryMarker(RecoveryStage.valueOf(raw.substring(0, sep)), raw.substring(sep + 1));
+                RecoveryStage stage = RecoveryStage.valueOf(stageName);
+                if (stage == RecoveryStage.LEGACY) {
+                    // Explicit LEGACY: prefixes are never accepted as a valid stage; treat as PREPARED.
+                    return new RecoveryMarker(RecoveryStage.PREPARED, boot.isEmpty() ? raw : boot);
+                }
+                if ((stage == RecoveryStage.PREPARED || stage == RecoveryStage.APPLIED) && !isCanonicalUuid(boot)) {
+                    // Malformed explicit marker: never treat as APPLIED.
+                    return new RecoveryMarker(RecoveryStage.PREPARED, boot);
+                }
+                return new RecoveryMarker(stage, boot);
             } catch (IllegalArgumentException e) {
-                return new RecoveryMarker(RecoveryStage.APPLIED, raw);
+                // Unknown/malformed: never treat as APPLIED. Resume safely.
+                return new RecoveryMarker(RecoveryStage.PREPARED, boot.isEmpty() ? raw : boot);
+            }
+        }
+
+        private static boolean isCanonicalUuid(String value) {
+            if (value == null || value.isBlank()) return false;
+            try {
+                return UUID.fromString(value).toString().equals(value);
+            } catch (IllegalArgumentException e) {
+                return false;
             }
         }
     }

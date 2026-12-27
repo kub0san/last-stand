@@ -267,12 +267,12 @@ public final class MapLifecycle {
     private EvacResult evacuate(java.util.List<Player> players, Location destination) {
         Map<Player, Location> moved = new LinkedHashMap<>();
         for (Player p : players) {
-            Location before = p.getLocation().clone();
-            moved.put(p, before); // track before teleport so a partial transfer can be rolled back
             try {
+                Location before = p.getLocation().clone();
+                moved.put(p, before); // track before teleport so a partial transfer can be rolled back
                 boolean teleported = p.teleport(destination);
                 if (!arrived(p, destination)) {
-                    String actual = describe(p.getLocation());
+                    String actual = safeDescribe(p);
                     String rollbackDetail = rollbackEvac(moved);
                     return EvacResult.fail("could not evacuate player " + p.getName()
                             + " (teleport=" + teleported + ", expected=" + describe(destination)
@@ -298,19 +298,27 @@ public final class MapLifecycle {
             try {
                 boolean ok = p.teleport(target);
                 if (!arrived(p, target)) {
-                    String msg = p.getName() + " expected=" + describe(target) + " actual=" + describe(p.getLocation())
+                    String msg = p.getName() + " expected=" + describe(target) + " actual=" + safeDescribe(p)
                             + " teleport=" + ok;
                     plugin.getLogger().warning("Could not roll back evacuation for " + msg);
                     failures.add(msg);
                 }
             } catch (Exception ex) {
-                String msg = p.getName() + " expected=" + describe(target) + " actual=" + describe(p.getLocation())
+                String msg = p.getName() + " expected=" + describe(target) + " actual=" + safeDescribe(p)
                         + " err=" + ex.getMessage();
                 plugin.getLogger().warning("Could not roll back evacuation for " + msg);
                 failures.add(msg);
             }
         }
         return failures.isEmpty() ? "" : "; rollback incomplete: " + String.join(", ", failures);
+    }
+
+    private static String safeDescribe(Player p) {
+        try {
+            return describe(p.getLocation());
+        } catch (Exception e) {
+            return "<unknown:" + e.getMessage() + ">";
+        }
     }
 
     private static boolean arrived(Player p, Location expected) {

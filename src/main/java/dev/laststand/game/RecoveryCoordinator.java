@@ -37,6 +37,16 @@ public final class RecoveryCoordinator {
             if (marker != null && !store.clearRecoveryPending(id)) return Result.PENDING;
             return Result.OK;
         }
+        if (marker != null && marker.stage() == StateStore.RecoveryStage.LEGACY) {
+            if (marker.bootId() != null && marker.bootId().equals(bootId)) {
+                // Legacy same-boot marker: preserve old semantics (cleanup only, no reapply).
+                if (!store.markRecovery(id, StateStore.RecoveryStage.APPLIED, bootId)) return Result.PENDING;
+            } else {
+                // Legacy different/unknown boot: preserve old semantics (resume/reapply).
+                if (!store.markRecovery(id, StateStore.RecoveryStage.PREPARED, bootId)) return Result.FAILED;
+            }
+            marker = store.recoveryMarker(id);
+        }
         if (marker != null && marker.stage() == StateStore.RecoveryStage.APPLIED) {
             // Restored and player data persisted already; never reapply stale backup.
             if (store.removePlayer(id)) {
@@ -54,7 +64,14 @@ public final class RecoveryCoordinator {
         ItemStack[] snapshot = player.getInventory().getContents().clone();
         Location before = player.getLocation().clone();
         GameMode beforeMode = player.getGameMode();
-        if (!store.apply(player, saved, destination)) {
+        boolean applied;
+        try {
+            applied = store.apply(player, saved, destination);
+        } catch (RuntimeException e) {
+            rollbackLive(player, snapshot, before, beforeMode);
+            return Result.FAILED;
+        }
+        if (!applied) {
             rollbackLive(player, snapshot, before, beforeMode);
             return Result.FAILED;
         }
@@ -78,7 +95,15 @@ public final class RecoveryCoordinator {
     private static void rollbackLive(Player player, ItemStack[] snapshot, Location before, GameMode beforeMode) {
         try {
             player.getInventory().setContents(snapshot);
+        } catch (RuntimeException ignored) {
+            // Best effort: keep trying remaining rollback steps.
+        }
+        try {
             player.setGameMode(beforeMode);
+        } catch (RuntimeException ignored) {
+            // Best effort: keep trying remaining rollback steps.
+        }
+        try {
             if (before.getWorld() != null) player.teleport(before);
         } catch (RuntimeException ignored) {
             // Best effort: the original backup is still intact for a later retry.
