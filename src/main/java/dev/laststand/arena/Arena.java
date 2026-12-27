@@ -58,13 +58,29 @@ public final class Arena {
     public int toughness(Material m) { return def.buildMaterials().getOrDefault(m, 1); }
 
     public Location playerSpawn() {
-        BlockPos p = def.playerSpawn();
+        return playerSpawn(def.playerSpawn(), def.playerYaw());
+    }
+
+    /** Every configured player spawn resolved to a safe surface location; throws if any has none. */
+    public List<Location> playerSpawns() {
+        List<Location> out = new ArrayList<>();
+        for (MapDefinition.PlayerSpawn spawn : def.playerSpawns()) {
+            out.add(playerSpawn(spawn.at(), spawn.yaw(), spawn.pitch()));
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    private Location playerSpawn(BlockPos p, float yaw) {
+        return playerSpawn(p, yaw, 0f);
+    }
+
+    private Location playerSpawn(BlockPos p, float yaw, float pitch) {
         SpawnSurface surface = def.playerSurface();
         int y = resolveSurfaceY(p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom());
         if (y == Integer.MIN_VALUE) {
             throw new IllegalStateException("No safe player spawn surface for map " + def.id() + " near " + p);
         }
-        return new Location(world, p.x() + 0.5, y, p.z() + 0.5, def.playerYaw(), 0f);
+        return new Location(world, p.x() + 0.5, y, p.z() + 0.5, yaw, pitch);
     }
 
     public int resolveSurfaceY(int x, int z, int startY, int maxDrop, int maxRise, int headroom) {

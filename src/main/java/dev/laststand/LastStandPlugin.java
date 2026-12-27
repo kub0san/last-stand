@@ -101,7 +101,7 @@ public final class LastStandPlugin extends JavaPlugin {
             return;
         }
         if (!worlds.hasSafePlayerSpawn(def, world)) {
-            String msg = "Map " + def.id() + " has no safe player spawn near " + def.playerSpawn()
+            String msg = "Map " + def.id() + " has no safe surface for one of its player spawns near " + def.playerSpawn()
                     + ". Import a prebuilt world into maps/" + def.id() + "/world or pristine.zip, or fix player-spawns in map.yml";
             if (worlds.hasPristine(def)) {
                 getLogger().severe(msg);

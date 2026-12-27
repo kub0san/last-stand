@@ -127,9 +127,15 @@ objectives:
     reach: 1.8
   ammo-box: { at: [0, 100, 5], yaw: 180 }
 player-spawns:
-  - at: [0, 100, 7]
-    yaw: 180
-    surface: { headroom: 2, max-rise: 4, max-drop: 6 }
+  strategy: spread
+  surface: { headroom: 2, max-rise: 4, max-drop: 6 }
+  locations:
+    - at: [0, 100, 7]
+      yaw: 180
+      pitch: 0
+    - at: [3, 100, 7]
+      yaw: 180
+      pitch: 0
 spawn-groups:
   - id: main
     locations: [[0, 100, -45]]
@@ -154,7 +160,7 @@ Field notes:
 
 - `bounds` is the inclusive arena cuboid. Build limits and automatic no-build pads are constrained by it.
 - `objectives.core.at`/`reach` define the shop core; `objectives.ammo-box.at`/`yaw` is optional (defaults near the core).
-- `player-spawns`: the first entry is the player spawn. `surface` is the vertical search (`headroom`, `max-rise`, `max-drop`) used at runtime and for the automatic player-spawn no-build pad. The entry's `yaw` is the spawn facing.
+- `player-spawns`: one or more spawn points. Map form: `strategy` (`spread` — default — hands players to spawn points in turn so nobody shares a point until every point is used; `random` picks independently per player), `surface` (`headroom`, `max-rise`, `max-drop`) for the vertical search used at runtime and for the automatic no-build pads, and `locations` (`at: [x, y, z]`, optional `yaw`, optional `pitch` in -90..90). The legacy list form (`player-spawns: [{at, yaw, surface}]`) and `player-spawn: [x, y, z]` are still accepted; the first location is the primary spawn. Every spawn must be inside `bounds` and have a safe surface; each gets its own automatic no-build pad. Players keep their assigned spawn for respawns and the next day.
 - `spawn-groups`: `id`, `locations` (or `at`), `radius` (automatic no-build pad radius), `weight`, `no-build` (enable the automatic pad), `from-night`/`to-night`, optional `zombie-types`/`modifiers`, and `surface` (`headroom`, `max-rise`, `max-drop`, `tolerance`) for zombie spawn resolution. The automatic pad extends from `location.y - maxDrop` to the arena top and covers the group radius; the player spawn gets a small pad from its surface range. Negative surface limits are rejected.
 - `no-build` is an explicit list of cuboids; it is additive with the automatic spawn pads.
 - `build.materials` maps a block to its toughness/claw hits; `build.max-height` is the build ceiling.

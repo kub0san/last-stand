@@ -88,7 +88,7 @@ public final class GameListener implements Listener {
         }
         if (e.getCause() == EntityDamageEvent.DamageCause.VOID || e.getCause() == EntityDamageEvent.DamageCause.KILL) {
             e.setCancelled(true);
-            player.teleport(game.playerSpawn());
+            player.teleport(game.spawnFor(player));
             game.goOut(player);
         } else if (!game.match().running() || p.state != Participant.State.STANDING) {
             e.setCancelled(true);

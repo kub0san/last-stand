@@ -87,7 +87,7 @@ public final class MapWorldManager {
 
     /** Builds a simple flat floor for a fresh void test world so spawn points are usable. */
     private void buildTestFloor(World world, MapDefinition def) {
-        int y = def.playerSpawn().y() - 1;
+        int y = def.playerSpawns().stream().mapToInt(spawn -> spawn.at().y()).min().orElse(def.playerSpawn().y()) - 1;
         BlockPos min = def.bounds().min();
         BlockPos max = def.bounds().max();
         for (int x = min.x(); x <= max.x(); x++) {
@@ -282,22 +282,37 @@ public final class MapWorldManager {
         if (!ok) throw new IllegalStateException("Could not unload world " + worldName);
     }
 
-    /** Strict: throws when no safe surface exists. */
+    /** Strict: throws when any configured spawn point has no safe surface. */
     public Location resolvePlayerSpawn(MapDefinition def, World world) {
-        BlockPos p = def.playerSpawn();
-        SpawnSurface surface = def.playerSurface();
-        int y = surfaceY(world, p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom());
-        if (y == Integer.MIN_VALUE) {
-            throw new IllegalStateException("No safe player spawn surface for map " + def.id() + " near " + p);
-        }
-        return new Location(world, p.x() + 0.5, y, p.z() + 0.5, def.playerYaw(), 0f);
+        return resolvePlayerSpawns(def, world).get(0);
     }
 
-    public boolean hasSafePlayerSpawn(MapDefinition def, World world) {
-        BlockPos p = def.playerSpawn();
+    /** Resolves every configured player spawn point to a safe surface; throws when any has none. */
+    public java.util.List<Location> resolvePlayerSpawns(MapDefinition def, World world) {
         SpawnSurface surface = def.playerSurface();
-        return surfaceY(world, p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom())
-                != Integer.MIN_VALUE;
+        java.util.List<Location> out = new java.util.ArrayList<>();
+        for (MapDefinition.PlayerSpawn spawn : def.playerSpawns()) {
+            BlockPos p = spawn.at();
+            int y = surfaceY(world, p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom());
+            if (y == Integer.MIN_VALUE) {
+                throw new IllegalStateException("No safe player spawn surface for map " + def.id() + " near " + p);
+            }
+            out.add(new Location(world, p.x() + 0.5, y, p.z() + 0.5, spawn.yaw(), spawn.pitch()));
+        }
+        return out;
+    }
+
+    /** True only when every configured player spawn point has a safe surface. */
+    public boolean hasSafePlayerSpawn(MapDefinition def, World world) {
+        SpawnSurface surface = def.playerSurface();
+        for (MapDefinition.PlayerSpawn spawn : def.playerSpawns()) {
+            BlockPos p = spawn.at();
+            if (surfaceY(world, p.x(), p.z(), p.y(), surface.maxDrop(), surface.maxRise(), surface.headroom())
+                    == Integer.MIN_VALUE) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public int surfaceY(World world, int x, int z, int startY, int maxDrop, int maxRise, int headroom) {

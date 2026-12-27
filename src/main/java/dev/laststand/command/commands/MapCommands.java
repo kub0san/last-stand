@@ -63,7 +63,8 @@ public final class MapCommands {
                             .append(field("bounds", def.bounds().min() + " -> " + def.bounds().max())));
                     ctx.send(field("core", String.valueOf(def.core())).append(Component.space())
                             .append(field("playerSpawn", String.valueOf(def.playerSpawn()))));
-                    ctx.info("spawnGroups=" + def.spawnGroups().size() + " noBuild=" + def.noBuild().size()
+                    ctx.info("playerSpawns=" + def.playerSpawns().size() + " strategy=" + def.playerSpawnStrategy()
+                            + " spawnGroups=" + def.spawnGroups().size() + " noBuild=" + def.noBuild().size()
                             + " materials=" + def.buildMaterials().size());
                 })
                 .build();
@@ -144,7 +145,11 @@ public final class MapCommands {
         JavaPlugin plugin = d.plugin();
         List<String> problems = new ArrayList<>();
         if (!def.bounds().contains(def.core())) problems.add("core is outside bounds");
-        if (!def.bounds().contains(def.playerSpawn())) problems.add("player spawn is outside bounds");
+        for (int i = 0; i < def.playerSpawns().size(); i++) {
+            if (!def.bounds().contains(def.playerSpawns().get(i).at())) {
+                problems.add("player spawn " + i + " is outside bounds");
+            }
+        }
         if (def.spawnGroups().isEmpty()) problems.add("no spawn groups");
         if (def.buildMaterials().isEmpty()) problems.add("no build materials");
         if (def.worldName() == null || def.worldName().isBlank()) problems.add("world name is missing");
@@ -167,9 +172,12 @@ public final class MapCommands {
         org.bukkit.World world = plugin.getServer().getWorld(def.worldName());
         if (world != null) {
             SpawnSurface surface = def.playerSurface();
-            int py = surfaceY(world, def.playerSpawn().x(), def.playerSpawn().z(), def.playerSpawn().y(),
-                    surface.maxDrop(), surface.maxRise(), surface.headroom());
-            if (py == Integer.MIN_VALUE) problems.add("player spawn has no safe surface near configured Y");
+            for (int i = 0; i < def.playerSpawns().size(); i++) {
+                var spawn = def.playerSpawns().get(i).at();
+                int py = surfaceY(world, spawn.x(), spawn.z(), spawn.y(),
+                        surface.maxDrop(), surface.maxRise(), surface.headroom());
+                if (py == Integer.MIN_VALUE) problems.add("player spawn " + i + " has no safe surface near " + spawn);
+            }
             for (var g : def.spawnGroups()) {
                 for (var loc : g.locations()) {
                     int y = surfaceY(world, loc.x(), loc.z(), loc.y(), g.maxDrop(), g.maxRise(), g.headroom());

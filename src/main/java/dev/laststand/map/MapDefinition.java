@@ -2,6 +2,7 @@ package dev.laststand.map;
 
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
+import dev.laststand.core.PlayerSpawnStrategy;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -24,6 +25,15 @@ public final class MapDefinition {
             if (maxRise < 0 || maxDrop < 0) throw new IllegalArgumentException("spawn surface rise/drop must be >= 0");
         }
     }
+    /** One configured player spawn point with its facing. */
+    public record PlayerSpawn(BlockPos at, float yaw, float pitch) {
+        public PlayerSpawn {
+            Objects.requireNonNull(at, "at");
+            if (pitch < -90f || pitch > 90f) {
+                throw new IllegalArgumentException("player spawn pitch must be between -90 and 90");
+            }
+        }
+    }
     private final String id;
     private final String displayName;
     private final String worldName;
@@ -32,6 +42,8 @@ public final class MapDefinition {
     private final double coreReach;
     private final BlockPos playerSpawn;
     private final float playerYaw;
+    private final List<PlayerSpawn> playerSpawns;
+    private final PlayerSpawnStrategy playerSpawnStrategy;
     private final List<SpawnGroup> spawnGroups;
     private final List<Cuboid> noBuild;
     private final Map<Material, Integer> buildMaterials;
@@ -56,6 +68,22 @@ public final class MapDefinition {
                          List<SpawnGroup> spawnGroups, List<Cuboid> noBuild,
                          Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
                          BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface) {
+        this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
+                buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, playerSurface,
+                List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD);
+    }
+
+    public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
+                         double coreReach, BlockPos playerSpawn, float playerYaw,
+                         List<SpawnGroup> spawnGroups, List<Cuboid> noBuild,
+                         Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
+                         BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface,
+                         List<PlayerSpawn> playerSpawns, PlayerSpawnStrategy playerSpawnStrategy) {
+        if (playerSpawns == null || playerSpawns.isEmpty()) {
+            throw new IllegalArgumentException("at least one player spawn is required");
+        }
+        this.playerSpawns = List.copyOf(playerSpawns);
+        this.playerSpawnStrategy = Objects.requireNonNull(playerSpawnStrategy, "playerSpawnStrategy");
         this.playerSurface = Objects.requireNonNull(playerSurface, "playerSurface");
         this.ammoBox = ammoBox;
         this.ammoBoxYaw = ammoBoxYaw;
@@ -93,21 +121,12 @@ public final class MapDefinition {
         requireInBounds(bounds, core, "objectives.core.at", id);
         double coreReach = cfg.getDouble("objectives.core.reach", 1.8);
 
-        // player spawn: first entry in player-spawns list, or legacy player-spawn
-        BlockPos playerSpawn;
-        float playerYaw = 0f;
-        List<?> pspawns = cfg.getList("player-spawns");
-        if (pspawns != null && !pspawns.isEmpty() && pspawns.get(0) instanceof Map<?, ?> m) {
-            playerSpawn = pos(m.get("at"), "player-spawns[0].at", id);
-            playerYaw = num(m.get("yaw"), 0f).floatValue();
-        } else if (cfg.get("player-spawn") != null) {
-            playerSpawn = pos(cfg.get("player-spawn"), "player-spawn", id);
-        } else {
-            // default: core.x, core.y, core.z + 8
-            playerSpawn = new BlockPos(core.x(), core.y(), core.z() + 8);
-        }
-        requireInBounds(bounds, playerSpawn, "player-spawn", id);
-        SpawnSurface playerSurface = readPlayerSurface(cfg);
+        LoadedSpawns loadedSpawns = readPlayerSpawns(cfg, id, bounds, core);
+        List<PlayerSpawn> playerSpawns = loadedSpawns.spawns();
+        PlayerSpawnStrategy playerSpawnStrategy = loadedSpawns.strategy();
+        SpawnSurface playerSurface = loadedSpawns.surface();
+        BlockPos playerSpawn = playerSpawns.get(0).at();
+        float playerYaw = playerSpawns.get(0).yaw();
 
         List<SpawnGroup> groups = readSpawnGroups(cfg, id, bounds);
         if (groups.isEmpty()) throw new IllegalArgumentException("map " + id + ": at least one spawn group is required");
@@ -122,7 +141,7 @@ public final class MapDefinition {
             }
         }
 
-        List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups, playerSpawn, playerSurface);
+        List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups, playerSpawns, playerSurface);
         Map<Material, Integer> materials = readMaterials(cfg, id);
         int maxHeight = cfg.getInt("build.max-height", bounds.max().y());
 
@@ -133,7 +152,87 @@ public final class MapDefinition {
         float ammoBoxYaw = (float) cfg.getDouble("objectives.ammo-box.yaw", 0);
 
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
-                groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface);
+                groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface,
+                playerSpawns, playerSpawnStrategy);
+    }
+
+    record LoadedSpawns(List<PlayerSpawn> spawns, PlayerSpawnStrategy strategy, SpawnSurface surface) {}
+
+    /**
+     * Reads player spawns from either the map form
+     * ({@code player-spawns: {strategy: spread, surface: {...}, locations: [{at, yaw, pitch}]}})
+     * or the legacy list form ({@code player-spawns: [{at, yaw, pitch}]}), the legacy single
+     * {@code player-spawn: [x, y, z]}, or the default eight blocks south of the core.
+     */
+    static LoadedSpawns readPlayerSpawns(YamlConfiguration cfg, String id, Cuboid bounds, BlockPos core) {
+        List<PlayerSpawn> spawns = new ArrayList<>();
+        PlayerSpawnStrategy strategy = PlayerSpawnStrategy.SPREAD;
+        SpawnSurface surface = new SpawnSurface(2, 6, 6);
+        Object raw = cfg.get("player-spawns");
+        if (raw instanceof ConfigurationSection sec) {
+            try {
+                strategy = PlayerSpawnStrategy.parse(sec.getString("strategy"));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("map " + id + ": " + e.getMessage());
+            }
+            if (sec.isConfigurationSection("surface")) {
+                surface = readPlayerSurface(sec.getConfigurationSection("surface").getValues(false));
+            }
+            List<?> locations = sec.getList("locations");
+            if (locations != null && !locations.isEmpty()) {
+                for (int i = 0; i < locations.size(); i++) {
+                    spawns.add(readPlayerSpawn(locations.get(i), "player-spawns.locations[" + i + "]", id, bounds));
+                }
+            } else if (sec.get("at") != null) {
+                spawns.add(readPlayerSpawn(sec.getValues(false), "player-spawns", id, bounds));
+            } else {
+                throw new IllegalArgumentException("map " + id + ": player-spawns needs locations");
+            }
+        } else if (raw instanceof List<?> list && !list.isEmpty()) {
+            for (int i = 0; i < list.size(); i++) {
+                spawns.add(readPlayerSpawn(list.get(i), "player-spawns[" + i + "]", id, bounds));
+            }
+            if (list.get(0) instanceof Map<?, ?> first && first.get("surface") instanceof Map<?, ?> s) {
+                surface = readPlayerSurface(s);
+            }
+        } else if (cfg.get("player-spawn") != null) {
+            BlockPos at = pos(cfg.get("player-spawn"), "player-spawn", id);
+            requireInBounds(bounds, at, "player-spawn", id);
+            spawns.add(new PlayerSpawn(at, 0f, 0f));
+        } else {
+            // default: core.x, core.y, core.z + 8
+            BlockPos at = new BlockPos(core.x(), core.y(), core.z() + 8);
+            requireInBounds(bounds, at, "player-spawn", id);
+            spawns.add(new PlayerSpawn(at, 0f, 0f));
+        }
+        if (spawns.isEmpty()) throw new IllegalArgumentException("map " + id + ": player-spawns needs at least one location");
+        return new LoadedSpawns(List.copyOf(spawns), strategy, surface);
+    }
+
+    private static PlayerSpawn readPlayerSpawn(Object raw, String path, String id, Cuboid bounds) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            throw new IllegalArgumentException("map " + id + ": " + path + " needs {at: [x, y, z], yaw, pitch}");
+        }
+        BlockPos at = pos(m.get("at"), path + ".at", id);
+        requireInBounds(bounds, at, path + ".at", id);
+        float yaw = num(m.get("yaw"), 0f).floatValue();
+        float pitch = num(m.get("pitch"), 0f).floatValue();
+        try {
+            return new PlayerSpawn(at, yaw, pitch);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("map " + id + ": " + path + " " + e.getMessage());
+        }
+    }
+
+    private static SpawnSurface readPlayerSurface(Map<?, ?> s) {
+        try {
+            return new SpawnSurface(
+                    num(s.get("headroom"), 2).intValue(),
+                    num(s.get("max-rise"), 6).intValue(),
+                    num(s.get("max-drop"), 6).intValue());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("player-spawns surface: " + e.getMessage());
+        }
     }
 
     private static Cuboid readBounds(YamlConfiguration cfg, String id) {
@@ -210,21 +309,24 @@ public final class MapDefinition {
     }
 
     private static List<Cuboid> readNoBuild(YamlConfiguration cfg, String id, Cuboid bounds,
-                                        List<SpawnGroup> groups, BlockPos playerSpawn, SpawnSurface playerSurface) {
+                                        List<SpawnGroup> groups, List<PlayerSpawn> playerSpawns, SpawnSurface playerSurface) {
         List<Cuboid> out = new ArrayList<>();
         for (Map<?, ?> m : cfg.getMapList("no-build")) {
             out.add(cuboid(m, "no-build", id));
         }
-        out.addAll(spawnProtection(bounds, playerSpawn, playerSurface, groups));
+        out.addAll(spawnProtection(bounds, playerSpawns, playerSurface, groups));
         return out;
     }
 
     /** Pads covering every surface the spawn resolver can pick, including below the configured block. */
-    static List<Cuboid> spawnProtection(Cuboid bounds, BlockPos playerSpawn, SpawnSurface playerSurface,
+    static List<Cuboid> spawnProtection(Cuboid bounds, List<PlayerSpawn> playerSpawns, SpawnSurface playerSurface,
                                         List<SpawnGroup> groups) {
         List<Cuboid> out = new ArrayList<>();
         int top = bounds.max().y();
-        out.add(Cuboid.around(playerSpawn, 1, playerSpawn.y() - playerSurface.maxDrop(), top));
+        for (PlayerSpawn spawn : playerSpawns) {
+            BlockPos at = spawn.at();
+            out.add(Cuboid.around(at, 1, at.y() - playerSurface.maxDrop(), top));
+        }
         for (SpawnGroup g : groups) {
             if (!g.noBuildPad()) continue;
             for (BlockPos at : g.locations()) {
@@ -234,16 +336,9 @@ public final class MapDefinition {
         return out;
     }
 
-    private static SpawnSurface readPlayerSurface(YamlConfiguration cfg) {
-        List<?> spawns = cfg.getList("player-spawns");
-        if (spawns != null && !spawns.isEmpty() && spawns.get(0) instanceof Map<?, ?> m
-                && m.get("surface") instanceof Map<?, ?> s) {
-            return new SpawnSurface(
-                    num(s.get("headroom"), 2).intValue(),
-                    num(s.get("max-rise"), 6).intValue(),
-                    num(s.get("max-drop"), 6).intValue());
-        }
-        return new SpawnSurface(2, 6, 6);
+    static List<Cuboid> spawnProtection(Cuboid bounds, BlockPos playerSpawn, SpawnSurface playerSurface,
+                                        List<SpawnGroup> groups) {
+        return spawnProtection(bounds, List.of(new PlayerSpawn(playerSpawn, 0f, 0f)), playerSurface, groups);
     }
 
     private static Map<Material, Integer> readMaterials(YamlConfiguration cfg, String id) {
@@ -312,6 +407,10 @@ public final class MapDefinition {
     public double coreReach() { return coreReach; }
     public BlockPos playerSpawn() { return playerSpawn; }
     public float playerYaw() { return playerYaw; }
+    /** Every configured player spawn point; never empty. */
+    public List<PlayerSpawn> playerSpawns() { return playerSpawns; }
+    /** How players are distributed across {@link #playerSpawns()}. */
+    public PlayerSpawnStrategy playerSpawnStrategy() { return playerSpawnStrategy; }
     public SpawnSurface playerSurface() { return playerSurface; }
     public List<SpawnGroup> spawnGroups() { return spawnGroups; }
     public List<Cuboid> noBuild() { return noBuild; }

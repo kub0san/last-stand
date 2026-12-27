@@ -69,6 +69,8 @@ public final class Game implements ZombieHooks {
     private final RecoveryCoordinator recovery;
     private final Match match;
     private final Map<UUID, Participant> players = new LinkedHashMap<>();
+    /** Spawn point assigned to each participant for this match (respawned players keep theirs). */
+    private final Map<UUID, Location> spawns = new HashMap<>();
     /** Mirrors players for netty threads: packet listeners must not read the main-thread map. */
     private final Set<UUID> participantIds = ConcurrentHashMap.newKeySet();
     private final Set<UUID> ready = new HashSet<>();
@@ -193,7 +195,23 @@ public final class Game implements ZombieHooks {
 
     /** Thread-safe: true while this player is a participant. Callable from packet threads. */
     public boolean inMatch(UUID id) { return participantIds.contains(id); }
-    Location playerSpawn() { return arena.playerSpawn(); }
+
+    /** The spawn point assigned to this player, or the map's primary spawn if none is assigned. */
+    Location spawnFor(Player player) {
+        Location at = spawns.get(player.getUniqueId());
+        return at != null ? at.clone() : arena.playerSpawn();
+    }
+
+    /** Spreads the starting players across the map's configured spawn points using its strategy. */
+    private void assignSpawns(List<Location> locations) {
+        spawns.clear();
+        List<Participant> starting = new ArrayList<>(players.values());
+        starting.sort(Comparator.comparing(p -> p.player.getName()));
+        int[] indices = arena.definition().playerSpawnStrategy().assign(locations.size(), starting.size(), random);
+        for (int i = 0; i < starting.size(); i++) {
+            spawns.put(starting.get(i).player.getUniqueId(), locations.get(indices[i]));
+        }
+    }
 
     // ---- lobby ----
 
@@ -241,6 +259,7 @@ public final class Game implements ZombieHooks {
         fogVisuals.remove(player.getUniqueId());
         Participant p = players.remove(player.getUniqueId());
         participantIds.remove(player.getUniqueId());
+        spawns.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
         hud.leave(player);
@@ -293,6 +312,12 @@ public final class Game implements ZombieHooks {
         if (!hasRequiredStartingWeapon(m9 != null, m9 != null && m9.enabled())) {
             return "M9 must be enabled (weapons.m9.enabled) for the M9-only starting loadout";
         }
+        List<Location> spawnLocations;
+        try {
+            spawnLocations = arena.playerSpawns();
+        } catch (IllegalStateException e) {
+            return "Player spawn is invalid: " + e.getMessage();
+        }
         // Persist every pre-match inventory in one atomic write before clearing any of them.
         // If any backup fails, the whole batch is rolled back and no player is left with an
         // orphaned recovery record.
@@ -326,6 +351,7 @@ public final class Game implements ZombieHooks {
             PerkProfile saved = profiles.loadPerks(p.player.getUniqueId());
             p.setPerkLoadout(saved);
         });
+        assignSpawns(spawnLocations);
         players.values().forEach(this::enter);
         wallet.clear();
         granted.clear();
@@ -340,7 +366,7 @@ public final class Game implements ZombieHooks {
     }
 
     private void enter(Participant p) {
-        p.stand(arena.playerSpawn(), p.maxHealth());
+        p.stand(spawnFor(p.player), p.maxHealth());
         hud.enter(p.player);
     }
 
@@ -383,6 +409,7 @@ public final class Game implements ZombieHooks {
         }
         players.clear();
         participantIds.clear();
+        spawns.clear();
         arena.removePlaced();
         match.reset();
         endingIn = 0;
@@ -576,7 +603,7 @@ public final class Game implements ZombieHooks {
                 Criterion.NIGHTS_SURVIVED, 1);
         advancements.saveAll();
         for (Participant p : players.values()) {
-            if (p.state != Participant.State.STANDING) p.stand(arena.playerSpawn(), p.maxHealth());
+            if (p.state != Participant.State.STANDING) p.stand(spawnFor(p.player), p.maxHealth());
             p.heal();
             int bonus = PerkRules.nightReward(nightBonus, p.has("econ_payday"));
             wallet.add(p.player.getUniqueId(), bonus);

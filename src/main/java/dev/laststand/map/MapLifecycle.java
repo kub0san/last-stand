@@ -167,7 +167,7 @@ public final class MapLifecycle {
             worlds.restoreFromPristine(def);
             World restored = worlds.ensureWorld(def);
             if (!worlds.hasSafePlayerSpawn(def, restored)) {
-                throw new IllegalStateException("restored world has no safe player spawn near " + def.playerSpawn());
+                throw new IllegalStateException("restored world has no safe surface for one of the configured player spawns near " + def.playerSpawn());
             }
             arena.bind(def, restored);
             arena.holdChunks(plugin);
