@@ -143,7 +143,11 @@ public final class LastStandPlugin extends JavaPlugin {
         arena = new Arena(def, world);
         arena.holdChunks(this);
         store = new StateStore(this);
-        store.clearLeftoverBlocks(world);
+        if (!store.clearLeftoverBlocks(world)) {
+            getLogger().severe("Could not persist leftover-block cleanup; disabling to avoid stale block state");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
         zombies = new ZombieSpawner(this, arena, modelManager);
         AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
         game = new Game(this, arena, zombies, store, advancementPackets, fogVisuals, lobby);

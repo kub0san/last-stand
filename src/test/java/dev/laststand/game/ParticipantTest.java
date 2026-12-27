@@ -159,11 +159,13 @@ class ParticipantTest {
         RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-a");
         assertEquals(RecoveryCoordinator.Result.FAILED, coordinator.recover(player.player));
         assertNotNull(store.player(player.id), "the backup must survive a failed apply");
-        assertNull(store.pendingBootId(player.id));
+        // PREPARED marker may remain; it is safe because resume replays the backup.
+        StateStore.RecoveryMarker marker = store.recoveryMarker(player.id);
+        assertTrue(marker == null || marker.stage() == StateStore.RecoveryStage.PREPARED);
     }
 
     @Test
-    void newBootReappliesPendingRecoveryBeforeRemovingIt() {
+    void newBootDoesNotReapplyAppliedRecovery() {
         FailingRemoveStore store = failingRemoveStore();
         FakePlayer player = fakePlayer();
         assertTrue(seedBackup(store, player));
@@ -172,12 +174,39 @@ class ParticipantTest {
         assertEquals(RecoveryCoordinator.Result.PENDING, first.recover(player.player));
         int clearsAfterApply = player.clears();
 
+        player.clearInventory(); // simulate state after restart/lost inventory
         store.failRemoval = false;
         RecoveryCoordinator second = new RecoveryCoordinator(store, "boot-b");
         assertEquals(RecoveryCoordinator.Result.OK, second.recover(player.player));
-        assertTrue(player.clears() > clearsAfterApply, "a new boot must reapply the backup");
+        assertEquals(clearsAfterApply + 1, player.clears(),
+                "APPLIED recovery must not reapply the stale backup after restart");
         assertNull(store.player(player.id));
         assertNull(store.pendingBootId(player.id));
+    }
+
+    @Test
+    void restartAfterPreparedResumesRecovery() {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        assertTrue(seedBackup(store, player));
+        assertTrue(store.markRecovery(player.id, StateStore.RecoveryStage.PREPARED, "boot-a"));
+
+        RecoveryCoordinator second = new RecoveryCoordinator(store, "boot-b");
+        assertEquals(RecoveryCoordinator.Result.OK, second.recover(player.player));
+        assertNull(store.player(player.id));
+        assertNull(store.pendingBootId(player.id));
+        assertTrue(player.clears() > 0, "PREPARED recovery must be resumed");
+    }
+
+    @Test
+    void orphanedMarkerIsCleared() {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        assertTrue(store.markRecovery(player.id, StateStore.RecoveryStage.APPLIED, "boot-old"));
+
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store, "boot-new");
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player));
+        assertNull(store.recoveryMarker(player.id));
     }
 
     @Test

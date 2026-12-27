@@ -212,9 +212,32 @@ public class StateStore {
         return true;
     }
 
-    /** Marks that a backup was applied and its removal is still pending in this boot. */
-    public boolean markRecoveryPending(UUID id, String bootId) {
-        return mutatingWrite(() -> yaml.set(PENDING_RECOVERY + "." + id, bootId));
+    public enum RecoveryStage { PREPARED, APPLIED }
+
+    public record RecoveryMarker(RecoveryStage stage, String bootId) {
+        String encode() { return stage.name() + ":" + bootId; }
+
+        static RecoveryMarker decode(String raw) {
+            if (raw == null || raw.isBlank()) return null;
+            int sep = raw.indexOf(':');
+            if (sep < 0) return new RecoveryMarker(RecoveryStage.APPLIED, raw); // legacy plain boot id
+            try {
+                return new RecoveryMarker(RecoveryStage.valueOf(raw.substring(0, sep)), raw.substring(sep + 1));
+            } catch (IllegalArgumentException e) {
+                return new RecoveryMarker(RecoveryStage.APPLIED, raw);
+            }
+        }
+    }
+
+    /** Marks the recovery stage durably before/after the live player state is mutated. */
+    public boolean markRecovery(UUID id, RecoveryStage stage, String bootId) {
+        return mutatingWrite(() -> yaml.set(PENDING_RECOVERY + "." + id,
+                new RecoveryMarker(stage, bootId).encode()));
+    }
+
+    /** @return the pending recovery marker, or null when no recovery is pending. */
+    public RecoveryMarker recoveryMarker(UUID id) {
+        return RecoveryMarker.decode(yaml.getString(PENDING_RECOVERY + "." + id));
     }
 
     public boolean clearRecoveryPending(UUID id) {
@@ -225,7 +248,8 @@ public class StateStore {
 
     /** @return the boot id that pending recovery belongs to, or null */
     public String pendingBootId(UUID id) {
-        return yaml.getString(PENDING_RECOVERY + "." + id);
+        RecoveryMarker marker = recoveryMarker(id);
+        return marker == null ? null : marker.bootId();
     }
 
     public boolean apply(Player player, SavedPlayer saved) {
@@ -263,30 +287,44 @@ public class StateStore {
 
     // ---- placed blocks ----
 
-    /** Sets blocks left over from a crash to air. Call once chunks are loaded. */
-    public void clearLeftoverBlocks(World world) {
+    /**
+     * Sets blocks left over from a crash to air. Call once chunks are loaded.
+     *
+     * @return true when the leftover record is cleared on disk (or there was nothing to clear).
+     *         On failure the original in-memory and on-disk record is preserved so a later boot can
+     *         retry; world changes are idempotent (air -&gt; air).
+     */
+    public boolean clearLeftoverBlocks(World world) {
         String stored = yaml.getString("blocks-world");
         if (!WorldPolicy.leftoversBelongTo(stored, world.getName())) {
             logger.warning("Leftover blocks belong to world " + stored + ", not "
                     + world.getName() + ": not clearing them here");
-            return;
+            return true;
         }
         List<?> raw = yaml.getList("blocks");
-        if (raw == null) return;
-        List<Integer> cleared = new ArrayList<>();
-        for (Object entry : raw) {
-            if (!(entry instanceof List<?> l) || l.size() != 3) continue;
-            if (!(l.get(0) instanceof Number x) || !(l.get(1) instanceof Number y)
-                    || !(l.get(2) instanceof Number z)) continue;
-            world.getBlockAt(x.intValue(), y.intValue(), z.intValue()).setType(Material.AIR);
-            cleared.add(x.intValue());
-            cleared.add(y.intValue());
-            cleared.add(z.intValue());
+        if (raw == null || raw.isEmpty()) {
+            if (stored == null) return true;
+            return mutatingWrite(() -> {
+                yaml.set("blocks", null);
+                yaml.set("blocks-world", null);
+            });
         }
-        // Never discard the write result: on failure the in-memory record stays intact so a
-        // later flush doesn't erase coordinates the disk never got around to clearing.
-        mutatingWrite(() -> {
-            yaml.set("blocks", cleared.isEmpty() ? null : cleared);
+        for (Object entry : raw) {
+            if (!(entry instanceof List<?> l) || l.size() != 3) {
+                logger.warning("Skipping malformed leftover block entry: " + entry);
+                continue;
+            }
+            if (!(l.get(0) instanceof Number x) || !(l.get(1) instanceof Number y)
+                    || !(l.get(2) instanceof Number z)) {
+                logger.warning("Skipping malformed leftover block entry: " + entry);
+                continue;
+            }
+            world.getBlockAt(x.intValue(), y.intValue(), z.intValue()).setType(Material.AIR);
+        }
+        // Clear the record only after valid blocks were aired. On write failure the original
+        // coordinate triples remain on disk/in memory so the next attempt can retry safely.
+        return mutatingWrite(() -> {
+            yaml.set("blocks", null);
             yaml.set("blocks-world", null);
         });
     }

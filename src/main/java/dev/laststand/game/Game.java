@@ -1113,14 +1113,14 @@ public final class Game implements ZombieHooks {
         String refusal = shopRefusal(player);
         if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
         else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopScreen.CATEGORIES,
-                null, null, ShopCatalogue.all(), this::shopPrice).getInventory());
+                null, null, ShopCatalogue.all(), this::shopPrice, packAvailable).getInventory());
     }
 
     /** Open a specific shop screen for a player who has already passed eligibility. */
     void openShop(Player player, ShopScreen screen, ShopCategory category, ShopItemDef item,
                   List<ShopItemDef> items) {
         player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), screen, category, item,
-                items, this::shopPrice).getInventory());
+                items, this::shopPrice, packAvailable).getInventory());
     }
 
     /** Open the perk selection menu for a lobby player. */

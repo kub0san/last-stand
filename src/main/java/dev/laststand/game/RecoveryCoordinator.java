@@ -2,17 +2,16 @@ package dev.laststand.game;
 
 import dev.laststand.store.StateStore;
 import java.util.UUID;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * Coordinates crash recovery so an unresolved backup is never silently reapplied.
+ * Crash-safe recovery state machine for a saved player backup.
  *
- * <p>The first attempt applies the backup and marks it pending with the current boot id before
- * removing it. If removal fails, later joins in the same boot retry removal without reapplying
- * the stale snapshot; a new boot reapplies it because the player may not have the restored
- * inventory after a restart.
+ * <p>Stages are durable in state.yml: PREPARED means a restore may have started (so resume is
+ * safe), APPLIED means the player state was restored and saved to disk (so cleanup only).
  */
 public final class RecoveryCoordinator {
     public enum Result { OK, PENDING, FAILED }
@@ -32,34 +31,57 @@ public final class RecoveryCoordinator {
     public Result recover(Player player, Location destination) {
         UUID id = player.getUniqueId();
         StateStore.SavedPlayer saved = store.player(id);
-        String pendingBoot = store.pendingBootId(id);
+        StateStore.RecoveryMarker marker = store.recoveryMarker(id);
         if (saved == null) {
-            // Marker without a backup (e.g. the marker write after a successful delete failed).
-            if (pendingBoot != null) store.clearRecoveryPending(id);
+            // Orphaned marker (e.g. backup removed but marker clear failed): clear it.
+            if (marker != null && !store.clearRecoveryPending(id)) return Result.PENDING;
             return Result.OK;
         }
-        if (pendingBoot != null && pendingBoot.equals(bootId)) {
-            // Already restored in this boot: retry deletion, never reapply the stale backup.
+        if (marker != null && marker.stage() == StateStore.RecoveryStage.APPLIED) {
+            // Restored and player data persisted already; never reapply stale backup.
             if (store.removePlayer(id)) {
-                store.clearRecoveryPending(id);
+                store.clearRecoveryPending(id); // best-effort; orphan is handled on next join
                 return Result.OK;
             }
             return Result.PENDING;
         }
-        // Never mutate the live inventory before the pending marker is durable: if the marker
-        // write fails, a later retry could reapply this stale snapshot over any changes made
-        // since the first attempt. Snapshot first so the apply can be rolled back if marking fails.
+
+        // PREPARED (resume after crash/failure) or fresh recovery.
+        if (marker == null && !store.markRecovery(id, StateStore.RecoveryStage.PREPARED, bootId)) {
+            return Result.FAILED;
+        }
+
         ItemStack[] snapshot = player.getInventory().getContents().clone();
-        if (!store.apply(player, saved, destination)) return Result.FAILED;
-        if (!store.markRecoveryPending(id, bootId)) {
-            // Roll back the live inventory so nothing is lost; the backup stays for retry.
-            player.getInventory().setContents(snapshot);
+        Location before = player.getLocation().clone();
+        GameMode beforeMode = player.getGameMode();
+        if (!store.apply(player, saved, destination)) {
+            rollbackLive(player, snapshot, before, beforeMode);
+            return Result.FAILED;
+        }
+        try {
+            player.saveData();
+        } catch (RuntimeException e) {
+            // Applied but not durably saved; keep PREPARED marker + backup for a safe retry.
+            return Result.FAILED;
+        }
+        if (!store.markRecovery(id, StateStore.RecoveryStage.APPLIED, bootId)) {
+            // PREPARED marker remains; retry will reapply/resume safely.
             return Result.FAILED;
         }
         if (store.removePlayer(id)) {
-            store.clearRecoveryPending(id);
+            store.clearRecoveryPending(id); // best-effort; orphan is handled on next join
             return Result.OK;
         }
         return Result.PENDING;
+    }
+
+    private static void rollbackLive(Player player, ItemStack[] snapshot, Location before, GameMode beforeMode) {
+        try {
+            player.getInventory().setContents(snapshot);
+            player.setGameMode(beforeMode);
+            if (before.getWorld() != null) player.teleport(before);
+        } catch (RuntimeException ignored) {
+            // Best effort: the original backup is still intact for a later retry.
+        }
     }
 }

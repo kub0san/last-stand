@@ -37,14 +37,16 @@ final class ShopMenu implements InventoryHolder {
     private final ShopItemDef item;
     private final List<ShopItemDef> items;
     private final int cash;
+    private final boolean packAvailable;
 
     ShopMenu(int cash, ShopScreen screen, ShopCategory category, ShopItemDef item,
-             List<ShopItemDef> items, BiFunction<String, Integer, Integer> priceResolver) {
+             List<ShopItemDef> items, BiFunction<String, Integer, Integer> priceResolver, boolean packAvailable) {
         this.cash = cash;
         this.screen = screen;
         this.category = category;
         this.item = item;
         this.items = items;
+        this.packAvailable = packAvailable;
         inventory = Bukkit.createInventory(this, 27, Component.text("Shop - $" + cash));
         render(priceResolver);
     }
@@ -75,7 +77,7 @@ final class ShopMenu implements InventoryHolder {
                 case MEDICINE -> Material.PAPER;
             };
             ItemStack icon = new ItemStack(iconMat);
-            if (cat == ShopCategory.MEDICINE) bandageModel(icon);
+            if (cat == ShopCategory.MEDICINE) bandageModel(icon, packAvailable);
             icon.editMeta(meta -> {
                 meta.displayName(Component.text(cat.displayName));
                 meta.lore(List.of(Component.text("Browse " + cat.displayName.toLowerCase() + " items")));
@@ -90,7 +92,7 @@ final class ShopMenu implements InventoryHolder {
             ShopItemDef def = items.get(i);
             int price = priceResolver.apply(def.id(), def.defaultPrice());
             ItemStack icon = new ItemStack(def.icon());
-            if (BandageRules.ITEM_ID.equals(def.id())) bandageModel(icon);
+            if (BandageRules.ITEM_ID.equals(def.id())) bandageModel(icon, packAvailable);
             icon.editMeta(meta -> {
                 meta.displayName(Component.text(def.displayName()));
                 meta.lore(List.of(
@@ -110,7 +112,7 @@ final class ShopMenu implements InventoryHolder {
 
         // Item icon at slot 0
         ItemStack icon = new ItemStack(item.icon());
-        if (BandageRules.ITEM_ID.equals(item.id())) bandageModel(icon);
+        if (BandageRules.ITEM_ID.equals(item.id())) bandageModel(icon, packAvailable);
         icon.editMeta(meta -> {
             meta.displayName(Component.text(item.displayName()));
             meta.lore(List.of(
@@ -163,8 +165,8 @@ final class ShopMenu implements InventoryHolder {
         inventory.setItem(26, balanceItem());
     }
 
-    private static void bandageModel(ItemStack item) {
-        item.setData(DataComponentTypes.ITEM_MODEL, BandageHandler.ITEM_MODEL);
+    private static void bandageModel(ItemStack item, boolean packAvailable) {
+        if (packAvailable) item.setData(DataComponentTypes.ITEM_MODEL, BandageHandler.ITEM_MODEL);
     }
 
     private ItemStack backItem() {

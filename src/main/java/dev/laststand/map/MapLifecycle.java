@@ -9,6 +9,9 @@ import dev.laststand.store.StateStore;
 import dev.laststand.zombie.ZombieSpawner;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -79,7 +82,9 @@ public final class MapLifecycle {
             arena.bind(next, nextWorld);
             arena.holdChunks(plugin);
             store.rebind(plugin, nextWorld, arena.placed());
-            store.clearLeftoverBlocks(nextWorld);
+            if (!store.clearLeftoverBlocks(nextWorld)) {
+                throw new IOException("Could not persist leftover-block cleanup for " + nextWorld.getName());
+            }
             lockout.rebind(nextWorld);
             String oldActive = plugin.getConfig().getString("active-map");
             registry.setActiveId(next.id());
@@ -190,7 +195,9 @@ public final class MapLifecycle {
             store.rebind(plugin, restored, arena.placed());
             // The world was replaced from pristine: airing the flushed placed-block coordinates
             // here would delete pristine terrain. Drop the leftover record without touching blocks.
-            store.forgetLeftoverBlocks();
+            if (!store.forgetLeftoverBlocks()) {
+                throw new IOException("Could not clear stale leftover-block record for " + restored.getName());
+            }
             lockout.rebind(restored);
             worlds.commitRestore(def); // delete backup only after successful load/rebind (best effort)
             return "Regenerated map " + def.id() + " from pristine source (players were evacuated to " + lobbyWorld.getName() + ")";
@@ -256,38 +263,21 @@ public final class MapLifecycle {
         rebindRuntime(def);
     }
 
-    /** Checks every teleport and verifies destination world; rolls back already-moved players on failure. */
+    /** Checks every teleport and verifies destination world/position; rolls back all moved players on failure. */
     private EvacResult evacuate(java.util.List<Player> players, Location destination) {
         Map<Player, Location> moved = new LinkedHashMap<>();
         for (Player p : players) {
+            Location before = p.getLocation().clone();
+            moved.put(p, before); // track before teleport so a partial transfer can be rolled back
             try {
-                Location before = p.getLocation().clone();
                 boolean teleported = p.teleport(destination);
-                World now = p.getWorld();
-                boolean arrived = now != null && now.equals(destination.getWorld());
-                if (!arrived) {
-                    String actual = now == null ? "null" : now.getName();
-                    String currentDetail = "";
-                    // Best effort: return the current player if they ended up elsewhere.
-                    if (now != null && before.getWorld() != null && !now.equals(before.getWorld())) {
-                        boolean back = p.teleport(before);
-                        boolean backArrived = p.getWorld() != null && p.getWorld().equals(before.getWorld());
-                        if (!backArrived) {
-                            String backActual = p.getWorld() == null ? "null" : p.getWorld().getName();
-                            currentDetail = "; failed to return " + p.getName() + " expected="
-                                    + before.getWorld().getName() + " actual=" + backActual + " teleport=" + back;
-                            plugin.getLogger().warning("Failed to return " + p.getName() + " to "
-                                    + before.getWorld().getName() + " (actual=" + backActual
-                                    + ", teleport=" + back + ")");
-                        }
-                    }
+                if (!arrived(p, destination)) {
+                    String actual = describe(p.getLocation());
                     String rollbackDetail = rollbackEvac(moved);
                     return EvacResult.fail("could not evacuate player " + p.getName()
-                            + " (teleport=" + teleported + ", expected="
-                            + destination.getWorld().getName() + ", actual=" + actual + ")"
-                            + currentDetail + rollbackDetail);
+                            + " (teleport=" + teleported + ", expected=" + describe(destination)
+                            + ", actual=" + actual + ")" + rollbackDetail);
                 }
-                moved.put(p, before);
             } catch (Exception e) {
                 plugin.getLogger().warning("Evacuation failed for " + p.getName() + ": " + e.getMessage());
                 String rollbackDetail = rollbackEvac(moved);
@@ -305,24 +295,35 @@ public final class MapLifecycle {
         for (Map.Entry<Player, Location> e : entries) {
             Player p = e.getKey();
             Location target = e.getValue();
-            String expected = target.getWorld() == null ? "null" : target.getWorld().getName();
             try {
                 boolean ok = p.teleport(target);
-                boolean arrived = p.getWorld().equals(target.getWorld());
-                if (!arrived) {
-                    String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
-                    String msg = p.getName() + " expected=" + expected + " actual=" + actual + " teleport=" + ok;
+                if (!arrived(p, target)) {
+                    String msg = p.getName() + " expected=" + describe(target) + " actual=" + describe(p.getLocation())
+                            + " teleport=" + ok;
                     plugin.getLogger().warning("Could not roll back evacuation for " + msg);
                     failures.add(msg);
                 }
             } catch (Exception ex) {
-                String actual = p.getWorld() == null ? "null" : p.getWorld().getName();
-                String msg = p.getName() + " expected=" + expected + " actual=" + actual + " err=" + ex.getMessage();
+                String msg = p.getName() + " expected=" + describe(target) + " actual=" + describe(p.getLocation())
+                        + " err=" + ex.getMessage();
                 plugin.getLogger().warning("Could not roll back evacuation for " + msg);
                 failures.add(msg);
             }
         }
         return failures.isEmpty() ? "" : "; rollback incomplete: " + String.join(", ", failures);
+    }
+
+    private static boolean arrived(Player p, Location expected) {
+        if (expected == null || expected.getWorld() == null) return false;
+        Location now = p.getLocation();
+        if (now.getWorld() == null || !now.getWorld().equals(expected.getWorld())) return false;
+        return now.distanceSquared(expected) < 1.0E-4;
+    }
+
+    private static String describe(Location loc) {
+        if (loc == null) return "null";
+        String world = loc.getWorld() == null ? "null" : loc.getWorld().getName();
+        return world + "(" + loc.getX() + "," + loc.getY() + "," + loc.getZ() + ")";
     }
 
     private void sweepEntities(World world, MapDefinition def) {
@@ -342,7 +343,20 @@ public final class MapLifecycle {
      * JavaPlugin.saveConfig() (which logs internally and returns normally).
      */
     private void persistConfig() throws IOException {
-        plugin.getConfig().save(new File(plugin.getDataFolder(), "config.yml"));
+        File dir = plugin.getDataFolder();
+        File target = new File(dir, "config.yml");
+        File tmp = new File(dir, "config.yml.tmp");
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
+        plugin.getConfig().save(tmp);
+        if (!tmp.isFile() || tmp.length() == 0L) {
+            throw new IOException("config.yml.tmp was not written successfully");
+        }
+        try {
+            Files.move(tmp.toPath(), target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private record EvacResult(boolean ok, String error) {
