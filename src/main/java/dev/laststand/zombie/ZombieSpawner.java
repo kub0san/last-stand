@@ -438,6 +438,12 @@ public final class ZombieSpawner implements Listener {
         return alive.containsKey(id) || types.containsKey(id);
     }
 
+    /** A surfaced, damageable horde member: utilities ignore zombies still emerging underground. */
+    public boolean isTargetable(Zombie zombie) {
+        return isManaged(zombie) && !emerging.containsKey(zombie.getUniqueId())
+                && zombie.isValid() && !zombie.isDead() && !zombie.isInvulnerable();
+    }
+
     private int surfaceY(int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
         World world = arena.world();
         java.util.function.IntPredicate solid = yy -> {

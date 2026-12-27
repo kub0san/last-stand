@@ -35,6 +35,29 @@ boss:
 shop:
   range: 12        # blocks from the core
   night-bonus: 100
+utilities:         # deployable, one-night shop utilities; prices use shop.prices.<item-id>
+  models: true     # BetterModel sentry/tripmine/floodlight models; false = vanilla fallbacks
+  sentry:
+    enabled: true
+    max-active: 3  # team-wide devices of this type at once
+    damage: 5.0
+    range: 18.0
+    fire-interval-ticks: 10
+    rounds: 80
+  tripmine:
+    enabled: true
+    max-active: 6
+    arm-ticks: 20            # arming delay before the first zombie can trigger it
+    trigger-radius: 1.8
+    blast-radius: 4.5
+    damage: 45.0
+    edge-damage: 0.4         # fraction of damage at the edge of the blast
+    knockback: 0.7
+  floodlight:
+    enabled: true
+    max-active: 3
+    radius: 12.0
+    slow-amplifier: 0        # 0 = Slowness I, 1 = Slowness II, capped at 4
 modifiers:
   enabled: true
   from-night: 3

@@ -1,9 +1,11 @@
 package dev.laststand.game;
 
+import dev.laststand.core.BandageRules;
 import dev.laststand.core.ShopCategory;
 import dev.laststand.core.ShopOperation;
 import dev.laststand.core.ShopScreen;
 import dev.laststand.core.Ownership;
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
 import java.util.function.BiFunction;
 import net.kyori.adventure.text.Component;
@@ -69,10 +71,11 @@ final class ShopMenu implements InventoryHolder {
             Material iconMat = switch (cat) {
                 case BASE -> Material.ANVIL;
                 case GUNS -> Material.CROSSBOW;
-                case UTILITIES -> Material.IRON_SWORD;
-                case MEDICINE -> Material.BREAD;
+                case UTILITIES -> Material.DISPENSER;
+                case MEDICINE -> Material.PAPER;
             };
             ItemStack icon = new ItemStack(iconMat);
+            if (cat == ShopCategory.MEDICINE) bandageModel(icon);
             icon.editMeta(meta -> {
                 meta.displayName(Component.text(cat.displayName));
                 meta.lore(List.of(Component.text("Browse " + cat.displayName.toLowerCase() + " items")));
@@ -87,6 +90,7 @@ final class ShopMenu implements InventoryHolder {
             ShopItemDef def = items.get(i);
             int price = priceResolver.apply(def.id(), def.defaultPrice());
             ItemStack icon = new ItemStack(def.icon());
+            if (BandageRules.ITEM_ID.equals(def.id())) bandageModel(icon);
             icon.editMeta(meta -> {
                 meta.displayName(Component.text(def.displayName()));
                 meta.lore(List.of(
@@ -106,6 +110,7 @@ final class ShopMenu implements InventoryHolder {
 
         // Item icon at slot 0
         ItemStack icon = new ItemStack(item.icon());
+        if (BandageRules.ITEM_ID.equals(item.id())) bandageModel(icon);
         icon.editMeta(meta -> {
             meta.displayName(Component.text(item.displayName()));
             meta.lore(List.of(
@@ -156,6 +161,10 @@ final class ShopMenu implements InventoryHolder {
 
         inventory.setItem(18, backItem());
         inventory.setItem(26, balanceItem());
+    }
+
+    private static void bandageModel(ItemStack item) {
+        item.setData(DataComponentTypes.ITEM_MODEL, BandageHandler.ITEM_MODEL);
     }
 
     private ItemStack backItem() {

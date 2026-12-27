@@ -53,7 +53,7 @@ class ShopCatalogueTest {
     void byIdReturnsCorrectDefinitions() {
         assertEquals("M1911", ShopCatalogue.byId("m1911").orElseThrow().displayName());
         assertEquals("Skorpion", ShopCatalogue.byId("skorpion").orElseThrow().displayName());
-        assertEquals("4 Bread", ShopCatalogue.byId("bread").orElseThrow().displayName());
+        assertEquals("2 Bandages", ShopCatalogue.byId("bandage").orElseThrow().displayName());
     }
 
     @Test
@@ -66,6 +66,20 @@ class ShopCatalogueTest {
     @Test
     void buildToolIsInTheUtilitiesCategory() {
         assertCatalogueEntry("build_tool", ShopCategory.UTILITIES);
+    }
+
+    @Test
+    void deployableUtilitiesAreOneNightPersonalPurchases() {
+        for (String id : new String[]{"sentry_gun", "tripmine", "floodlight"}) {
+            var def = ShopCatalogue.byId(id).orElseThrow(
+                    () -> new AssertionError("Missing utility: " + id));
+            assertEquals(ShopCategory.UTILITIES, def.category(), id + " category");
+            assertEquals(Ownership.PERSONAL, def.ownership(), id + " ownership");
+            assertEquals(1, def.amount(), id + " is a single deployable item");
+            assertTrue(def.supports(ShopOperation.PURCHASE), id + " must support purchasing");
+            assertFalse(def.supports(ShopOperation.SELL), id + " must not be resellable");
+            assertTrue(def.defaultPrice() > 0, id + " must cost cash");
+        }
     }
 
     private static void assertCatalogueEntry(String id, ShopCategory expectedCategory) {
@@ -87,7 +101,7 @@ class ShopCatalogueTest {
 
     @Test
     void constructionMaterialsArePersonalAndSellable() {
-        for (String id : new String[]{"planks", "cobble", "bricks", "bread"}) {
+        for (String id : new String[]{"planks", "cobble", "bricks", "bandage"}) {
             var def = ShopCatalogue.byId(id).orElseThrow();
             assertEquals(Ownership.PERSONAL, def.ownership());
             assertTrue(def.supports(ShopOperation.SELL));

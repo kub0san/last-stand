@@ -10,12 +10,19 @@ public record BuildRules(Cuboid arena, List<Cuboid> noBuild, Set<String> materia
 
     public enum Verdict { OK, OUTSIDE_ARENA, TOO_HIGH, NO_BUILD_ZONE, MATERIAL_NOT_ALLOWED }
 
-    public Verdict check(BlockPos p, String material) {
+    /** Checks only where a block or deployable may go, ignoring its material. */
+    public Verdict position(BlockPos p) {
         if (p.x() < arena.min().x() || p.x() > arena.max().x()
                 || p.z() < arena.min().z() || p.z() > arena.max().z()
                 || p.y() < arena.min().y()) return Verdict.OUTSIDE_ARENA;
         if (p.y() > maxBuildY) return Verdict.TOO_HIGH;
         if (noBuild.stream().anyMatch(z -> z.contains(p))) return Verdict.NO_BUILD_ZONE;
+        return Verdict.OK;
+    }
+
+    public Verdict check(BlockPos p, String material) {
+        Verdict position = position(p);
+        if (position != Verdict.OK) return position;
         if (!materials.contains(material)) return Verdict.MATERIAL_NOT_ALLOWED;
         return Verdict.OK;
     }

@@ -9,6 +9,7 @@ import dev.laststand.command.CommandManager;
 import dev.laststand.arena.BuildListener;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.game.AdvancementLockout;
+import dev.laststand.game.BandageHandler;
 import dev.laststand.game.Game;
 import dev.laststand.game.FogVisuals;
 import dev.laststand.game.GameListener;
@@ -26,6 +27,8 @@ import dev.laststand.packet.PacketManager;
 import dev.laststand.packet.listener.AdvancementCleanupListener;
 import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.store.StateStore;
+import dev.laststand.utility.UtilityListener;
+import dev.laststand.utility.UtilityService;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.FlameListener;
 import dev.laststand.weapon.Flamethrower;
@@ -58,6 +61,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private MapRegistry maps;
     private MapWorldManager worlds;
     private LobbyService lobby;
+    private BandageHandler bandages;
 
     @Override
     public void onEnable() {
@@ -162,6 +166,10 @@ public final class LastStandPlugin extends JavaPlugin {
         game.ammo(arsenal, ammoBox);
         ammoBox.start();
         getServer().getPluginManager().registerEvents(new AmmoBoxListener(ammoBox), this);
+        UtilityService utilities = new UtilityService(this, arena, zombies, modelManager,
+                game::canFire, game::canTarget, game::utilityNight, game::notify);
+        game.utilities(utilities);
+        getServer().getPluginManager().registerEvents(new UtilityListener(utilities), this);
         buildPieces = new BuildPieces(this, arena, game::mayEdit);
         buildPieces.start();
         game.buildTool(buildPieces);
@@ -172,6 +180,10 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
         getServer().getPluginManager().registerEvents(new GameListener(game, lobby), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
+        bandages = new BandageHandler(this, game, modelManager,
+                game::canFire, p -> !game.canFire(p));
+        game.bandages(bandages);
+        getServer().getPluginManager().registerEvents(bandages, this);
         getServer().getPluginManager().registerEvents(new PerkListener(game), this);
         getServer().getPluginManager().registerEvents(zombies, this);
         getServer().getPluginManager().registerEvents(
@@ -203,6 +215,7 @@ public final class LastStandPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (bandages != null) bandages.clearAll();
         if (buildPieces != null) buildPieces.stop();
         if (packets != null) {
             // Bounded second attempt for a genuinely failed removal. The manager keeps the

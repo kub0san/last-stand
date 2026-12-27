@@ -552,7 +552,7 @@ This document describes the intended direction; the repository currently differs
 - The current match rule still treats zero standing participants as a defeat condition. This conflicts with base-first survival and is Stage 2 work.
 - The current zombie system uses a per-second spawn drip from a night composition. This must be replaced by sequential assault accounting.
 - The current modifier roll selects a modifier on eligible non-boss nights rather than using a 25% chance, and it skips every fifth round rather than guaranteeing a modifier there.
-- The current shop requires an emerald token and has a small flat menu. It needs a categorized catalogue and item-detail management flow.
+- The shop has a categorized catalogue with item-detail screens. The Utilities category includes match-scoped deployables (Sentry Gun, Tripmine, Floodlight): they are placed on the ground, capped per type, and removed at sunrise or match end. Utility deployment is separate from the building system; placing a device does not consume or register a build block.
 - The current build-piece implementation already has previews and wall/ramp/floor placement; it should be evolved, not rewritten without evidence.
 - BetterModel integration, zombie emergence, profile persistence, map definitions, and durable inventory recovery are valuable foundations to preserve.
 - Lobby configuration now uses `lobby.*` and fails startup on a missing, primary or unloaded lobby world; there is no fallback to the survival overworld.

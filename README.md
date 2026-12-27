@@ -20,11 +20,12 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 - **Zombie types** — Walkers (melee), Climbers (scale walls), Runners (fast, night 3+), Bombers (2 s fuse, night 7+) and the Brute boss (nights 5, 10 and 15), plus ten specials that replace walkers from night 2 on: Crawler, Armored, Spitter, Boomer, Toxic, Long Arm, Riot, Flamer, Electric and Guardian (see `config.yml` `zombies.disabled`).
 - **Continuous horde** — zombies drip in every second all night, faster toward sunrise and with more players, capped by `match.max-alive`; the type mix scales with night number and zombie health increases each night; every fifth night brings a Brute at the midpoint.
 - **Shop core** — has its own health pool; zombies damage it when they reach it.
-- **Cash and shop** — personal cash for kills and nights survived; a shop emerald buys blocks, food, arrows, weapons, armor and shop repairs by day near the core.
+- **Cash and shop** — personal cash for kills and nights survived; the categorized shop (Base, Guns, Utilities, Medicine) sells blocks, food, arrows, weapons, armor, utilities and shop repairs by day near the core.
+- **Deployable utilities** — the Utilities category includes one-night Sentry Guns, Tripmines and Floodlights. Right-click the ground with one to deploy it; each type has a team-wide active cap. Sentries burn through a limited ammo pool, Tripmines arm for a moment and then detonate once when a zombie steps close, and Floodlights grant nearby allies night vision while slowing and revealing zombies in their radius. All deployed utilities are removed at sunrise, on match end, and on plugin disable. Tuning, caps and toggles live under `utilities` in `config.yml`.
 - **Night modifiers** — from night 3 some nights add a twist: Thick Fog, Swarm or Climber Night.
 - **Weapons** — the kit supplies an M9 pistol, bow/arrows, a Grenade Launcher (4 + 12), an M203 (single-shot, 1 + 12) and a Flamethrower; the shop sells the M1911 and Skorpion. The launchers share one explosion VFX design, guns use a carried reserve, and one shared ammo box restocks the team. Tune everything under `weapons` and `ammo` in `config.yml`.
 - **Advancement toasts and tab** — unlocking an achievement shows a genuine Minecraft advancement toast and fills one persistent `laststand:root` tab in the vanilla advancements screen (press L), with all seven catalog nodes laid out in three lanes and lifetime progress. `/laststand advancements` remains the have/goal counter view. Vanilla advancements stay locked; synthetic definitions are client-only and refreshed on rejoin or cleared when advancements are disabled.
-- **Bind key (F)** — during a match the offhand is locked and F becomes a context action: with a gun held it reloads (or refills when you are looking at the ammo box), and with the Shop emerald held it opens the shop. The action bar says what F would do.
+- **Bind key (F)** — during a match the offhand is locked and F becomes a context action: it refills at the ammo box when aimed at it, otherwise reloads a held gun, otherwise opens the shop when standing in range by day. The action bar says what F would do.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
 - **Build rules and building pieces** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist; the build tool can place wall/ramp/floor pieces as one piece when `building.pieces` is enabled.
 - **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones and build materials. `active-map` selects the map; a bundled `testmap` is installed on clean setups. `/laststand map` lists, inspects, selects, reloads and validates maps, and `/laststand regenerate` restores from pristine or performs a soft reset.
@@ -99,14 +100,15 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 
 | Area | Keys |
 |------|------|
-| Map/runtime | `active-map`, `hub.world`, `hub.x`, `hub.y`, `hub.z` |
+| Map/runtime | `active-map`, `lobby.world`, `lobby.x`, `lobby.y`, `lobby.z`, `lobby.yaw`, `lobby.pitch` |
 | Match | `match.nights`, `match.day-seconds`, `match.night-base-seconds`, `match.night-growth-seconds`, `match.night-max-seconds`, `match.night-spawn-delay-seconds`, `match.shop-health`, `match.shop-hit`, `match.max-alive`, `match.revive-seconds`, `match.bleed-seconds` |
 | Stragglers/building/instructions | `stragglers.glow-seconds`, `stragglers.remove-seconds`, `building.pieces`, `instructions.first-join`, `instructions.dawn-tips` |
 | Boss/shop/modifiers/advancements/hud | `boss.scale`, `shop.range`, `shop.night-bonus`, `modifiers.enabled`, `modifiers.from-night`, `advancements.enabled`, `advancements.vanilla`, `hud.boss-bar`, `hud.sidebar`, `hud.tab`, `hud.notices` |
 | Zombies/resource pack/ammo | `zombies.disabled`, `zombies.spawn-animation-ticks`, `zombies.step-height`, `resource-pack.enabled`, `resource-pack.port`, `resource-pack.host`, `ammo.box.capacity`, `ammo.box.refill-seconds`, `ammo.box.range`, `ammo.box.price-per-unit`, `ammo.box.min-lot` |
+| Utilities | `utilities.models`, `utilities.sentry.*`, `utilities.tripmine.*`, `utilities.floodlight.*` |
 | Weapons | `weapons.model-effects`, `weapons.grenade-launcher.*`, `weapons.m203.*`, `weapons.flamethrower.*`, `weapons.m9.*`, `weapons.m1911.*`, `weapons.skorpion.*` |
 
-Notable current settings: `match.max-alive` caps the living horde; `match.night-spawn-delay-seconds` delays the first spawns after night starts; `ammo.box` configures the shared team resupply; `weapons.<gun>` configures magazine/reserve/reload/damage/range/spread; `building.pieces` enables piece building; `advancements.vanilla` controls vanilla advancement locking; `hud.*` controls the boss bar/sidebar/tab/notices.
+Notable current settings: `match.max-alive` caps the living horde; `match.night-spawn-delay-seconds` delays the first spawns after night starts; `ammo.box` configures the shared team resupply; `weapons.<gun>` configures magazine/reserve/reload/damage/range/spread; `utilities.<type>` toggles each device and tunes its cap/combat values (`utilities.models` switches between BetterModel models and vanilla fallbacks); `shop.prices.<item-id>` overrides any shop price; `building.pieces` enables piece building; `advancements.vanilla` controls vanilla advancement locking; `hud.*` controls the boss bar/sidebar/tab/notices.
 
 ### Map files (`maps/<id>/map.yml`)
 

@@ -52,9 +52,13 @@ public final class BetterModelAssetLoader {
             "laststand/explosion_blast.bbmodel",
             "laststand/muzzle_flash.bbmodel",
             "laststand/impact_spark.bbmodel",
+            "laststand/bandage_wrap.bbmodel",
             "laststand/tracer_m9.bbmodel",
             "laststand/tracer_m1911.bbmodel",
-            "laststand/tracer_skorpion.bbmodel");
+            "laststand/tracer_skorpion.bbmodel",
+            "laststand/sentry_gun.bbmodel",
+            "laststand/tripmine.bbmodel",
+            "laststand/floodlight.bbmodel");
 
     private static final String EXTENSION = ".bbmodel";
 

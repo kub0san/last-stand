@@ -2,7 +2,9 @@ package dev.laststand.game;
 
 import dev.laststand.ammo.AmmoBox;
 import dev.laststand.arena.Arena;
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import dev.laststand.arena.BuildPieces;
+import dev.laststand.core.BandageRules;
 import dev.laststand.core.BindRules;
 import dev.laststand.core.Criterion;
 import dev.laststand.packet.outbound.AdvancementPacketSender;
@@ -23,6 +25,7 @@ import dev.laststand.core.ShopCategory;
 import dev.laststand.core.ShopOperation;
 import dev.laststand.core.ShopScreen;
 import dev.laststand.core.Ownership;
+import dev.laststand.core.UtilityType;
 import dev.laststand.core.WaveDirector;
 import dev.laststand.core.AssaultPlan;
 import dev.laststand.core.AssaultGroup;
@@ -34,6 +37,7 @@ import dev.laststand.game.PerkCatalogue;
 import dev.laststand.game.PerkMenu;
 import dev.laststand.game.PerkProfile;
 import dev.laststand.store.StateStore;
+import dev.laststand.utility.UtilityService;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
@@ -105,6 +109,8 @@ public final class Game implements ZombieHooks {
     private final Map<UUID, Integer> sessionRevives = new HashMap<>();
     private final int resultsSeconds;
     private BuildPieces buildPieces;
+    private UtilityService utilities;
+    private BandageHandler bandages;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store,
                 AdvancementPacketSender advancementPackets, FogVisuals fogVisuals, LobbyService lobby) {
@@ -158,6 +164,14 @@ public final class Game implements ZombieHooks {
 
     public void buildTool(BuildPieces pieces) {
         this.buildPieces = pieces;
+    }
+
+    public void utilities(UtilityService utilities) {
+        this.utilities = utilities;
+    }
+
+    public void bandages(BandageHandler bandages) {
+        this.bandages = bandages;
     }
 
     /** A normal-priority action-bar notice; the weapons use it for ammo and fuel feedback. */
@@ -298,6 +312,7 @@ public final class Game implements ZombieHooks {
         fogVisuals.clearAll();
         zombies.clear();
         arena.removePlaced();
+        if (utilities != null) utilities.clear();
         match.start();
         ready.clear();
         savedAmmo.clear();
@@ -330,12 +345,14 @@ public final class Game implements ZombieHooks {
     }
 
     public void stop() {
+        if (bandages != null) bandages.clearAll();
         if (task != null) task.cancel();
         task = null;
         cancelFades();
         fogVisuals.clearAll();
         zombies.clear();
         zombies.sunburn(false);
+        if (utilities != null) utilities.clear();
         if (grenade != null) grenade.clear();
         if (m203 != null) m203.clear();
         if (flame != null) flame.clear();
@@ -540,6 +557,7 @@ public final class Game implements ZombieHooks {
 
     private void startDay() {
         fogVisuals.clearAll();
+        if (utilities != null) utilities.clear();
         zombies.sunburn(true);
         // Zombies are spawned with daylight burning disabled; enable it now so the horde
         // burns visibly instead of being removed before it can burn.
@@ -624,6 +642,7 @@ public final class Game implements ZombieHooks {
     private void end() {
         fogVisuals.clearAll();
         zombies.clear();
+        if (utilities != null) utilities.clear();
         // mix removed
         boolean victory = match.outcome() == Match.Outcome.VICTORY;
         String title = victory ? "You survived" : "Game over";
@@ -776,6 +795,8 @@ public final class Game implements ZombieHooks {
 
     /** Returns true when the requested shop item can actually be delivered. */
     boolean isShopItemAvailable(ShopItemDef def) {
+        var utility = UtilityType.byId(def.id());
+        if (utility.isPresent()) return utilities == null || utilities.enabled(utility.get());
         return isShopItemAvailableById(def.id(),
                 m1911 != null && m1911.enabled(),
                 skorpion != null && skorpion.enabled(),
@@ -801,6 +822,11 @@ public final class Game implements ZombieHooks {
     }
 
     ItemStack createShopItem(ShopItemDef def) {
+        var utility = UtilityType.byId(def.id());
+        if (utility.isPresent() && utilities != null) {
+            return utilities.item(utility.get(), def.icon(), def.description(),
+                    shopPrice(def.id(), def.defaultPrice()));
+        }
         if (def.id().equals("m1911") && m1911 != null && m1911.enabled()) return m1911.item().clone();
         if (def.id().equals("skorpion") && skorpion != null && skorpion.enabled()) return skorpion.item().clone();
         if (def.id().equals("grenade_launcher") && grenade != null && grenade.enabled()) return grenade.item().clone();
@@ -808,6 +834,15 @@ public final class Game implements ZombieHooks {
         if (def.id().equals("flamethrower") && flame != null && flame.enabled()) return flame.item().clone();
         if (def.id().equals("build_tool") && buildPieces != null && buildPieces.enabled()) return buildPieces.tool().clone();
         ItemStack stack = new ItemStack(def.icon(), def.amount());
+        if (BandageRules.ITEM_ID.equals(def.id())) {
+            stack.setData(DataComponentTypes.ITEM_MODEL, BandageHandler.ITEM_MODEL);
+            stack.editMeta(meta -> {
+                meta.displayName(Component.text("Bandage", NamedTextColor.WHITE));
+                meta.lore(List.of(
+                        Component.text("Right-click to heal 10% max HP (1.5s)", NamedTextColor.GRAY),
+                        Component.text("Right-click a teammate to heal them", NamedTextColor.DARK_GRAY)));
+            });
+        }
         if (stack.getItemMeta() != null) {
             var meta = stack.getItemMeta();
             meta.getPersistentDataContainer().set(
@@ -1140,6 +1175,11 @@ public final class Game implements ZombieHooks {
         return p != null && p.state == Participant.State.STANDING && match.running();
     }
 
+    /** Utilities only act during the defense phase; the service still ticks during the day. */
+    public boolean utilityNight() {
+        return match.phase() == Match.Phase.NIGHT;
+    }
+
     /** The offhand is a bind surface, not a hand, for participants from match start until they leave or it stops. */
     public boolean offhandLocked(Player player) {
         return match.phase() != Match.Phase.LOBBY && participant(player) != null;
@@ -1234,4 +1274,3 @@ public final class Game implements ZombieHooks {
         if (instance != null) instance.setBaseValue(value);
     }
 }
-
