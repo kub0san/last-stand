@@ -38,6 +38,7 @@ import dev.laststand.weapon.HitscanGun;
 import dev.laststand.weapon.HitscanListener;
 import dev.laststand.weapon.LauncherSpec;
 import dev.laststand.weapon.WeaponVfx;
+import dev.laststand.weapon.WeaponItems;
 import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.Objects;
@@ -116,6 +117,7 @@ public final class LastStandPlugin extends JavaPlugin {
         pack = new PackManager(this, packed.artifact());
         pack.enable();
         modelManager.setRuntimeAvailable(pack.enabled());
+        WeaponItems.setRuntimePackAvailable(pack.enabled());
         if (!pack.enabled() && getConfig().getBoolean("modifiers.enabled", true)) {
             getLogger().warning("Resource pack disabled; Thick Fog's post-effect visual will be inactive.");
         }
@@ -145,6 +147,7 @@ public final class LastStandPlugin extends JavaPlugin {
         zombies = new ZombieSpawner(this, arena, modelManager);
         AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
         game = new Game(this, arena, zombies, store, advancementPackets, fogVisuals, lobby);
+        game.packAvailable(pack.enabled());
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
         Arsenal arsenal = new Arsenal(this, game::canFire, game::notify, game::hasQuickdraw);

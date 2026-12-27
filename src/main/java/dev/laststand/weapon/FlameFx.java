@@ -62,13 +62,15 @@ final class FlameFx {
         Location nozzle = nozzle(player);
         double speed = range / TRAVEL;
 
-        for (int i = 0; i < (modelled ? 2 : 6); i++) {
+        // Always run the full particle set: the BetterModel effect is additive, so late viewers
+        // (who never saw the model spawned) still get the complete visual instead of a thin one.
+        for (int i = 0; i < 6; i++) {
             double cone = spread * VISUAL_CONE * (i < 2 ? 0.25 : 1.0); // two core streaks, four outer
             Vector v = direction(dir, side, up, cone, random);
             world.spawnParticle(i < 2 ? Particle.SMALL_FLAME : Particle.FLAME, nozzle, 0,
                     v.getX(), v.getY(), v.getZ(), speed * (0.75 + random.nextDouble() * 0.35));
         }
-        for (int i = 0; i < (modelled ? 1 : 3); i++) {
+        for (int i = 0; i < 3; i++) {
             double along = 1 + random.nextDouble() * Math.max(0, range - 1);
             Location at = eye.clone().add(direction(dir, side, up, spread * VISUAL_CONE, random).multiply(along));
             world.spawnParticle(Particle.DUST_COLOR_TRANSITION, at, 1, 0, 0, 0, 0,

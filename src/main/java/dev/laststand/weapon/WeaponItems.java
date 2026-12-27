@@ -11,7 +11,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 
 /** Shared look of the weapon items: palette, text style, pack models. */
-final class WeaponItems {
+public final class WeaponItems {
     static final TextColor ORDNANCE = TextColor.color(0xF08228);
     static final TextColor IGNITE = TextColor.color(0xFF5A36);
     static final TextColor MUTED = NamedTextColor.GRAY;
@@ -41,9 +41,15 @@ final class WeaponItems {
         return WeaponVisuals.meter(value, max, segments, '◆', '◇');
     }
 
+    /** Runtime pack availability, set once from PackManager after startup; without it, custom
+     *  item models render as missing textures, so we keep vanilla then. */
+    private static volatile boolean runtimePackAvailable = true;
+
+    public static void setRuntimePackAvailable(boolean available) { runtimePackAvailable = available; }
+
     /** Without the pack a custom item model renders as a missing texture, so keep vanilla then. */
     static boolean usesPack(Plugin plugin) {
-        return plugin.getConfig().getBoolean("resource-pack.enabled", true);
+        return plugin.getConfig().getBoolean("resource-pack.enabled", true) && runtimePackAvailable;
     }
 
     static void model(ItemMeta meta, NamespacedKey model, boolean usePack) {

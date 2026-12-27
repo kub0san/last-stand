@@ -113,6 +113,7 @@ public final class Game implements ZombieHooks {
     private BuildPieces buildPieces;
     private UtilityService utilities;
     private BandageHandler bandages;
+    private boolean packAvailable = true;
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store,
                 AdvancementPacketSender advancementPackets, FogVisuals fogVisuals, LobbyService lobby) {
@@ -174,6 +175,10 @@ public final class Game implements ZombieHooks {
 
     public void bandages(BandageHandler bandages) {
         this.bandages = bandages;
+    }
+
+    public void packAvailable(boolean available) {
+        this.packAvailable = available;
     }
 
     /** A normal-priority action-bar notice; the weapons use it for ammo and fuel feedback. */
@@ -997,7 +1002,7 @@ public final class Game implements ZombieHooks {
         if (def.id().equals("build_tool") && buildPieces != null && buildPieces.enabled()) return buildPieces.tool().clone();
         ItemStack stack = new ItemStack(def.icon(), def.amount());
         if (BandageRules.ITEM_ID.equals(def.id())) {
-            stack.setData(DataComponentTypes.ITEM_MODEL, BandageHandler.ITEM_MODEL);
+            if (packAvailable) stack.setData(DataComponentTypes.ITEM_MODEL, BandageHandler.ITEM_MODEL);
             stack.editMeta(meta -> {
                 meta.displayName(Component.text("Bandage", NamedTextColor.WHITE));
                 meta.lore(List.of(

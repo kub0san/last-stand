@@ -42,6 +42,7 @@ public final class ZombieSpawner implements Listener {
     public void context(int night, String modifier) { this.spawnNight = Math.max(1, night); this.spawnModifier = modifier == null ? "NONE" : modifier; }
     private final GoalKey<Zombie> goalKey;
     private final Map<UUID, Zombie> alive = new LinkedHashMap<>();
+    private final Set<BukkitTask> pendingExplosions = new HashSet<>();
     private final IdleTracker idle = new IdleTracker();
     private final Map<UUID, ZombieType> types = new HashMap<>();
     private final Map<UUID, Emerge> emerging = new HashMap<>();
@@ -421,8 +422,15 @@ public final class ZombieSpawner implements Listener {
         Location at = zombie.getLocation();
         if (type == ZombieType.BOOMER) {
             // Next tick: exploding inside a death event re-enters damage handling.
-            Bukkit.getScheduler().runTask(plugin, () ->
-                    at.getWorld().createExplosion(at.clone().add(0, 1, 0), 2.2f, false, true, zombie));
+            // Track the task so clear()/stop can cancel it instead of leaving a blast
+            // scheduled against a cleaned-up world.
+            BukkitTask[] task = new BukkitTask[1];
+            task[0] = Bukkit.getScheduler().runTask(plugin, () -> {
+                pendingExplosions.remove(task[0]);
+                if (at.getWorld() == null) return;
+                at.getWorld().createExplosion(at.clone().add(0, 1, 0), 2.2f, false, true, zombie);
+            });
+            pendingExplosions.add(task[0]);
         } else if (type == ZombieType.TOXIC) {
             cloud(at, 3f, 140);
         } else if (type == ZombieType.SPITTER) {
@@ -524,6 +532,11 @@ public final class ZombieSpawner implements Listener {
             emergeTask.cancel();
             emergeTask = null;
         }
+        // Cancel any boomer explosions still scheduled against this world.
+        for (BukkitTask t : pendingExplosions) {
+            if (t != null) t.cancel();
+        }
+        pendingExplosions.clear();
         // Wave-owned removals must reach the director or the running assault can never complete.
         int waveCount = waveOwned.size();
         emerging.clear();

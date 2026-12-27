@@ -82,7 +82,9 @@ final class ExplosionFx {
         if (beat >= 1 && beat <= RING_BEATS) {
             double eased = WeaponVisuals.easeOut((double) beat / RING_BEATS);
             double r = radius * eased;
-            if (!modelled) ring(world, at, r, 18 + beat * 2, 0.1, WAVE);
+            // Emit the shockwave ring for everyone; the BetterModel effect is additive, so late
+            // viewers still get the particle ring instead of a half-invisible explosion.
+            ring(world, at, r, 18 + beat * 2, 0.1, WAVE);
             // A second, higher wave lags the ground ring.
             if (beat >= 2) ring(world, at, r * 0.72, 14 + beat, 0.35, CORE);
             if (beat <= 3) {
