@@ -45,6 +45,7 @@ public final class ZombieSpawner implements Listener {
     private final Set<BukkitTask> pendingExplosions = new HashSet<>();
     private final IdleTracker idle = new IdleTracker();
     private final Map<UUID, ZombieType> types = new HashMap<>();
+    private final Map<UUID, String> groupOf = new HashMap<>();
     private final Map<UUID, Emerge> emerging = new HashMap<>();
     /** Zombies that belong to the current assault group. Only their deaths count toward wave progress. */
     private final Set<UUID> waveOwned = new HashSet<>();
@@ -134,14 +135,28 @@ public final class ZombieSpawner implements Listener {
      *              wave-owned deaths decrement the WaveDirector's alive count.
      * @return true when the zombie was created and registered
      */
+    /** Convenience: no player-count condition. */
     public boolean spawn(ZombieType type, double healthMultiplier, boolean owned) {
+        return spawn(type, healthMultiplier, owned, -1);
+    }
+
+    public boolean spawn(ZombieType type, double healthMultiplier, boolean owned, int players) {
         double health = type.health * healthMultiplier;
         var random = ThreadLocalRandom.current();
         dev.laststand.map.SpawnGroup group = dev.laststand.map.SpawnSelector.groupFor(
-                arena.definition(), spawnNight, spawnModifier, type.name());
+                arena.definition(), spawnNight, spawnModifier, type.name(), players);
         if (group == null) {
             Bukkit.getLogger().warning("No eligible spawn group for night=" + spawnNight
                     + " modifier=" + spawnModifier + " type=" + type.name());
+            return false;
+        }
+        int groupAlive = 0;
+        for (String g : groupOf.values()) {
+            if (group.id().equals(g)) groupAlive++;
+        }
+        if (!group.eligible(players, groupAlive)) {
+            Bukkit.getLogger().warning("Spawn group " + group.id() + " not eligible for players=" + players
+                    + " groupAlive=" + groupAlive + " night=" + spawnNight + " type=" + type.name());
             return false;
         }
         dev.laststand.core.BlockPos base = dev.laststand.map.SpawnSelector.location(group);
@@ -183,6 +198,7 @@ public final class ZombieSpawner implements Listener {
             Bukkit.getLogger().warning("Could not spawn zombie at " + at + " (world unloaded or peaceful?)");
             return false;
         }
+        groupOf.put(zombie.getUniqueId(), group.id());
         Bukkit.getMobGoals().removeAllGoals(zombie);
         idle.track(zombie.getUniqueId(), Bukkit.getCurrentTick());
         alive.put(zombie.getUniqueId(), zombie);
@@ -351,6 +367,7 @@ public final class ZombieSpawner implements Listener {
             emerging.remove(id);
             idle.remove(id);
             types.remove(id);
+            groupOf.remove(id);
             visuals.release(id);
             if (waveOwned.remove(id)) hooks.onZombieDeath();
             return true;
@@ -365,6 +382,7 @@ public final class ZombieSpawner implements Listener {
         emerging.remove(id);
         idle.remove(id);
         types.remove(id);
+        groupOf.remove(id);
         visuals.release(id);
         if (waveOwned.remove(id)) hooks.onZombieDeath();
     }
@@ -546,6 +564,7 @@ public final class ZombieSpawner implements Listener {
         alive.clear();
         idle.clear();
         types.clear();
+        groupOf.clear();
         recentCauses.clear();
         waveOwned.clear();
         visuals.clear();

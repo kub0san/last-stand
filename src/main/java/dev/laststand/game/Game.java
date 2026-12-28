@@ -480,8 +480,8 @@ public final class Game implements ZombieHooks {
                         double hm = director.currentHealthMultiplier();
                         boolean boss = (type == WaveDirector.SpawnType.BOSS);
                         boolean ok = boss
-                                ? zombies.spawn(zt, hm * (0.5 + 0.25 * Math.max(1, standingCount())), true)
-                                : zombies.spawn(zt, hm, true);
+                                ? zombies.spawn(zt, hm * (0.5 + 0.25 * Math.max(1, standingCount())), true, standingCount())
+                                : zombies.spawn(zt, hm, true, standingCount());
                         if (ok) {
                             director.confirmSpawn();
                             alive++;

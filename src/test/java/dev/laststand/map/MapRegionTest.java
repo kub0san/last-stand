@@ -6,6 +6,7 @@ import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
 import java.io.StringReader;
 import java.util.List;
+import java.util.Set;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +36,7 @@ class MapRegionTest {
         assertEquals(2, regions.size());
         MapRegion lane = regions.get(0);
         assertEquals("north_lane", lane.id());
-        assertEquals(List.of("LANE", "NORTH"), List.copyOf(lane.tags()));
+        assertEquals(Set.of("LANE", "NORTH"), lane.tags());
         assertEquals("attack", lane.properties().get("zone"));
         assertTrue(lane.contains(new BlockPos(50, 64, 20)));
         assertFalse(lane.contains(new BlockPos(50, 64, 80)));

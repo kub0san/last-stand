@@ -11,10 +11,19 @@ public final class SpawnSelector {
 
     /** @return eligible group, or null when no group allows this night/modifier/type. */
     public static SpawnGroup groupFor(MapDefinition map, int night, String modifier, String zombieType) {
+        return groupFor(map, night, modifier, zombieType, -1);
+    }
+
+    /**
+     * @return eligible group respecting night/modifier/type and player-count conditions, or null when
+     *         no group matches. Pass {@code players < 0} to ignore player-count conditions.
+     */
+    public static SpawnGroup groupFor(MapDefinition map, int night, String modifier, String zombieType, int players) {
         List<SpawnGroup> active = new ArrayList<>();
         int total = 0;
         for (SpawnGroup g : map.spawnGroups()) {
             if (!g.active(night, modifier, zombieType)) continue;
+            if (!g.eligible(players, 0)) continue;
             active.add(g);
             total += g.weight();
         }

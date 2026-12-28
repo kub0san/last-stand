@@ -309,8 +309,11 @@ public final class MapDefinition {
             maxDrop = num(s.get("max-drop"), 4).intValue();
             tolerance = num(s.get("tolerance"), 4).intValue();
         }
+        int minPlayers = num(m.get("min-players"), -1).intValue();
+        int maxPlayers = num(m.get("max-players"), -1).intValue();
+        int maxAlive = num(m.get("max-alive"), -1).intValue();
         return new SpawnGroup(gid, locations, radius, weight, noBuild, fromNight, toNight, types, mods,
-                headroom, maxRise, maxDrop, tolerance);
+                headroom, maxRise, maxDrop, tolerance, minPlayers, maxPlayers, maxAlive);
     }
 
     static List<MapRegion> readRegions(YamlConfiguration cfg, String id, Cuboid bounds) {
