@@ -22,4 +22,10 @@ public record Cuboid(BlockPos min, BlockPos max) {
                 && p.y() >= min.y() && p.y() <= max.y()
                 && p.z() >= min.z() && p.z() <= max.z();
     }
+
+    public boolean intersects(Cuboid other) {
+        return min.x() <= other.max().x() && max.x() >= other.min.x()
+                && min.y() <= other.max().y() && max.y() >= other.min.y()
+                && min.z() <= other.max().z() && max.z() >= other.min.z();
+    }
 }
