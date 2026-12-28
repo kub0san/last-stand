@@ -618,7 +618,6 @@ public final class Game implements ZombieHooks {
             p.heal();
             int bonus = PerkRules.nightReward(nightBonus, p.has("econ_payday"));
             wallet.add(p.player.getUniqueId(), bonus);
-            p.give(List.of(new ItemStack(Material.ARROW, 8)));
             p.player.sendMessage(Component.text("+$" + bonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
