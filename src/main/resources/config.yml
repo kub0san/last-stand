@@ -77,7 +77,8 @@ zombies:
 resource-pack:
   enabled: true
   port: 34367
-  host: ""         # address CLIENTS can reach; empty = auto-detect; a set 127.0.0.1 is honored for local testing
+  host: ""         # address CLIENTS can reach; empty = LAN auto-detect (disabled in containers); 127.0.0.1 is honored for local testing
+  require-explicit-host: false   # true = never auto-detect; disable the pack with an error unless host/server-ip is set
 ammo:
   box:
     capacity: 500          # shared by the whole team, full at match start

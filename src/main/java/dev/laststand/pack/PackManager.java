@@ -24,6 +24,8 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -37,6 +39,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 /**
  * Serves the finished resource pack from a tiny self-hosted HTTP listener and pushes it to every
@@ -50,6 +53,8 @@ import java.util.logging.Logger;
  */
 public final class PackManager implements Listener {
     private static final String PACK_PATH = "/laststand-resource-pack.zip";
+    private static final Pattern CONTAINER_CGROUP =
+            Pattern.compile("(?i)(docker|podman|containerd|kubepods|lxc|libpod-)");
 
     private final LastStandPlugin plugin;
     private final PackArtifact artifact;
@@ -82,6 +87,7 @@ public final class PackManager implements Listener {
         sha1 = artifact.sha1();
         UUID id = UUID.nameUUIDFromBytes("laststand-resource-pack".getBytes(StandardCharsets.UTF_8));
         int port = plugin.getConfig().getInt("resource-pack.port", 34367);
+        boolean requireExplicitHost = plugin.getConfig().getBoolean("resource-pack.require-explicit-host", false);
 
         // A required pack whose URL is unreachable by clients disconnects every
         // remote player. Resolve/validate first and disable the pack (rather than
@@ -91,13 +97,29 @@ public final class PackManager implements Listener {
             String configuredHost = plugin.getConfig().getString("resource-pack.host", "");
             String bindIp = plugin.getServer().getIp();
             String host = advertisedHost(configuredHost, bindIp);
+            boolean autoDetected = isAutoDetected(configuredHost, bindIp);
+            // Containers and NATed hosts usually expose only private addresses on their local
+            // interfaces; advertising one fails the required pack for every external client.
+            if (requiresExplicitHost(autoDetected, isContainerEnvironment(), requireExplicitHost)) {
+                String reason = requireExplicitHost
+                        ? "resource-pack.require-explicit-host is enabled"
+                        : "running in a container";
+                throw new IllegalArgumentException("cannot auto-detect a client-reachable host (" + reason
+                        + "; detected " + (host == null ? "no local IPv4 address" : host)
+                        + "); forward resource-pack.port (" + port + ") to this server");
+            }
             // Tell the admin which address we picked: a wrong guess here disconnects every
             // remote player, so it must be obvious from the startup log.
-            boolean autoDetected = (configuredHost == null || configuredHost.isBlank())
-                    && (bindIp == null || bindIp.isBlank() || isUnreachableHost(bindIp.trim()));
             if (autoDetected && host != null) {
-                plugin.getLogger().info("resource-pack.host is not set; auto-detected client-reachable host "
-                        + host + ". Set resource-pack.host explicitly if clients cannot reach it.");
+                if (isPrivateIpv4(host)) {
+                    plugin.getLogger().warning("resource-pack.host is not set; auto-detected private host "
+                            + host + " (LAN clients only). Remote clients cannot reach it: set resource-pack.host"
+                            + " to a public address and forward resource-pack.port (" + port
+                            + "), or set resource-pack.require-explicit-host: true to disable the pack instead.");
+                } else {
+                    plugin.getLogger().info("resource-pack.host is not set; auto-detected host "
+                            + host + ". Set resource-pack.host explicitly if clients cannot reach it.");
+                }
             }
             uri = resolveAdvertisedUri(host, port, bindIp);
         } catch (IllegalArgumentException e) {
@@ -170,6 +192,44 @@ public final class PackManager implements Listener {
         String bind = bindIp == null ? "" : bindIp.trim();
         if (!bind.isEmpty() && !isUnreachableHost(bind)) return bind;
         return pickReachableHost(detected);
+    }
+
+    /** True when the advertised host would have to come from local interface auto-detection. */
+    static boolean isAutoDetected(String configuredHost, String bindIp) {
+        String configured = configuredHost == null ? "" : configuredHost.trim();
+        String bind = bindIp == null ? "" : bindIp.trim();
+        return configured.isEmpty() && (bind.isEmpty() || isUnreachableHost(bind));
+    }
+
+    /**
+     * Refuses auto-detection in container runtimes (whose interfaces are private bridge addresses
+     * unreachable by external clients) or when strict host handling is configured. An explicitly
+     * configured host or reachable bind IP is still honored.
+     */
+    static boolean requiresExplicitHost(boolean autoDetected, boolean containerized, boolean strictConfig) {
+        return autoDetected && (containerized || strictConfig);
+    }
+
+    /** True for RFC1918 private IPv4 addresses (site-local, not publicly routable). */
+    static boolean isPrivateIpv4(String host) {
+        return ipv4Priority(host) == 0;
+    }
+
+    /** Detects container runtimes (Docker/Podman/containerd/LXC/Kubernetes) via standard markers. */
+    static boolean isContainerEnvironment() {
+        if (Files.exists(Path.of("/.dockerenv")) || Files.exists(Path.of("/run/.containerenv"))) return true;
+        if (hasContainerCgroup()) return true;
+        String container = System.getenv("container");
+        if (container != null && !container.isBlank()) return true;
+        return System.getenv("KUBERNETES_SERVICE_HOST") != null;
+    }
+
+    private static boolean hasContainerCgroup() {
+        try (var lines = Files.lines(Path.of("/proc/self/cgroup"))) {
+            return lines.anyMatch(line -> CONTAINER_CGROUP.matcher(line).find());
+        } catch (IOException | SecurityException ignored) {
+            return false;
+        }
     }
 
     /**
