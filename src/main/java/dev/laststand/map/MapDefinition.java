@@ -54,6 +54,7 @@ public final class MapDefinition {
     private final SpawnSurface playerSurface;
     private final List<MapRegion> regions;
     private final MapBase base;
+    private final List<MapObject> objects;
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
                          double coreReach, BlockPos playerSpawn, float playerYaw,
@@ -63,7 +64,7 @@ public final class MapDefinition {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, new SpawnSurface(2, 6, 6),
                 List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
-                List.<MapRegion>of(), MapBase.defaults());
+                List.<MapRegion>of(), MapBase.defaults(), List.of());
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -74,7 +75,7 @@ public final class MapDefinition {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, playerSurface,
                 List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
-                List.<MapRegion>of(), MapBase.defaults());
+                List.<MapRegion>of(), MapBase.defaults(), List.of());
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -83,7 +84,7 @@ public final class MapDefinition {
                          Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
                          BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface,
                          List<PlayerSpawn> playerSpawns, PlayerSpawnStrategy playerSpawnStrategy,
-                         List<MapRegion> regions, MapBase base) {
+                         List<MapRegion> regions, MapBase base, List<MapObject> objects) {
         if (playerSpawns == null || playerSpawns.isEmpty()) {
             throw new IllegalArgumentException("at least one player spawn is required");
         }
@@ -107,6 +108,7 @@ public final class MapDefinition {
         this.sourceFile = sourceFile;
         this.regions = List.copyOf(regions == null ? List.of() : regions);
         this.base = base == null ? MapBase.defaults() : base;
+        this.objects = List.copyOf(objects == null ? List.of() : objects);
     }
 
     public static MapDefinition load(File file) {
@@ -155,6 +157,12 @@ public final class MapDefinition {
         MapBase base = readBase(cfg, id, bounds, core);
         Cuboid basePad = base.noBuildPadAround(core);
         if (basePad != null) noBuild.add(basePad);
+        List<MapObject> objects = readObjects(cfg, id, bounds);
+        for (MapObject obj : objects) {
+            if (obj.noBuildPad() > 0) {
+                noBuild.add(Cuboid.around(obj.at(), obj.noBuildPad(), obj.at().y(), obj.at().y() + 2));
+            }
+        }
 
         BlockPos ammoBox = cfg.get("objectives.ammo-box.at") != null
                 ? pos(cfg.get("objectives.ammo-box.at"), "objectives.ammo-box.at", id)
@@ -164,7 +172,7 @@ public final class MapDefinition {
 
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
                 groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface,
-                playerSpawns, playerSpawnStrategy, regions, base);
+                playerSpawns, playerSpawnStrategy, regions, base, objects);
     }
 
     record LoadedSpawns(List<PlayerSpawn> spawns, PlayerSpawnStrategy strategy, SpawnSurface surface) {}
@@ -359,6 +367,45 @@ public final class MapDefinition {
         return regions;
     }
 
+    /** Reads the optional {@code objects:} list; empty when absent. Type-agnostic: no per-type logic here. */
+    static List<MapObject> readObjects(YamlConfiguration cfg, String id, Cuboid bounds) {
+        List<?> raw = cfg.getList("objects");
+        if (raw == null || raw.isEmpty()) return List.of();
+        List<MapObject> objects = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < raw.size(); i++) {
+            if (!(raw.get(i) instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("map " + id + ": objects[" + i + "] must be a map");
+            }
+            Object idRaw = m.get("id");
+            if (!(idRaw instanceof String rawId) || rawId.isBlank()) {
+                throw new IllegalArgumentException("map " + id + ": objects[" + i + "] needs an id");
+            }
+            String oid = rawId.trim();
+            if (!seen.add(oid)) throw new IllegalArgumentException("map " + id + ": duplicate object id '" + oid + "'");
+            Object typeRaw = m.get("type");
+            if (!(typeRaw instanceof String rawType) || rawType.isBlank()) {
+                throw new IllegalArgumentException("map " + id + ": object '" + oid + "' needs a type");
+            }
+            String type = rawType.trim();
+            BlockPos at = pos(m.get("location"), "objects[" + i + "].location", id);
+            requireInBounds(bounds, at, "objects[" + i + "].location", id);
+            int noBuildPad = num(m.get("no-build-pad"), 1).intValue();
+            Map<String, Object> settings = new LinkedHashMap<>();
+            if (m.get("settings") instanceof Map<?, ?> s) {
+                for (Map.Entry<?, ?> e : s.entrySet()) {
+                    String key = String.valueOf(e.getKey()).trim();
+                    if (key.isBlank()) {
+                        throw new IllegalArgumentException("map " + id + ": object '" + oid + "' has a blank settings key");
+                    }
+                    settings.put(key, e.getValue());
+                }
+            }
+            objects.add(new MapObject(oid, type, at, noBuildPad, settings));
+        }
+        return objects;
+    }
+
     /** Reads the optional {@code base:} section; defaults when absent. */
     static MapBase readBase(YamlConfiguration cfg, String id, Cuboid bounds, BlockPos core) {
         if (!(cfg.get("base") instanceof ConfigurationSection sec)) return MapBase.defaults();
@@ -486,6 +533,14 @@ public final class MapDefinition {
     public List<MapRegion> regions() { return regions; }
     /** Base (shop/core) metadata; defaults when the map has no {@code base:} key. */
     public MapBase base() { return base; }
+    /** Interactive objects declared under {@code objects:}; empty when the map has none. */
+    public List<MapObject> objects() { return objects; }
+    /** Objects of one gameplay-system type, for systems that own that type's behavior. */
+    public List<MapObject> objectsOfType(String type) {
+        List<MapObject> out = new ArrayList<>();
+        for (MapObject o : objects) if (o.type().equalsIgnoreCase(type)) out.add(o);
+        return out;
+    }
     public List<Cuboid> noBuild() { return noBuild; }
     public Map<Material, Integer> buildMaterials() { return buildMaterials; }
     public int maxHeight() { return maxHeight; }
