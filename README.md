@@ -46,6 +46,16 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 
 The old flat config keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, `map-presets`) and the old `/laststand setup`, `testmap`, `firstmap`, `subwaymap` and `wall` commands are no longer part of the current model/commands. Maps are the source of truth.
 
+### Resource pack hosting
+
+Last Stand builds and self-hosts `laststand-resource-pack.zip` over HTTP on `resource-pack.port` (`34367` by default) and pushes it as a required pack. The advertised URL must be reachable from the **client's** network, not just the server's interfaces:
+
+- **LAN server:** with `resource-pack.host: ""`, the plugin auto-detects a local IPv4 address and logs it. This only works for clients on the same LAN; a private address in the startup log is not reachable from the internet.
+- **Container / NAT / port-forwarded server:** set `resource-pack.host` to the public hostname or IP clients use to join, and forward or reverse-proxy `resource-pack.port` to the server. The pack needs its own HTTP port and cannot share the Minecraft port. Verify from outside the server network with `curl -I http://<host>:<port>/laststand-resource-pack.zip` and compare `Content-Length` and the SHA-1 with the `[LastStand] Resource pack served at ...` startup line.
+- **Strict host handling:** in container runtimes (Docker/Podman/containerd/LXC/Kubernetes), auto-detection is refused and the pack is disabled at startup with a clear error until `resource-pack.host` is set, so no required pack URL can fail for every remote player. Set `resource-pack.require-explicit-host: true` to apply the same strictness on non-container hosts behind NAT.
+
+If your platform only exposes the game port, either expose the pack port or set `resource-pack.enabled: false` (custom models, fonts and the fog post-effect fall back to vanilla/particles).
+
 ## Building from source
 
 Build and test with the Gradle wrapper from the repository root:
@@ -104,7 +114,7 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | Match | `match.nights`, `match.day-seconds`, `match.night-base-seconds`, `match.night-growth-seconds`, `match.night-max-seconds`, `match.night-spawn-delay-seconds`, `match.shop-health`, `match.shop-hit`, `match.max-alive`, `match.revive-seconds`, `match.bleed-seconds` |
 | Stragglers/building/instructions | `stragglers.glow-seconds`, `stragglers.remove-seconds`, `building.pieces`, `instructions.first-join`, `instructions.dawn-tips` |
 | Boss/shop/modifiers/advancements/hud | `boss.scale`, `shop.range`, `shop.night-bonus`, `modifiers.enabled`, `modifiers.from-night`, `advancements.enabled`, `advancements.vanilla`, `hud.boss-bar`, `hud.sidebar`, `hud.tab`, `hud.notices` |
-| Zombies/resource pack/ammo | `zombies.disabled`, `zombies.spawn-animation-ticks`, `zombies.step-height`, `resource-pack.enabled`, `resource-pack.port`, `resource-pack.host`, `ammo.box.capacity`, `ammo.box.refill-seconds`, `ammo.box.range`, `ammo.box.price-per-unit`, `ammo.box.min-lot` |
+| Zombies/resource pack/ammo | `zombies.disabled`, `zombies.spawn-animation-ticks`, `zombies.step-height`, `resource-pack.enabled`, `resource-pack.port`, `resource-pack.host`, `resource-pack.require-explicit-host`, `ammo.box.capacity`, `ammo.box.refill-seconds`, `ammo.box.range`, `ammo.box.price-per-unit`, `ammo.box.min-lot` |
 | Utilities | `utilities.models`, `utilities.sentry.*`, `utilities.tripmine.*`, `utilities.floodlight.*` |
 | Weapons | `weapons.model-effects`, `weapons.grenade-launcher.*`, `weapons.m203.*`, `weapons.flamethrower.*`, `weapons.m9.*`, `weapons.m1911.*`, `weapons.skorpion.*` |
 

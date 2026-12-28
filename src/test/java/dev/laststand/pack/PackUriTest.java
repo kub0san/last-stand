@@ -6,8 +6,10 @@ import java.net.URI;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Regression: an automatically advertised resource-pack URL must never point at a
@@ -132,5 +134,43 @@ class PackUriTest {
         // Nothing local at all: last-resort wildcard bind.
         assertEquals("0.0.0.0", PackManager.chooseBindHost(
                 "136.158.60.75", "", List.of()));
+    }
+
+    @Test
+    void autoDetectionIsUsedOnlyWhenHostAndBindAreUnsetOrLoopback() {
+        assertTrue(PackManager.isAutoDetected("", "0.0.0.0"));
+        assertTrue(PackManager.isAutoDetected(null, "127.0.0.1"));
+        assertTrue(PackManager.isAutoDetected("  ", ""));
+        assertFalse(PackManager.isAutoDetected("play.example.com", "0.0.0.0"));
+        assertFalse(PackManager.isAutoDetected("", "10.0.0.5"));
+    }
+
+    @Test
+    void containerOrStrictConfigRefusesAutoDetection() {
+        assertTrue(PackManager.requiresExplicitHost(true, true, false),
+                "containers must not auto-advertise private bridge addresses");
+        assertTrue(PackManager.requiresExplicitHost(true, false, true),
+                "strict mode must refuse auto-detection on NATed hosts");
+        assertFalse(PackManager.requiresExplicitHost(true, false, false),
+                "LAN hosts still allow auto-detection");
+    }
+
+    @Test
+    void explicitHostOrBindBypassesStrictHostRequirement() {
+        assertFalse(PackManager.requiresExplicitHost(
+                PackManager.isAutoDetected("play.example.com", "0.0.0.0"), true, true));
+        assertFalse(PackManager.requiresExplicitHost(
+                PackManager.isAutoDetected("", "203.0.113.9"), true, true));
+    }
+
+    @Test
+    void privateIpv4DetectionCoversRfc1918Only() {
+        assertTrue(PackManager.isPrivateIpv4("10.0.0.5"));
+        assertTrue(PackManager.isPrivateIpv4("172.18.0.14"));
+        assertTrue(PackManager.isPrivateIpv4("192.168.1.50"));
+        assertFalse(PackManager.isPrivateIpv4("203.0.113.9"));
+        assertFalse(PackManager.isPrivateIpv4("127.0.0.1"));
+        assertFalse(PackManager.isPrivateIpv4("169.254.3.4"));
+        assertFalse(PackManager.isPrivateIpv4("play.example.com"));
     }
 }

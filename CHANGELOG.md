@@ -20,6 +20,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - `/laststand zombies clear` no longer stalls a running night (#107): bulk removal now reports each wave-owned removal to the WaveDirector, so a cleared assault can complete and the night can advance (or end) instead of hanging forever.
 - Straggler culling no longer throws `ConcurrentModificationException` (#109): `cullStragglers()` iterates a snapshot of the live zombie collection instead of the live view that `forget()` mutates.
 - `/laststand zombies spawn` now reports how many zombies were actually spawned (#113): it counts real `ZombieSpawner.spawn()` results and says "no eligible spawn group or safe surface" instead of a false success when zero were created.
+- Required resource pack no longer advertises an unreachable private container address (#114): auto-detection is refused in container runtimes (Docker/Podman/containerd/LXC/Kubernetes) and when `resource-pack.require-explicit-host: true`, disabling the pack at startup with a clear error instead of sending remote clients a required pack that fails to download. Private auto-detection on non-container hosts now logs a LAN-only warning, and the README documents setting `resource-pack.host` and forwarding `resource-pack.port`.
 
 ### Added
 
