@@ -343,6 +343,9 @@ public final class Game implements ZombieHooks {
         zombies.clear();
         arena.removePlaced();
         if (utilities != null) utilities.clear();
+        // Map-defined base health (map.yml base:) overrides the configured default for this match.
+        var base = arena.definition().base();
+        if (base.hasHealthOverride()) match.setShopMax(base.health());
         match.start();
         ready.clear();
         savedAmmo.clear();

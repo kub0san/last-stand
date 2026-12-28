@@ -53,6 +53,7 @@ public final class MapDefinition {
     private final float ammoBoxYaw;
     private final SpawnSurface playerSurface;
     private final List<MapRegion> regions;
+    private final MapBase base;
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
                          double coreReach, BlockPos playerSpawn, float playerYaw,
@@ -62,7 +63,7 @@ public final class MapDefinition {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, new SpawnSurface(2, 6, 6),
                 List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
-                List.<MapRegion>of());
+                List.<MapRegion>of(), MapBase.defaults());
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -72,7 +73,8 @@ public final class MapDefinition {
                          BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface) {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, playerSurface,
-                List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD, List.of());
+                List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
+                List.<MapRegion>of(), MapBase.defaults());
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -81,7 +83,7 @@ public final class MapDefinition {
                          Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
                          BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface,
                          List<PlayerSpawn> playerSpawns, PlayerSpawnStrategy playerSpawnStrategy,
-                         List<MapRegion> regions) {
+                         List<MapRegion> regions, MapBase base) {
         if (playerSpawns == null || playerSpawns.isEmpty()) {
             throw new IllegalArgumentException("at least one player spawn is required");
         }
@@ -104,6 +106,7 @@ public final class MapDefinition {
         this.maxHeight = maxHeight;
         this.sourceFile = sourceFile;
         this.regions = List.copyOf(regions == null ? List.of() : regions);
+        this.base = base == null ? MapBase.defaults() : base;
     }
 
     public static MapDefinition load(File file) {
@@ -149,6 +152,9 @@ public final class MapDefinition {
         Map<Material, Integer> materials = readMaterials(cfg, id);
         int maxHeight = cfg.getInt("build.max-height", bounds.max().y());
         List<MapRegion> regions = readRegions(cfg, id, bounds);
+        MapBase base = readBase(cfg, id, bounds, core);
+        Cuboid basePad = base.noBuildPadAround(core);
+        if (basePad != null) noBuild.add(basePad);
 
         BlockPos ammoBox = cfg.get("objectives.ammo-box.at") != null
                 ? pos(cfg.get("objectives.ammo-box.at"), "objectives.ammo-box.at", id)
@@ -158,7 +164,7 @@ public final class MapDefinition {
 
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
                 groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface,
-                playerSpawns, playerSpawnStrategy, regions);
+                playerSpawns, playerSpawnStrategy, regions, base);
     }
 
     record LoadedSpawns(List<PlayerSpawn> spawns, PlayerSpawnStrategy strategy, SpawnSurface surface) {}
@@ -353,6 +359,24 @@ public final class MapDefinition {
         return regions;
     }
 
+    /** Reads the optional {@code base:} section; defaults when absent. */
+    static MapBase readBase(YamlConfiguration cfg, String id, Cuboid bounds, BlockPos core) {
+        if (!(cfg.get("base") instanceof ConfigurationSection sec)) return MapBase.defaults();
+        int health = sec.getInt("health", -1);
+        if (health == 0 || health < -1) {
+            throw new IllegalArgumentException("map " + id + ": base.health must be positive (or omitted for the configured default)");
+        }
+        int repairRadius = sec.getInt("repair-radius", 0);
+        int noBuildPad = sec.getInt("no-build-pad", 0);
+        MapBase base = new MapBase(health, repairRadius, noBuildPad);
+        Cuboid pad = base.noBuildPadAround(core);
+        if (pad != null && (pad.min().x() < bounds.min().x() || pad.max().x() > bounds.max().x()
+                || pad.min().z() < bounds.min().z() || pad.max().z() > bounds.max().z())) {
+            throw new IllegalArgumentException("map " + id + ": base.no-build-pad exceeds map bounds");
+        }
+        return base;
+    }
+
     private static List<Cuboid> readNoBuild(YamlConfiguration cfg, String id, Cuboid bounds,
                                         List<SpawnGroup> groups, List<PlayerSpawn> playerSpawns, SpawnSurface playerSurface) {
         List<Cuboid> out = new ArrayList<>();
@@ -460,6 +484,8 @@ public final class MapDefinition {
     public List<SpawnGroup> spawnGroups() { return spawnGroups; }
     /** Optional descriptive regions; empty when the map has no {@code regions:} key. */
     public List<MapRegion> regions() { return regions; }
+    /** Base (shop/core) metadata; defaults when the map has no {@code base:} key. */
+    public MapBase base() { return base; }
     public List<Cuboid> noBuild() { return noBuild; }
     public Map<Material, Integer> buildMaterials() { return buildMaterials; }
     public int maxHeight() { return maxHeight; }
