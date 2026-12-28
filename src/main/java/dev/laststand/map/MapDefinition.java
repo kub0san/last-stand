@@ -55,6 +55,7 @@ public final class MapDefinition {
     private final List<MapRegion> regions;
     private final MapBase base;
     private final List<MapObject> objects;
+    private final MapEnvironment environment;
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
                          double coreReach, BlockPos playerSpawn, float playerYaw,
@@ -64,7 +65,7 @@ public final class MapDefinition {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, new SpawnSurface(2, 6, 6),
                 List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
-                List.<MapRegion>of(), MapBase.defaults(), List.of());
+                List.<MapRegion>of(), MapBase.defaults(), List.of(), MapEnvironment.defaults());
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -75,7 +76,7 @@ public final class MapDefinition {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, playerSurface,
                 List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
-                List.<MapRegion>of(), MapBase.defaults(), List.of());
+                List.<MapRegion>of(), MapBase.defaults(), List.of(), MapEnvironment.defaults());
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -84,7 +85,8 @@ public final class MapDefinition {
                          Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
                          BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface,
                          List<PlayerSpawn> playerSpawns, PlayerSpawnStrategy playerSpawnStrategy,
-                         List<MapRegion> regions, MapBase base, List<MapObject> objects) {
+                         List<MapRegion> regions, MapBase base, List<MapObject> objects,
+                         MapEnvironment environment) {
         if (playerSpawns == null || playerSpawns.isEmpty()) {
             throw new IllegalArgumentException("at least one player spawn is required");
         }
@@ -109,6 +111,7 @@ public final class MapDefinition {
         this.regions = List.copyOf(regions == null ? List.of() : regions);
         this.base = base == null ? MapBase.defaults() : base;
         this.objects = List.copyOf(objects == null ? List.of() : objects);
+        this.environment = environment == null ? MapEnvironment.defaults() : environment;
     }
 
     public static MapDefinition load(File file) {
@@ -172,7 +175,7 @@ public final class MapDefinition {
 
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
                 groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface,
-                playerSpawns, playerSpawnStrategy, regions, base, objects);
+                playerSpawns, playerSpawnStrategy, regions, base, objects, readEnvironment(cfg, id));
     }
 
     record LoadedSpawns(List<PlayerSpawn> spawns, PlayerSpawnStrategy strategy, SpawnSurface surface) {}
@@ -367,6 +370,23 @@ public final class MapDefinition {
         return regions;
     }
 
+    /** Reads the optional {@code environment:} section; defaults when absent. */
+    static MapEnvironment readEnvironment(YamlConfiguration cfg, String id) {
+        if (!(cfg.get("environment") instanceof ConfigurationSection sec)) return MapEnvironment.defaults();
+        int timeOffset = sec.getInt("time-offset", 0);
+        String weatherRaw = sec.getString("weather", "CLEAR").trim().toUpperCase(Locale.ROOT);
+        MapEnvironment.Weather weather;
+        try {
+            weather = MapEnvironment.Weather.valueOf(weatherRaw);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("map " + id + ": unknown environment.weather '" + weatherRaw + "'");
+        }
+        String fog = sec.getString("fog");
+        List<String> sounds = sec.getStringList("ambient-sounds");
+        int ambientRange = sec.getInt("ambient-range", MapEnvironment.DEFAULT_AMBIENT_RANGE);
+        return new MapEnvironment(timeOffset, weather, fog, sounds, ambientRange);
+    }
+
     /** Reads the optional {@code objects:} list; empty when absent. Type-agnostic: no per-type logic here. */
     static List<MapObject> readObjects(YamlConfiguration cfg, String id, Cuboid bounds) {
         List<?> raw = cfg.getList("objects");
@@ -541,6 +561,8 @@ public final class MapDefinition {
         for (MapObject o : objects) if (o.type().equalsIgnoreCase(type)) out.add(o);
         return out;
     }
+    /** Per-map environment/atmosphere settings; defaults when the map has no {@code environment:} key. */
+    public MapEnvironment environment() { return environment; }
     public List<Cuboid> noBuild() { return noBuild; }
     public Map<Material, Integer> buildMaterials() { return buildMaterials; }
     public int maxHeight() { return maxHeight; }

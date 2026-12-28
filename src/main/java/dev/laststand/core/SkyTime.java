@@ -16,4 +16,9 @@ public final class SkyTime {
         if (ticks <= 0) return to;
         return from + (to - from) * Math.clamp(tick, 0, ticks) / ticks;
     }
+
+    /** Applies a map's sky-time offset, wrapping into 0..23999. */
+    public static int offset(int time, int offset) {
+        return Math.floorMod(time + offset, 24000);
+    }
 }

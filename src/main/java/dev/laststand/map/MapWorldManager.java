@@ -66,6 +66,7 @@ public final class MapWorldManager implements MapWorldProvider {
         if (existing != null) {
             requireOwnership(def, existing.getWorldFolder());
             lockDown(existing);
+            applyEnvironment(existing, def);
             return existing;
         }
 
@@ -95,7 +96,19 @@ public final class MapWorldManager implements MapWorldProvider {
         // Marker must be on the actual folder Bukkit created/loaded.
         writeOwnershipMarker(def, world.getWorldFolder());
         lockDown(world);
+        applyEnvironment(world, def);
         return world;
+    }
+
+    /** Applies fixed map weather and initial sky time after lockDown freezes time and weather. */
+    static void applyEnvironment(World world, MapDefinition def) {
+        MapEnvironment env = def.environment();
+        switch (env.weather()) {
+            case RAIN -> { world.setStorm(true); world.setThundering(false); }
+            case THUNDER -> { world.setStorm(true); world.setThundering(true); }
+            case CLEAR -> { world.setStorm(false); world.setThundering(false); }
+        }
+        world.setTime(dev.laststand.core.SkyTime.offset(dev.laststand.core.SkyTime.DAY, env.timeOffset()));
     }
 
     /** Builds a simple flat floor for a fresh void test world so spawn points are usable. */

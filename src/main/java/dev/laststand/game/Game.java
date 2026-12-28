@@ -366,7 +366,8 @@ public final class Game implements ZombieHooks {
         granted.addAll(players.keySet()); // the start cash below counts as their grant
         modifier = Modifier.NONE;
         players.values().forEach(p -> p.give(kit()));
-        arena.world().setTime(1000);
+        envTimeOffset = arena.definition().environment().timeOffset();
+        worldTime(SkyTime.DAY);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::second, 20, 20);
         announce("Night 1 is coming", "Build your defenses");
         hud.update(state());
@@ -586,7 +587,7 @@ public final class Game implements ZombieHooks {
         specialWalkerQueue.addAll(SpecialMix.apply(match.night(), totalWalkers, disabledTypes(), random));
         players.values().forEach(p -> closeShop(p.player));
         ready.clear();
-        fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> arena.world().setTime(SkyTime.NIGHT));
+        fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> worldTime(SkyTime.NIGHT));
         announce("Night " + match.night(), "Assault 1/" + totalAssaults + " — " + AssaultPlan.totalZombies(match.night(), players.size(), modifier) + " zombies"
                 + (modifier == Modifier.NONE ? "" : " (" + modifier.title + ")"));
         applyFog();
@@ -603,7 +604,7 @@ public final class Game implements ZombieHooks {
         // Zombies are spawned with daylight burning disabled; enable it now so the horde
         // burns visibly instead of being removed before it can burn.
         zombies.setBurnInDay(true);
-        fadeTime(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> arena.world().setTime(SkyTime.DAY));
+        fadeTime(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> worldTime(SkyTime.DAY));
         // Burning removes the horde; this is only a backstop for zombies that could not burn
         // (e.g. stuck underground), well after they should be gone.
         dawnClearTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -640,13 +641,20 @@ public final class Game implements ZombieHooks {
         }
     }
 
+    private int envTimeOffset;
+
+    /** Sets the world clock, shifted by the active map's environment time offset. */
+    private void worldTime(int ticks) {
+        arena.world().setTime(SkyTime.offset(ticks, envTimeOffset));
+    }
+
     /** Fades the world clock from one time to another, then runs the completion step. */
     private void fadeTime(int from, int to, int ticks, Runnable done) {
         cancelFades();
         int[] elapsed = {0};
         skyTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             elapsed[0]++;
-            arena.world().setTime(SkyTime.at(elapsed[0], ticks, from, to));
+            worldTime(SkyTime.at(elapsed[0], ticks, from, to));
             if (elapsed[0] >= ticks) {
                 skyTask.cancel();
                 skyTask = null;
