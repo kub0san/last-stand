@@ -67,4 +67,12 @@ class CommandTreeTest {
         assertNotNull(manager.resolve("test", "night"));
         assertEquals("debug", manager.resolve("test").get(0).name());
     }
+
+    @Test
+    void mapsEditGroupCarriesAuthoringAndPreviewSubcommands() {
+        CommandNode edit = manager.resolve("maps", "edit").get(1);
+        List<String> children = edit.children().stream().map(CommandNode::name).toList();
+        assertTrue(children.containsAll(List.of("set-core", "add-spawn", "remove-spawn",
+                "add-region", "remove-region", "preview")));
+    }
 }
