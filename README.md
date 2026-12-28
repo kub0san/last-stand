@@ -88,14 +88,14 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | `/laststand match modifier <none\|fog\|swarm\|climbers>` | Force tonight's night modifier (day only; refused when `modifiers.enabled` is false) |
 | `/laststand zombies spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
 | `/laststand zombies clear` | Remove all live zombies |
-| `/laststand maps list\|info\|select\|reload\|validate\|regenerate [args]` | Manage data-driven maps (`info`/`validate` take an id, `select` takes an id) |
+| `/laststand maps list\|info\|select\|reload\|validate\|regenerate\|edit [args]` | Manage data-driven maps (`info`/`validate` take an id, `select` takes an id; `edit` provides authoring + preview subcommands) |
 | `/laststand arena ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
 | `/laststand arena reset` | Remove zombies and all player-placed blocks (lobby only) |
 | `/laststand arena regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
 | `/laststand debug <status\|ammobox\|item\|zombie\|map\|night\|shop\|modifier\|reset> [args]` | Diagnostics and deterministic test hooks (alias `/laststand test`): `item <weapon> [ammo] [player]` gives a gun with clamped magazine/reserve (player name required from console), `zombie <type> [count]` spawns variants, `map <id>` switches maps, `night [n]` starts night `n` or toggles day/night, `shop <item>` simulates a purchase without a player, `modifier <none\|fog\|swarm\|climbers\|roll>` forces or rolls tonight's modifier, `reset` stops and clears match state, zombies, blocks and utilities |
 | `/laststand help [topic]` | List the subcommands/topics you can use, or show one |
 
-`/laststand maps` subcommands: `list`, `info <id>`, `select <id>`, `reload`, `validate <id>`, and `regenerate` (restore/soft-reset the active map). Map selection/reload/validate/regenerate are admin actions; selecting a map or regenerating requires the lobby. Maps are loaded from `maps/<id>/map.yml`; `/laststand maps select` changes `active-map`. There are no map-preset overwrite commands — edit the map file or select another map.
+`/laststand maps` subcommands: `list`, `info <id>`, `select <id>`, `reload`, `validate <id>`, `regenerate` (restore/soft-reset the active map), and `edit <subcommand> <id>` for admin authoring: `set-core`, `add-spawn` (your position + facing), `remove-spawn <index>`, `add-region <region> [radius]`, `remove-region <region>`, and `preview [seconds]` (particle wireframe of bounds, spawns, regions; 1–60 s). Position-based edits use your current location; every edit validates the resulting definition before replacing `map.yml` and then reloads map definitions. Edits use a full YAML rewrite, so comments and formatting are not preserved. Map selection/reload/validate/regenerate/edit are admin actions; selecting a map or regenerating requires the lobby. Maps are loaded from `maps/<id>/map.yml`; `/laststand maps select` changes `active-map`. There are no map-preset overwrite commands — edit the map file or select another map.
 
 ## Permissions
 

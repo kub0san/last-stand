@@ -222,6 +222,7 @@ public final class LastStandPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (worlds != null) worlds.stopPreviews();
         if (bandages != null) bandages.clearAll();
         if (buildPieces != null) buildPieces.stop();
         if (packets != null) {

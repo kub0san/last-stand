@@ -1,5 +1,6 @@
 package dev.laststand.command.commands;
 
+import dev.laststand.command.CommandContext;
 import dev.laststand.command.CommandDeps;
 import dev.laststand.command.CommandMessages;
 import dev.laststand.command.CommandNode;
@@ -7,9 +8,12 @@ import dev.laststand.command.CommandPermission;
 import dev.laststand.command.argument.ArgumentTypes;
 import dev.laststand.map.MapDefinition;
 import dev.laststand.map.MapDefinition.SpawnSurface;
+import dev.laststand.map.MapEditor;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.kyori.adventure.text.Component;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -27,6 +31,7 @@ public final class MapCommands {
                 .child(reload(d))
                 .child(validate(d))
                 .child(regenerate(d))
+                .child(edit(d))
                 .build();
     }
 
@@ -125,6 +130,154 @@ public final class MapCommands {
                     else ctx.error(result);
                 })
                 .build();
+    }
+
+    // ---- authoring / preview ----
+
+    private static CommandNode edit(CommandDeps d) {
+        return CommandNode.builder("edit")
+                .description("Author map definitions from your location (full YAML rewrite: comments are not kept)")
+                .child(editSetCore(d))
+                .child(editAddSpawn(d))
+                .child(editRemoveSpawn(d))
+                .child(editAddRegion(d))
+                .child(editRemoveRegion(d))
+                .child(editPreview(d))
+                .build();
+    }
+
+    private static CommandNode editSetCore(CommandDeps d) {
+        return CommandNode.builder("set-core")
+                .description("Set the core to your current position")
+                .playerOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .handler(ctx -> {
+                    var p = ctx.requirePlayer();
+                    var at = blockPos(p.getLocation());
+                    editMap(d, ctx, ctx.args().getString("id"), "set-core " + at,
+                            yaml -> MapEditor.setCore(yaml, at));
+                })
+                .build();
+    }
+
+    private static CommandNode editAddSpawn(CommandDeps d) {
+        return CommandNode.builder("add-spawn")
+                .description("Add a player spawn at your position and facing")
+                .playerOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .handler(ctx -> {
+                    var p = ctx.requirePlayer();
+                    var loc = p.getLocation();
+                    var at = blockPos(loc);
+                    editMap(d, ctx, ctx.args().getString("id"), "add-spawn " + at,
+                            yaml -> MapEditor.addSpawn(yaml, at, loc.getYaw(), loc.getPitch()));
+                })
+                .build();
+    }
+
+    private static CommandNode editRemoveSpawn(CommandDeps d) {
+        return CommandNode.builder("remove-spawn")
+                .description("Remove a player spawn by 0-based index")
+                .arg("id", ArgumentTypes.mapId())
+                .arg("index", ArgumentTypes.integer(0, 255))
+                .handler(ctx -> {
+                    int index = ctx.args().getInt("index");
+                    editMap(d, ctx, ctx.args().getString("id"), "remove-spawn " + index,
+                            yaml -> MapEditor.removeSpawn(yaml, index));
+                })
+                .build();
+    }
+
+    private static CommandNode editAddRegion(CommandDeps d) {
+        return CommandNode.builder("add-region")
+                .description("Add a cube region centered on your position")
+                .playerOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .arg("region", ArgumentTypes.identifier())
+                .arg("radius", ArgumentTypes.integer(0, 128), true)
+                .handler(ctx -> {
+                    int r = ctx.args().has("radius") ? ctx.args().getInt("radius") : 5;
+                    var c = blockPos(ctx.requirePlayer().getLocation());
+                    var bounds = new dev.laststand.core.Cuboid(
+                            new dev.laststand.core.BlockPos(c.x() - r, c.y() - r, c.z() - r),
+                            new dev.laststand.core.BlockPos(c.x() + r, c.y() + r, c.z() + r));
+                    String rid = ctx.args().getString("region");
+                    var region = new dev.laststand.map.MapRegion(rid, bounds, Set.of(), Map.of());
+                    editMap(d, ctx, ctx.args().getString("id"), "add-region " + rid,
+                            yaml -> MapEditor.addRegion(yaml, region));
+                })
+                .build();
+    }
+
+    private static CommandNode editRemoveRegion(CommandDeps d) {
+        return CommandNode.builder("remove-region")
+                .description("Remove a region by id")
+                .arg("id", ArgumentTypes.mapId())
+                .arg("region", ArgumentTypes.identifier())
+                .handler(ctx -> {
+                    String rid = ctx.args().getString("region");
+                    editMap(d, ctx, ctx.args().getString("id"), "remove-region " + rid,
+                            yaml -> MapEditor.removeRegion(yaml, rid));
+                })
+                .build();
+    }
+
+    private static CommandNode editPreview(CommandDeps d) {
+        return CommandNode.builder("preview")
+                .description("Show a particle wireframe of bounds, spawns and regions")
+                .playerOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .arg("seconds", ArgumentTypes.integer(1, 60), true)
+                .handler(ctx -> {
+                    String id = ctx.args().getString("id");
+                    int seconds = ctx.args().has("seconds") ? ctx.args().getInt("seconds") : 15;
+                    try {
+                        MapDefinition def = MapDefinition.load(new File(d.worlds().mapDir(id), "map.yml"));
+                        d.worlds().preview().start(ctx.requirePlayer(), def, seconds);
+                        ctx.success("Previewing " + id + " for " + seconds + " seconds");
+                    } catch (Exception e) {
+                        ctx.error("Could not preview " + id + ": " + e.getMessage());
+                    }
+                })
+                .build();
+    }
+
+    /**
+     * Applies one YAML edit, validates the result before touching map.yml, then reloads map definitions.
+     * Follows the full-rewrite policy documented on {@link MapEditor}.
+     */
+    private static void editMap(CommandDeps d, CommandContext ctx, String id, String label,
+                                java.util.function.Function<String, String> transform) {
+        File file = new File(d.worlds().mapDir(id), "map.yml");
+        if (!file.isFile()) {
+            ctx.error("Map config not found: " + file);
+            return;
+        }
+        File temp = null;
+        try {
+            String edited = transform.apply(java.nio.file.Files.readString(file.toPath(), java.nio.charset.StandardCharsets.UTF_8));
+            temp = File.createTempFile("laststand-map-", ".yml", file.getParentFile());
+            java.nio.file.Files.writeString(temp.toPath(), edited, java.nio.charset.StandardCharsets.UTF_8);
+            MapDefinition def = MapDefinition.load(temp);
+            List<String> problems = validate(d, def).stream()
+                    .filter(p -> !p.startsWith("warning:")).toList();
+            if (!problems.isEmpty()) {
+                ctx.error("Edit refused: invalid map definition");
+                problems.forEach(p -> ctx.info(" - " + p));
+                return;
+            }
+            java.nio.file.Files.writeString(file.toPath(), edited, java.nio.charset.StandardCharsets.UTF_8);
+            String reload = d.lifecycle().reloadDefinitions();
+            ctx.success("Edited " + id + ": " + label + " (" + reload + ")");
+        } catch (IllegalArgumentException | java.io.IOException e) {
+            ctx.error("Edit failed: " + e.getMessage());
+        } finally {
+            if (temp != null) temp.delete();
+        }
+    }
+
+    private static dev.laststand.core.BlockPos blockPos(org.bukkit.Location loc) {
+        return new dev.laststand.core.BlockPos(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ());
     }
 
     // ---- result classification ----

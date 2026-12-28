@@ -53,6 +53,14 @@ class TabCompleteTest {
     }
 
     @Test
+    void mapAuthoringSubcommandsComplete() {
+        List<String> sugs = dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"maps", "edit", ""});
+        assertTrue(sugs.containsAll(List.of("set-core", "add-spawn", "remove-spawn",
+                "add-region", "remove-region", "preview")));
+        assertTrue(dispatcher.onTabComplete(player, bukkit, "laststand", new String[]{"maps", "edit", ""}).isEmpty());
+    }
+
+    @Test
     void invalidPathCompletesNothing() {
         assertTrue(dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"match", "frobnicate", ""}).isEmpty());
         assertTrue(dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"nope", ""}).isEmpty());

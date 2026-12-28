@@ -1,0 +1,134 @@
+package dev.laststand.map;
+
+import dev.laststand.core.BlockPos;
+import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+/**
+ * Pure YAML edits for map authoring commands. No Bukkit world access.
+ *
+ * <p><b>Full-rewrite policy:</b> edits are applied to parsed YAML and serialized with
+ * {@link YamlConfiguration#saveToString()}, so comments and original formatting are not
+ * preserved. Callers must validate the result before replacing {@code map.yml} on disk.
+ */
+public final class MapEditor {
+    private MapEditor() {}
+
+    public static String setCore(String yaml, BlockPos at) {
+        YamlConfiguration cfg = load(yaml);
+        cfg.set("objectives.core.at", coords(at));
+        return save(cfg);
+    }
+
+    /** Appends a player spawn, migrating legacy list/single-spawn forms into the map form. */
+    public static String addSpawn(String yaml, BlockPos at, float yaw, float pitch) {
+        YamlConfiguration cfg = load(yaml);
+        List<Object> spawns = readSpawns(cfg);
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("at", coords(at));
+        entry.put("yaw", yaw);
+        entry.put("pitch", pitch);
+        spawns.add(entry);
+        cfg.set("player-spawns", spawnMap(cfg, spawns));
+        cfg.set("player-spawn", null);
+        return save(cfg);
+    }
+
+    /** Removes a player spawn by 0-based index; refuses to remove the last spawn. */
+    public static String removeSpawn(String yaml, int index) {
+        YamlConfiguration cfg = load(yaml);
+        List<Object> spawns = readSpawns(cfg);
+        if (index < 0 || index >= spawns.size()) {
+            throw new IllegalArgumentException("spawn index " + index + " out of range (0.." + (spawns.size() - 1) + ")");
+        }
+        if (spawns.size() == 1) throw new IllegalArgumentException("cannot remove the only player spawn");
+        spawns.remove(index);
+        cfg.set("player-spawns", spawnMap(cfg, spawns));
+        cfg.set("player-spawn", null);
+        return save(cfg);
+    }
+
+    /** Appends a descriptive region to the {@code regions:} list. */
+    public static String addRegion(String yaml, MapRegion region) {
+        YamlConfiguration cfg = load(yaml);
+        List<Map<?, ?>> regions = new ArrayList<>(cfg.getMapList("regions"));
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("id", region.id());
+        entry.put("min", coords(region.bounds().min()));
+        entry.put("max", coords(region.bounds().max()));
+        if (!region.tags().isEmpty()) entry.put("tags", new ArrayList<>(region.tags()));
+        if (!region.properties().isEmpty()) entry.put("properties", new LinkedHashMap<>(region.properties()));
+        regions.add(entry);
+        cfg.set("regions", regions);
+        return save(cfg);
+    }
+
+    /** Removes a region by id; throws when no region has that id. */
+    public static String removeRegion(String yaml, String regionId) {
+        YamlConfiguration cfg = load(yaml);
+        List<Map<?, ?>> regions = new ArrayList<>();
+        boolean found = false;
+        for (Map<?, ?> m : cfg.getMapList("regions")) {
+            if (regionId.equalsIgnoreCase(String.valueOf(m.get("id")))) found = true;
+            else regions.add(m);
+        }
+        if (!found) throw new IllegalArgumentException("unknown region: " + regionId);
+        cfg.set("regions", regions);
+        return save(cfg);
+    }
+
+    private static YamlConfiguration load(String yaml) {
+        return YamlConfiguration.loadConfiguration(new StringReader(yaml));
+    }
+
+    private static String save(YamlConfiguration cfg) {
+        return cfg.saveToString();
+    }
+
+    private static List<Integer> coords(BlockPos at) {
+        return List.of(at.x(), at.y(), at.z());
+    }
+
+    private static List<Object> readSpawns(YamlConfiguration cfg) {
+        List<Object> out = new ArrayList<>();
+        Object raw = cfg.get("player-spawns");
+        if (raw instanceof ConfigurationSection sec) {
+            for (Map<?, ?> m : sec.getMapList("locations")) out.add(normalize(m));
+        } else if (raw instanceof List<?> list) {
+            for (Object o : list) if (o instanceof Map<?, ?> m) out.add(normalize(m));
+        } else if (cfg.get("player-spawn") != null) {
+            out.add(normalize(Map.of("at", cfg.get("player-spawn"))));
+        }
+        return out;
+    }
+
+    private static Map<String, Object> normalize(Map<?, ?> m) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Object at = m.get("at");
+        if (at == null) at = m.get("location");
+        if (at != null) out.put("at", at);
+        if (m.get("yaw") != null) out.put("yaw", m.get("yaw"));
+        if (m.get("pitch") != null) out.put("pitch", m.get("pitch"));
+        return out;
+    }
+
+    private static Map<String, Object> spawnMap(YamlConfiguration cfg, List<Object> spawns) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (cfg.get("player-spawns") instanceof ConfigurationSection sec) {
+            if (sec.get("strategy") != null) out.put("strategy", sec.getString("strategy"));
+            if (sec.get("surface") instanceof ConfigurationSection surface) {
+                out.put("surface", surface.getValues(true));
+            }
+        } else {
+            out.put("strategy", "spread");
+            out.put("surface", Map.of("headroom", 2, "max-rise", 6, "max-drop", 6));
+        }
+        out.put("locations", spawns);
+        return out;
+    }
+}

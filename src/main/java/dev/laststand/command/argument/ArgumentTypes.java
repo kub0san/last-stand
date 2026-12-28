@@ -130,6 +130,27 @@ public final class ArgumentTypes {
         };
     }
 
+    /** A short lowercase identifier such as a region id: [a-z0-9_-], max 32 chars. */
+    public static ArgumentType<String> identifier() {
+        return new ArgumentType<>() {
+            @Override
+            public String parse(CommandContext context, String raw) {
+                String id = raw.trim().toLowerCase(java.util.Locale.ROOT);
+                if (!dev.laststand.map.MapIds.isValid(id)) {
+                    throw new ArgumentParseException(
+                            CommandMessages.error("Invalid identifier '" + raw + "' (use [a-z0-9_-], max 32 chars)"),
+                            context.usage());
+                }
+                return id;
+            }
+
+            @Override
+            public List<String> suggest(CommandContext context, String prefix) {
+                return List.of();
+            }
+        };
+    }
+
     private static String simpleName(Class<?> type) {
         String name = type.getSimpleName();
         return name.isEmpty() ? type.getName() : name;

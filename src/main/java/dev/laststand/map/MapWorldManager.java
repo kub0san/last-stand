@@ -26,12 +26,17 @@ public final class MapWorldManager implements MapWorldProvider {
 
     private final JavaPlugin plugin;
     private final File mapsDir;
+    private final MapPreview preview;
     private PristineRestore restore;
 
     public MapWorldManager(JavaPlugin plugin) {
         this.plugin = plugin;
         this.mapsDir = new File(plugin.getDataFolder(), "maps");
+        this.preview = new MapPreview(plugin);
     }
+
+    public MapPreview preview() { return preview; }
+    public void stopPreviews() { preview.stopAll(); }
 
     @Override
     public String name() { return "paper"; }
