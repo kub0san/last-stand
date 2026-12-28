@@ -31,13 +31,13 @@ public final class MapLifecycle {
     private final Game game;
     private final StateStore store;
     private final MapRegistry registry;
-    private final MapWorldManager worlds;
+    private final MapWorldProvider worlds;
     private final AdvancementLockout lockout;
     private final BuildPieces buildPieces;
     private final LobbyService lobby;
 
     public MapLifecycle(JavaPlugin plugin, Arena arena, ZombieSpawner zombies, Game game, StateStore store,
-                        MapRegistry registry, MapWorldManager worlds, AdvancementLockout lockout,
+                        MapRegistry registry, MapWorldProvider worlds, AdvancementLockout lockout,
                         BuildPieces buildPieces, LobbyService lobby) {
         this.plugin = plugin;
         this.arena = arena;

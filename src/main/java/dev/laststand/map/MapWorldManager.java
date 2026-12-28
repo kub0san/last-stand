@@ -20,7 +20,7 @@ import org.bukkit.block.Block;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Loads/unloads dedicated map worlds with explicit ownership and strict spawn resolution. */
-public final class MapWorldManager {
+public final class MapWorldManager implements MapWorldProvider {
     private static final String MARKER = "laststand-map.id";
     private static final Set<String> SERVER_WORLDS = Set.of("world", "world_nether", "world_the_end");
 
@@ -32,6 +32,19 @@ public final class MapWorldManager {
         this.plugin = plugin;
         this.mapsDir = new File(plugin.getDataFolder(), "maps");
     }
+
+    @Override
+    public String name() { return "paper"; }
+
+    @Override
+    public boolean ownsWorld(String worldName) {
+        if (isProtected(worldName)) return false;
+        File folder = resolveWorldFolder(worldName);
+        return hasMarker(folder);
+    }
+
+    @Override
+    public boolean supportsPristineRestore() { return true; }
 
     public File mapsDir() { return mapsDir; }
 
