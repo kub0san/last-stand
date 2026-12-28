@@ -25,7 +25,7 @@ dependencies {
     testImplementation("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("org.mockito:mockito-core:5.25.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testRuntimeOnly("io.github.toxicity188:bettermodel-bukkit-api:3.9.0")
 }
