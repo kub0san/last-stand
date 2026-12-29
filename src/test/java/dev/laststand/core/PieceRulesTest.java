@@ -58,6 +58,14 @@ class PieceRulesTest {
         }
     }
 
+    @Test void cornerIsTheTwoDiagonalBlocksOfThe2x2Square() {
+        List<BlockPos> corner = List.of(new BlockPos(0, 0, 0), new BlockPos(1, 0, 1));
+        for (Facing facing : Facing.values()) {
+            assertEquals(2, PieceRules.offsets(Piece.CORNER, facing, ORIGIN).size());
+            assertEquals(corner, PieceRules.offsets(Piece.CORNER, facing, ORIGIN));
+        }
+    }
+
     @Test void offsetsAreRelativeToTheAnchor() {
         List<BlockPos> wall = PieceRules.offsets(Piece.WALL, Facing.SOUTH, new BlockPos(10, 64, -5));
         assertEquals(new BlockPos(10, 64, -5), wall.getFirst());
@@ -73,10 +81,11 @@ class PieceRulesTest {
         assertEquals(Facing.SOUTH, Facing.of(360));
     }
 
-    @Test void piecesCycleWallRampFloor() {
+    @Test void piecesCycleWallRampFloorCorner() {
         assertEquals(Piece.RAMP, Piece.WALL.next());
         assertEquals(Piece.FLOOR, Piece.RAMP.next());
-        assertEquals(Piece.WALL, Piece.FLOOR.next());
+        assertEquals(Piece.CORNER, Piece.FLOOR.next());
+        assertEquals(Piece.WALL, Piece.CORNER.next());
     }
 
     @Test void materialIsTheMostPlentifulWhitelistedOne() {

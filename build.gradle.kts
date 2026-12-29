@@ -11,6 +11,7 @@ repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.codemc.io/repository/maven-releases/")
+    maven("https://repo.onarandombox.com/multiverse-releases/")
 }
 
 dependencies {
@@ -20,6 +21,9 @@ dependencies {
     // BetterModel: external model/animation engine (Paper plugin, required at runtime). API is
     // compile-only — the BetterModel plugin owns the implementation and its classloader.
     compileOnly("io.github.toxicity188:bettermodel-bukkit-api:3.9.0")
+    // Optional Multiverse-Core integration (explicit world-provider: multiverse only). Compile
+    // against its public API; never shade, bundle, or require it for the native Paper provider.
+    compileOnly("org.mvplugins.multiverse.core:multiverse-core:5.9.0") { isTransitive = false }
     // Tests reference Bukkit types through PackManager; compileOnly is not on the test classpath.
     testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
     testImplementation("com.github.retrooper:packetevents-spigot:$packetEventsVersion")

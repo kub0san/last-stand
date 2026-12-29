@@ -16,6 +16,9 @@ import java.util.Comparator;
 public final class PristineRestore {
     public enum Stage { NONE, STAGED, BACKED_UP, PROMOTED }
 
+    /** Exact paths of an in-flight restore. Never re-resolve them while a world is being reloaded. */
+    public record Transaction(PristineRestore restore, Path live, Path backup) {}
+
     /**
      * The restore was refused before anything on disk was modified (or a rollback was
      * refused because both live and backup are valid and no transaction is in flight).
@@ -40,6 +43,7 @@ public final class PristineRestore {
     private Path staging;
     private Path backup;
     private final Copier copier;
+    private Path ownedMarker;
 
     public PristineRestore() { this(PristineRestore::copyTree); }
 
@@ -47,6 +51,9 @@ public final class PristineRestore {
 
     public Stage stage() { return stage; }
     void stage(Stage stage) { this.stage = stage; } // test seam
+
+    /** Marks a file created by this transaction's stager, to be removed if staging fails. */
+    void markerTarget(Path marker) { this.ownedMarker = marker; }
 
     /**
      * Restores live from pristine. Keeps a valid backup for rollback.
@@ -83,7 +90,10 @@ public final class PristineRestore {
         } catch (Exception e) {
             try {
                 if (stage == Stage.BACKED_UP || stage == Stage.PROMOTED) rollback(live, backup);
-                else if (staging != null) deleteTree(staging);
+                else if (staging != null) {
+                    deleteTree(staging);
+                    if (ownedMarker != null) Files.deleteIfExists(ownedMarker);
+                }
             } catch (Exception rollbackErr) {
                 e.addSuppressed(rollbackErr);
             }

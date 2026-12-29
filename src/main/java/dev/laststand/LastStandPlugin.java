@@ -17,9 +17,12 @@ import dev.laststand.game.LobbyService;
 import dev.laststand.game.PerkListener;
 import dev.laststand.game.ShopListener;
 import dev.laststand.map.MapDefinition;
+import dev.laststand.map.MapCatalog;
 import dev.laststand.map.MapLifecycle;
 import dev.laststand.map.MapRegistry;
-import dev.laststand.map.MapWorldManager;
+import dev.laststand.map.MapWorldProvider;
+import dev.laststand.map.MapWorldProviders;
+import dev.laststand.map.VoidGenerator;
 import dev.laststand.model.ModelManager;
 import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
@@ -47,6 +50,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class LastStandPlugin extends JavaPlugin {
@@ -60,13 +64,15 @@ public final class LastStandPlugin extends JavaPlugin {
     private BuildPieces buildPieces;
     private AmmoBox ammoBox;
     private MapRegistry maps;
-    private MapWorldManager worlds;
+    private MapCatalog catalog;
+    private MapWorldProvider worlds;
     private LobbyService lobby;
     private BandageHandler bandages;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        catalog = new MapCatalog(this);
         lobby = new LobbyService(this);
         try {
             lobby.validate();
@@ -77,7 +83,14 @@ public final class LastStandPlugin extends JavaPlugin {
         }
         maps = new MapRegistry(this);
         maps.load(getConfig());
-        worlds = new MapWorldManager(this);
+        try {
+            worlds = MapWorldProviders.create(this, catalog);
+        } catch (RuntimeException | LinkageError e) {
+            getLogger().severe("Could not initialise map world provider: " + e.getMessage());
+            getLogger().log(Level.SEVERE, "Map world provider failure", e);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
 
         MapDefinition def;
         try {
@@ -210,7 +223,7 @@ public final class LastStandPlugin extends JavaPlugin {
             return;
         }
         MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces, lobby);
-        CommandDeps deps = new CommandDeps(game, arena, zombies, maps, worlds, lifecycle, ammoBox, this);
+        CommandDeps deps = new CommandDeps(game, arena, zombies, maps, catalog, lifecycle, ammoBox, this);
         CommandManager commands = new CommandManager(deps);
         CommandDispatcher dispatcher = new CommandDispatcher(commands, this);
         var command = Objects.requireNonNull(getCommand("laststand"));
@@ -221,8 +234,15 @@ public final class LastStandPlugin extends JavaPlugin {
     }
 
     @Override
+    public ChunkGenerator getDefaultWorldGenerator(String worldName, String id) {
+        // Standard Bukkit hook: lets Multiverse (or a WorldCreator in server config) resolve
+        // LastStand as a named void generator without any external generator dependency.
+        return new VoidGenerator();
+    }
+
+    @Override
     public void onDisable() {
-        if (worlds != null) worlds.stopPreviews();
+        if (catalog != null) catalog.stopPreviews();
         if (bandages != null) bandages.clearAll();
         if (buildPieces != null) buildPieces.stop();
         if (packets != null) {

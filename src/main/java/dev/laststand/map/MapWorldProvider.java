@@ -30,6 +30,12 @@ public interface MapWorldProvider {
     /** Restores the map world from its pristine source. */
     void restoreFromPristine(MapDefinition def) throws Exception;
 
+    /**
+     * Unloads one owned and loaded map world through this provider. Throws when the world cannot
+     * be unloaded, leaving the caller to keep its current runtime intact on regeneration.
+     */
+    void unloadWorld(World world, boolean save) throws Exception;
+
     /** Whether the restored world has a safe player spawn. */
     boolean hasSafePlayerSpawn(MapDefinition def, World world);
 

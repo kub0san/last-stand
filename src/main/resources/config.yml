@@ -1,6 +1,12 @@
 # Last Stand global config. Map data lives in plugins/LastStand/maps/<id>/map.yml
 active-map: testmap
 
+# paper (default): built-in void generation, no world-management plugin required.
+# multiverse: explicit opt-in using an installed, enabled Multiverse-Core; never shaded.
+world-provider: paper
+multiverse:
+  generator: LastStand  # fresh generated maps: LastStand (default) or optional VoidGen plugin
+
 lobby:
   world: laststand_lobby   # dedicated persistent lobby world (never the survival overworld)
   x: 0.5

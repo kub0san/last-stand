@@ -7,6 +7,7 @@ import dev.laststand.core.PieceRules.Facing;
 import dev.laststand.core.PieceRules.Piece;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +50,8 @@ public final class BuildPieces implements Listener {
     private final NamespacedKey pieceKey;
     private final boolean enabled;
     private final List<String> materialOrder;
+    /** The pieces this map allows; all pieces when the map declares none. */
+    private final Set<Piece> allowed;
     /** Per player, the positions currently ghosted on their client. */
     private final Map<UUID, Set<BlockPos>> previews = new HashMap<>();
     private BukkitTask task;
@@ -61,6 +64,13 @@ public final class BuildPieces implements Listener {
         this.pieceKey = new NamespacedKey(plugin, "build-piece");
         this.enabled = plugin.getConfig().getBoolean("building.pieces", true);
         this.materialOrder = arena.rules().materials().stream().sorted().toList();
+        Set<Piece> allowed = new HashSet<>();
+        if (arena.definition() != null) {
+            allowed.addAll(arena.definition().buildPieces());
+        } else {
+            for (Piece p : Piece.values()) allowed.add(p);
+        }
+        this.allowed = allowed;
     }
 
     public boolean enabled() { return enabled; }
@@ -147,7 +157,8 @@ public final class BuildPieces implements Listener {
     private void cycle(Player player) {
         ItemStack held = player.getInventory().getItemInMainHand();
         if (!isTool(held)) return;
-        Piece next = piece(held).next();
+        Piece next = nextAllowed(piece(held));
+        if (next == piece(held)) return;
         String material = material(player);
         held.editMeta(meta -> {
             meta.getPersistentDataContainer().set(pieceKey, PersistentDataType.STRING, next.name());
@@ -156,6 +167,15 @@ public final class BuildPieces implements Listener {
         player.getInventory().setItemInMainHand(held);
         clear(player); // the next tick draws the new shape
         player.sendActionBar(Component.text("Piece: " + next.label(), NamedTextColor.AQUA));
+    }
+
+    /** The next piece in cycle order that this map allows; the current one when none. */
+    private Piece nextAllowed(Piece current) {
+        for (int i = 1; i <= Piece.values().length; i++) {
+            Piece next = Piece.values()[(current.ordinal() + i) % Piece.values().length];
+            if (allowed.contains(next)) return next;
+        }
+        return current;
     }
 
     @EventHandler
@@ -167,6 +187,10 @@ public final class BuildPieces implements Listener {
 
     private void place(Player player) {
         Piece piece = piece(player.getInventory().getItemInMainHand());
+        if (!allowed.contains(piece)) {
+            refuse(player, "Piece not enabled for this map");
+            return;
+        }
         Facing facing = Facing.of(player.getLocation().getYaw());
         BlockPos anchor = anchor(player, facing);
         List<BlockPos> positions = PieceRules.offsets(piece, facing, anchor);
@@ -286,16 +310,17 @@ public final class BuildPieces implements Listener {
 
     private void draw(Player player) {
         Facing facing = Facing.of(player.getLocation().getYaw());
-        List<BlockPos> positions = PieceRules.offsets(
-                piece(player.getInventory().getItemInMainHand()), facing, anchor(player, facing));
+        Piece piece = piece(player.getInventory().getItemInMainHand());
+        List<BlockPos> positions = PieceRules.offsets(piece, facing, anchor(player, facing));
         String material = material(player);
         Material type = material == null ? null : Material.matchMaterial(material);
         boolean affordable = type != null && count(player.getInventory(), type) >= positions.size();
+        boolean pieceAllowed = allowed.contains(piece);
 
         Set<BlockPos> old = previews.getOrDefault(player.getUniqueId(), Set.of());
         Set<BlockPos> now = Set.copyOf(positions);
         for (BlockPos pos : positions) {
-            boolean valid = affordable && arena.rules().check(pos, material) == Verdict.OK
+            boolean valid = pieceAllowed && affordable && arena.rules().check(pos, material) == Verdict.OK
                     && arena.world().getBlockAt(pos.x(), pos.y(), pos.z()).getType().isAir();
             Material show = valid ? type : Material.RED_STAINED_GLASS;
             player.sendBlockChange(new Location(arena.world(), pos.x(), pos.y(), pos.z()),

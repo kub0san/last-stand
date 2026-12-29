@@ -1,5 +1,8 @@
 package dev.laststand.core;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /** The match state machine. Driven once per second; no Bukkit types. */
 public final class Match {
     public enum Phase { LOBBY, DAY, NIGHT, RESULTS }
@@ -13,6 +16,8 @@ public final class Match {
     private Phase phase = Phase.LOBBY;
     private Outcome outcome;
     private int night, dayLeft, nightLeft, shop;
+    private final Map<String, ObjectiveHealth> objectives = new HashMap<>();
+    private final ObjectiveHealth coreObjectiveHealth;
 
     public Match(int nights, int daySeconds, int shopMax,
                  int nightBase, int nightGrowth, int nightMax) {
@@ -23,6 +28,24 @@ public final class Match {
         this.nightBase = nightBase;
         this.nightGrowth = nightGrowth;
         this.nightMax = nightMax;
+        this.coreObjectiveHealth = new ShopObjectiveHealth();
+    }
+
+    /** Register an objective with its health implementation */
+    public void addObjectiveHealth(String id, ObjectiveHealth health) {
+        if (id == null || id.isBlank()) throw new IllegalArgumentException("objective id must not be blank");
+        objectives.put(id, health);
+    }
+
+    /** Get the core objective health (shop-backed) */
+    public ObjectiveHealth coreObjectiveHealth() {
+        return coreObjectiveHealth;
+    }
+
+    /** True while every declared objective (core plus registered) is alive. */
+    public boolean objectivesAlive() {
+        return coreObjectiveHealth().isAlive()
+                && objectives.values().stream().allMatch(ObjectiveHealth::isAlive);
     }
 
     /** Night length grows every night, capped: fast in night 1, several minutes by the last ones. */
@@ -38,10 +61,10 @@ public final class Match {
         shop = shopMax;
     }
 
-    /** @param shopAlive whether the base shop is still intact */
-    public Event second(boolean shopAlive) {
+    public Event second() {
         if (!running()) return Event.NONE;
-        if (!shopAlive) {
+        // Defeat condition: the core objective (first declared) is destroyed.
+        if (!coreObjectiveHealth().isAlive()) {
             phase = Phase.RESULTS;
             outcome = Outcome.DEFEAT;
             return Event.LOST;
@@ -62,6 +85,12 @@ public final class Match {
     public Event endNight() {
         if (phase != Phase.NIGHT) return Event.NONE;
         if (night >= nights) {
+            // Victory requires all nights survived AND all declared objectives alive.
+            if (!objectivesAlive()) {
+                phase = Phase.RESULTS;
+                outcome = Outcome.DEFEAT;
+                return Event.LOST;
+            }
             phase = Phase.RESULTS;
             outcome = Outcome.VICTORY;
             return Event.WON;
@@ -74,14 +103,14 @@ public final class Match {
 
     public void damageShop(int amount) {
         if (phase == Phase.NIGHT) {
-            shop = Math.max(0, shop - amount);
+            coreObjectiveHealth().damage(amount);
         }
     }
 
     /** @return false if not by day or the shop is already full */
     public boolean repairShop(int amount) {
-        if (phase != Phase.DAY || shop >= shopMax) return false;
-        shop = Math.min(shopMax, shop + amount);
+        if (phase != Phase.DAY || coreObjectiveHealth().current() >= coreObjectiveHealth().max()) return false;
+        coreObjectiveHealth().repair(amount);
         return true;
     }
 
@@ -120,5 +149,24 @@ public final class Match {
     public void setShopMax(int newMax) {
         shopMax = newMax;
         if (shop > shopMax) shop = shopMax;
+    }
+
+    /** ObjectiveHealth implementation backed by the Match's shop fields (core objective). */
+    private final class ShopObjectiveHealth implements ObjectiveHealth {
+        @Override public int max() { return shopMax; }
+        @Override public int current() { return shop; }
+        @Override public boolean isAlive() { return shop > 0; }
+
+        @Override public void damage(int amount) {
+            if (phase == Phase.NIGHT) shop = Math.max(0, shop - amount);
+        }
+
+        @Override public boolean repair(int amount) {
+            if (phase != Phase.DAY || shop >= shopMax) return false;
+            shop = Math.min(shopMax, shop + amount);
+            return true;
+        }
+
+        @Override public void reset() { shop = shopMax; }
     }
 }

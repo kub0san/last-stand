@@ -10,7 +10,7 @@ public final class PieceRules {
 
     /** The piece the Build Tool places, cycled in this order. */
     public enum Piece {
-        WALL("Wall"), RAMP("Ramp"), FLOOR("Floor");
+        WALL("Wall"), RAMP("Ramp"), FLOOR("Floor"), CORNER("Corner");
 
         private final String label;
         Piece(String label) { this.label = label; }
@@ -42,7 +42,8 @@ public final class PieceRules {
     /**
      * The blocks of a piece, ordered bottom to top, relative to {@code anchor}.
      * A wall is 2 wide x 3 high, perpendicular to the facing; a ramp is 2 wide and
-     * 2 deep, one block higher per step away from the player; a floor is 2x2 flat.
+     * 2 deep, one block higher per step away from the player; a floor is 2x2 flat;
+     * a corner is the two diagonal blocks of that 2x2 square (no y offset).
      */
     public static List<BlockPos> offsets(Piece piece, Facing facing, BlockPos anchor) {
         int rx = facing.dz(), rz = -facing.dx(); // right of the facing direction
@@ -64,6 +65,11 @@ public final class PieceRules {
                 for (int x = 0; x < 2; x++) {
                     for (int z = 0; z < 2; z++) out.add(at(anchor, x, 0, z));
                 }
+            }
+            case CORNER -> {
+                // The two diagonal blocks of the 2x2 floor square: (0,0) and (1,1).
+                out.add(at(anchor, 0, 0, 0));
+                out.add(at(anchor, 1, 0, 1));
             }
         }
         return List.copyOf(out);

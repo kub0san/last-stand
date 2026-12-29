@@ -11,7 +11,7 @@ class MatchTest {
 
     private static Match.Event tick(Match m, int seconds) {
         Match.Event event = Match.Event.NONE;
-        for (int i = 0; i < seconds; i++) event = m.second(m.shop() > 0);
+        for (int i = 0; i < seconds; i++) event = m.second();
         return event;
     }
 
@@ -19,13 +19,13 @@ class MatchTest {
     void fullRunIsWonAfterTheLastSunrise() {
         Match m = match(2, 1, 100);
         m.start();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second());
         assertEquals(Match.Phase.NIGHT, m.phase());
         assertEquals(60, m.nightLeft());
         tick(m, 60);
         assertEquals(Match.Event.DAY_STARTED, m.endNight());
         assertEquals(2, m.night());
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second());
         assertEquals(84, m.nightLeft());
         tick(m, 84);
         assertEquals(Match.Event.WON, m.endNight());
@@ -39,22 +39,22 @@ class MatchTest {
         Match team = match(15, 1, 100);
         team.start();
         // Zero players standing no longer ends match as long as base (shop) is alive!
-        assertEquals(Match.Event.NIGHT_STARTED, team.second(team.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, team.second());
         assertEquals(Match.Phase.NIGHT, team.phase());
 
         Match shop = match(15, 1, 10);
         shop.start();
-        assertEquals(Match.Event.NIGHT_STARTED, shop.second(shop.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, shop.second());
         shop.damageShop(50);
-        assertEquals(Match.Event.LOST, shop.second(shop.shop() > 0));
+        assertEquals(Match.Event.LOST, shop.second());
         assertEquals(Match.Phase.RESULTS, shop.phase());
         assertEquals(Match.Outcome.DEFEAT, shop.outcome());
 
         Match shopNight = match(15, 1, 10);
         shopNight.start();
-        assertEquals(Match.Event.NIGHT_STARTED, shopNight.second(shopNight.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, shopNight.second());
         shopNight.damageShop(50);
-        assertEquals(Match.Event.LOST, shopNight.second(shopNight.shop() > 0));
+        assertEquals(Match.Event.LOST, shopNight.second());
         assertEquals(Match.Phase.RESULTS, shopNight.phase());
         assertEquals(Match.Outcome.DEFEAT, shopNight.outcome());
     }
@@ -64,12 +64,12 @@ class MatchTest {
         Match m = match(15, 60, 100);
         m.start();
         m.skipDay();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second());
         assertEquals(Match.Phase.NIGHT, m.phase());
         assertEquals(60, m.nightLeft());
         m.skipDay(); // ignored at night
         assertEquals(1, m.night());
-        assertEquals(Match.Event.NONE, m.second(m.shop() > 0));
+        assertEquals(Match.Event.NONE, m.second());
     }
 
     @Test
@@ -103,7 +103,7 @@ class MatchTest {
         assertEquals(60, m.dayLeft());
         assertEquals(100, m.shop());
         m.skipDay();
-        assertEquals(Match.Event.NIGHT_STARTED, m.second(m.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, m.second());
     }
 
     @Test
@@ -117,19 +117,19 @@ class MatchTest {
     void noEventsAfterWonOrLost() {
         Match won = match(1, 1, 100);
         won.start();
-        assertEquals(Match.Event.NIGHT_STARTED, won.second(won.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, won.second());
         tick(won, 60);
         assertEquals(Match.Event.WON, won.endNight());
-        assertEquals(Match.Event.NONE, won.second(won.shop() > 0));
-        assertEquals(Match.Event.NONE, won.second(false));
+        assertEquals(Match.Event.NONE, won.second());
+        assertEquals(Match.Event.NONE, won.second());
         assertEquals(Match.Phase.RESULTS, won.phase());
         assertEquals(Match.Outcome.VICTORY, won.outcome());
 
         Match lost = match(15, 1, 10);
         lost.start();
-        assertEquals(Match.Event.NIGHT_STARTED, lost.second(lost.shop() > 0));
+        assertEquals(Match.Event.NIGHT_STARTED, lost.second());
         lost.damageShop(20);
-        assertEquals(Match.Event.LOST, lost.second(lost.shop() > 0));
+        assertEquals(Match.Event.LOST, lost.second());
         assertEquals(Match.Phase.RESULTS, lost.phase());
         assertEquals(Match.Outcome.DEFEAT, lost.outcome());
     }
@@ -195,7 +195,7 @@ class MatchTest {
     void repairShopRestoresDamagedBaseByDay() {
         Match m = match(15, 1, 100);
         m.start(); // DAY, shop=100
-        m.second(m.shop() > 0); // advance to NIGHT
+        m.second(); // advance to NIGHT
         m.damageShop(30); // shop=70
         assertEquals(70, m.shop());
         m.endNight(); // back to DAY
@@ -208,7 +208,7 @@ class MatchTest {
     void repairShopCapsAtMaximum() {
         Match m = match(15, 1, 100);
         m.start();
-        m.second(m.shop() > 0); // advance to NIGHT
+        m.second(); // advance to NIGHT
         m.damageShop(90); // shop=10
         assertEquals(10, m.shop());
         m.endNight(); // back to DAY
@@ -228,7 +228,7 @@ class MatchTest {
     void repairShopRefusesAtNight() {
         Match m = match(15, 1, 100);
         m.start();
-        m.second(m.shop() > 0); // advance to NIGHT
+        m.second(); // advance to NIGHT
         assertEquals(Match.Phase.NIGHT, m.phase());
         assertFalse(m.repairShop(100));
         assertEquals(100, m.shop());
@@ -252,5 +252,80 @@ class MatchTest {
         Match m = match(15, 60, 100);
         assertFalse(m.forceNight(3));
         assertEquals(Match.Phase.LOBBY, m.phase());
+    }
+
+    @Test
+    void coreObjectiveHealthMirrorsTheShop() {
+        Match m = match(15, 1, 100);
+        m.start();
+        assertEquals(100, m.coreObjectiveHealth().current());
+        assertEquals(100, m.coreObjectiveHealth().max());
+        assertTrue(m.coreObjectiveHealth().isAlive());
+        m.second(); // advance to NIGHT
+        m.damageShop(40);
+        assertEquals(60, m.coreObjectiveHealth().current());
+        assertTrue(m.coreObjectiveHealth().isAlive());
+        m.endNight(); // back to DAY
+        assertTrue(m.coreObjectiveHealth().repair(15));
+        assertEquals(75, m.shop());
+        // direct objective damage follows the same phase gating as damageShop
+        m.coreObjectiveHealth().damage(10);
+        assertEquals(75, m.coreObjectiveHealth().current());
+    }
+
+    @Test
+    void registeredObjectiveDestroyedBlocksVictoryAtFinalSunrise() {
+        Match m = match(1, 1, 100);
+        SimpleHealth battery = new SimpleHealth(50);
+        m.addObjectiveHealth("battery", battery);
+        m.start();
+        assertEquals(Match.Event.NIGHT_STARTED, m.second());
+        battery.damage(50);
+        assertFalse(battery.isAlive());
+        assertFalse(m.objectivesAlive());
+        assertEquals(Match.Event.LOST, m.endNight());
+        assertEquals(Match.Outcome.DEFEAT, m.outcome());
+        assertEquals(Match.Phase.RESULTS, m.phase());
+    }
+
+    @Test
+    void registeredObjectiveAliveAllowsVictory() {
+        Match m = match(1, 1, 100);
+        SimpleHealth battery = new SimpleHealth(50);
+        m.addObjectiveHealth("battery", battery);
+        m.start();
+        assertEquals(Match.Event.NIGHT_STARTED, m.second());
+        battery.damage(10);
+        assertTrue(m.objectivesAlive());
+        assertEquals(Match.Event.WON, m.endNight());
+        assertEquals(Match.Outcome.VICTORY, m.outcome());
+    }
+
+    @Test
+    void addObjectiveHealthRejectsBlankId() {
+        Match m = match(15, 60, 100);
+        assertThrows(IllegalArgumentException.class, () -> m.addObjectiveHealth(" ", new SimpleHealth(10)));
+        assertThrows(IllegalArgumentException.class, () -> m.addObjectiveHealth(null, new SimpleHealth(10)));
+    }
+
+    private static final class SimpleHealth implements ObjectiveHealth {
+        private int current;
+        private final int max;
+
+        SimpleHealth(int max) { this.max = max; this.current = max; }
+
+        @Override public int max() { return max; }
+        @Override public int current() { return current; }
+        @Override public boolean isAlive() { return current > 0; }
+
+        @Override public void damage(int amount) { current = Math.max(0, current - amount); }
+
+        @Override public boolean repair(int amount) {
+            if (current >= max) return false;
+            current = Math.min(max, current + amount);
+            return true;
+        }
+
+        @Override public void reset() { current = max; }
     }
 }

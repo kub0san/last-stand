@@ -106,7 +106,7 @@ public final class MapCommands {
                 .handler(ctx -> {
                     String id = ctx.args().getString("id");
                     try {
-                        MapDefinition def = MapDefinition.load(new File(d.worlds().mapDir(id), "map.yml"));
+                        MapDefinition def = MapDefinition.load(new File(d.catalog().mapDir(id), "map.yml"));
                         List<String> problems = validate(d, def);
                         if (problems.isEmpty()) ctx.success("PASS: " + def.id());
                         else {
@@ -232,8 +232,8 @@ public final class MapCommands {
                     String id = ctx.args().getString("id");
                     int seconds = ctx.args().has("seconds") ? ctx.args().getInt("seconds") : 15;
                     try {
-                        MapDefinition def = MapDefinition.load(new File(d.worlds().mapDir(id), "map.yml"));
-                        d.worlds().preview().start(ctx.requirePlayer(), def, seconds);
+                        MapDefinition def = MapDefinition.load(new File(d.catalog().mapDir(id), "map.yml"));
+                        d.catalog().preview().start(ctx.requirePlayer(), def, seconds);
                         ctx.success("Previewing " + id + " for " + seconds + " seconds");
                     } catch (Exception e) {
                         ctx.error("Could not preview " + id + ": " + e.getMessage());
@@ -248,7 +248,7 @@ public final class MapCommands {
      */
     private static void editMap(CommandDeps d, CommandContext ctx, String id, String label,
                                 java.util.function.Function<String, String> transform) {
-        File file = new File(d.worlds().mapDir(id), "map.yml");
+        File file = new File(d.catalog().mapDir(id), "map.yml");
         if (!file.isFile()) {
             ctx.error("Map config not found: " + file);
             return;

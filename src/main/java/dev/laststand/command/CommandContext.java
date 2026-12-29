@@ -6,7 +6,7 @@ import dev.laststand.command.argument.CommandArgs;
 import dev.laststand.game.Game;
 import dev.laststand.map.MapLifecycle;
 import dev.laststand.map.MapRegistry;
-import dev.laststand.map.MapWorldManager;
+import dev.laststand.map.MapCatalog;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -22,7 +22,7 @@ public final class CommandContext {
     private final Arena arena;
     private final ZombieSpawner zombies;
     private final MapRegistry maps;
-    private final MapWorldManager worlds;
+    private final MapCatalog catalog;
     private final MapLifecycle lifecycle;
     private final AmmoBox ammoBox;
     private final JavaPlugin plugin;
@@ -30,7 +30,7 @@ public final class CommandContext {
     private List<String> raw;
 
     CommandContext(CommandSender sender, CommandArgs args, Game game, Arena arena, ZombieSpawner zombies,
-                   MapRegistry maps, MapWorldManager worlds, MapLifecycle lifecycle, AmmoBox ammoBox,
+                   MapRegistry maps, MapCatalog catalog, MapLifecycle lifecycle, AmmoBox ammoBox,
                    JavaPlugin plugin) {
         this.sender = sender;
         this.args = args;
@@ -38,7 +38,7 @@ public final class CommandContext {
         this.arena = arena;
         this.zombies = zombies;
         this.maps = maps;
-        this.worlds = worlds;
+        this.catalog = catalog;
         this.lifecycle = lifecycle;
         this.ammoBox = ammoBox;
         this.plugin = plugin;
@@ -66,7 +66,7 @@ public final class CommandContext {
     public Arena arena() { return arena; }
     public ZombieSpawner zombies() { return zombies; }
     public MapRegistry mapRegistry() { return maps; }
-    public MapWorldManager mapWorlds() { return worlds; }
+    public MapCatalog mapCatalog() { return catalog; }
     public MapLifecycle mapLifecycle() { return lifecycle; }
     public AmmoBox ammoBox() { return ammoBox; }
     public JavaPlugin plugin() { return plugin; }

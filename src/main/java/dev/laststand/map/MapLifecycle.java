@@ -112,8 +112,11 @@ public final class MapLifecycle {
         }
 
         if (oldWorld != null && !oldWorld.equals(nextWorld) && !worlds.isProtected(oldWorld.getName())) {
-            if (!Bukkit.unloadWorld(oldWorld, true)) {
-                plugin.getLogger().warning("Could not unload old map world " + oldWorld.getName() + "; continuing on " + nextWorld.getName());
+            try {
+                worlds.unloadWorld(oldWorld, true);
+            } catch (Exception unloadError) {
+                plugin.getLogger().warning("Could not unload old map world " + oldWorld.getName() + "; continuing on "
+                        + nextWorld.getName() + ": " + unloadError.getMessage());
             }
         }
         return "Active map: " + next.id() + " (world " + nextWorld.getName() + ")";
@@ -176,7 +179,9 @@ public final class MapLifecycle {
         store.flush(oldWorld, arena.placed()); // disk snapshot only
         arena.releaseChunks(plugin);
         String name = oldWorld.getName();
-        if (!Bukkit.unloadWorld(oldWorld, false)) {
+        try {
+            worlds.unloadWorld(oldWorld, false);
+        } catch (Exception unloadError) {
             arena.holdChunks(plugin);
             return "Could not unload world " + name + " for regeneration (old map intact)";
         }

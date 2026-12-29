@@ -2,6 +2,7 @@ package dev.laststand.map;
 
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
+import dev.laststand.core.PieceRules;
 import dev.laststand.core.PlayerSpawnStrategy;
 import java.io.File;
 import java.util.ArrayList;
@@ -52,10 +53,14 @@ public final class MapDefinition {
     private final BlockPos ammoBox;
     private final float ammoBoxYaw;
     private final SpawnSurface playerSurface;
+    /** Per-map build-piece catalog; null when the map declares none (all pieces allowed). */
+    private final List<PieceRules.Piece> buildPieces;
     private final List<MapRegion> regions;
     private final MapBase base;
     private final List<MapObject> objects;
     private final MapEnvironment environment;
+    /** Declared objectives; defaults to the implicit single core objective. */
+    private final List<Objective> objectives;
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
                          double coreReach, BlockPos playerSpawn, float playerYaw,
@@ -65,7 +70,7 @@ public final class MapDefinition {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, new SpawnSurface(2, 6, 6),
                 List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
-                List.<MapRegion>of(), MapBase.defaults(), List.of(), MapEnvironment.defaults());
+                List.<MapRegion>of(), MapBase.defaults(), List.of(), MapEnvironment.defaults(), null, null);
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -76,7 +81,7 @@ public final class MapDefinition {
         this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
                 buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, playerSurface,
                 List.of(new PlayerSpawn(playerSpawn, playerYaw, 0f)), PlayerSpawnStrategy.SPREAD,
-                List.<MapRegion>of(), MapBase.defaults(), List.of(), MapEnvironment.defaults());
+                List.<MapRegion>of(), MapBase.defaults(), List.of(), MapEnvironment.defaults(), null, null);
     }
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
@@ -86,7 +91,8 @@ public final class MapDefinition {
                          BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface,
                          List<PlayerSpawn> playerSpawns, PlayerSpawnStrategy playerSpawnStrategy,
                          List<MapRegion> regions, MapBase base, List<MapObject> objects,
-                         MapEnvironment environment) {
+                         MapEnvironment environment, List<PieceRules.Piece> buildPieces,
+                         List<Objective> objectives) {
         if (playerSpawns == null || playerSpawns.isEmpty()) {
             throw new IllegalArgumentException("at least one player spawn is required");
         }
@@ -112,6 +118,10 @@ public final class MapDefinition {
         this.base = base == null ? MapBase.defaults() : base;
         this.objects = List.copyOf(objects == null ? List.of() : objects);
         this.environment = environment == null ? MapEnvironment.defaults() : environment;
+        this.buildPieces = buildPieces == null ? null : List.copyOf(buildPieces);
+        this.objectives = objectives == null || objectives.isEmpty()
+                ? List.of(new Objective("core", core, coreReach))
+                : List.copyOf(objectives);
     }
 
     public static MapDefinition load(File file) {
@@ -129,9 +139,19 @@ public final class MapDefinition {
         }
 
         Cuboid bounds = readBounds(cfg, id);
-        BlockPos core = pos(cfg.get("objectives.core.at"), "objectives.core.at", id);
-        requireInBounds(bounds, core, "objectives.core.at", id);
-        double coreReach = cfg.getDouble("objectives.core.reach", 1.8);
+        List<Objective> objectives = readObjectives(cfg, id, bounds);
+        BlockPos core;
+        double coreReach;
+        if (objectives.isEmpty()) {
+            // legacy section form: the implicit single core objective
+            core = pos(cfg.get("objectives.core.at"), "objectives.core.at", id);
+            requireInBounds(bounds, core, "objectives.core.at", id);
+            coreReach = cfg.getDouble("objectives.core.reach", 1.8);
+            objectives = List.of(new Objective("core", core, coreReach));
+        } else {
+            core = objectives.get(0).at();
+            coreReach = objectives.get(0).reach();
+        }
 
         LoadedSpawns loadedSpawns = readPlayerSpawns(cfg, id, bounds, core);
         List<PlayerSpawn> playerSpawns = loadedSpawns.spawns();
@@ -155,6 +175,7 @@ public final class MapDefinition {
 
         List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups, playerSpawns, playerSurface);
         Map<Material, Integer> materials = readMaterials(cfg, id);
+        List<PieceRules.Piece> buildPieces = readBuildPieces(cfg, id);
         int maxHeight = cfg.getInt("build.max-height", bounds.max().y());
         List<MapRegion> regions = readRegions(cfg, id, bounds);
         MapBase base = readBase(cfg, id, bounds, core);
@@ -175,7 +196,8 @@ public final class MapDefinition {
 
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
                 groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface,
-                playerSpawns, playerSpawnStrategy, regions, base, objects, readEnvironment(cfg, id));
+                playerSpawns, playerSpawnStrategy, regions, base, objects, readEnvironment(cfg, id), buildPieces,
+                objectives);
     }
 
     record LoadedSpawns(List<PlayerSpawn> spawns, PlayerSpawnStrategy strategy, SpawnSurface surface) {}
@@ -370,6 +392,67 @@ public final class MapDefinition {
         return regions;
     }
 
+    /** Reads the optional {@code build.pieces} list; null when absent (all pieces allowed). */
+    static List<PieceRules.Piece> readBuildPieces(YamlConfiguration cfg, String id) {
+        Object raw = cfg.get("build.pieces");
+        if (raw == null) return null;
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("map " + id + ": build.pieces must be a list of piece names");
+        }
+        List<PieceRules.Piece> out = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < list.size(); i++) {
+            if (!(list.get(i) instanceof String name) || name.isBlank()) {
+                throw new IllegalArgumentException("map " + id + ": build.pieces[" + i + "] must be a piece name");
+            }
+            PieceRules.Piece piece = null;
+            for (PieceRules.Piece p : PieceRules.Piece.values()) {
+                if (p.name().equalsIgnoreCase(name.trim())) {
+                    piece = p;
+                    break;
+                }
+            }
+            if (piece == null) {
+                throw new IllegalArgumentException("map " + id + ": unknown build piece '" + name.trim()
+                        + "' (expected WALL, RAMP, FLOOR, CORNER)");
+            }
+            if (seen.add(piece.name())) out.add(piece);
+        }
+        if (out.isEmpty()) throw new IllegalArgumentException("map " + id + ": build.pieces needs at least one piece");
+        return out;
+    }
+
+    /**
+     * Reads the objectives: a list of {@code - id, at, reach} maps, or nothing when
+     * the map uses the legacy {@code objectives.core.at} section form.
+     */
+    static List<Objective> readObjectives(YamlConfiguration cfg, String id, Cuboid bounds) {
+        Object raw = cfg.get("objectives");
+        if (!(raw instanceof List<?> list)) return List.of();
+        if (cfg.get("objectives.core.at") != null || cfg.get("objectives.ammo-box.at") != null) {
+            throw new IllegalArgumentException("map " + id + ": objectives cannot mix the list form and the legacy core/ammo-box keys");
+        }
+        List<Objective> out = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < list.size(); i++) {
+            if (!(list.get(i) instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("map " + id + ": objectives[" + i + "] must be a map");
+            }
+            Object idRaw = m.get("id");
+            if (!(idRaw instanceof String rawId) || rawId.isBlank()) {
+                throw new IllegalArgumentException("map " + id + ": objectives[" + i + "] needs an id");
+            }
+            String oid = rawId.trim();
+            if (!seen.add(oid)) throw new IllegalArgumentException("map " + id + ": duplicate objective id '" + oid + "'");
+            BlockPos at = pos(m.get("at"), "objectives[" + i + "].at", id);
+            requireInBounds(bounds, at, "objectives[" + i + "].at", id);
+            double reach = num(m.get("reach"), 1.8).doubleValue();
+            out.add(new Objective(oid, at, reach));
+        }
+        if (out.isEmpty()) throw new IllegalArgumentException("map " + id + ": objectives needs at least one entry");
+        return out;
+    }
+
     /** Reads the optional {@code environment:} section; defaults when absent. */
     static MapEnvironment readEnvironment(YamlConfiguration cfg, String id) {
         if (!(cfg.get("environment") instanceof ConfigurationSection sec)) return MapEnvironment.defaults();
@@ -553,6 +636,8 @@ public final class MapDefinition {
     public List<MapRegion> regions() { return regions; }
     /** Base (shop/core) metadata; defaults when the map has no {@code base:} key. */
     public MapBase base() { return base; }
+    /** Declared objectives; the implicit single core objective when the map uses the legacy form. */
+    public List<Objective> objectives() { return objectives; }
     /** Interactive objects declared under {@code objects:}; empty when the map has none. */
     public List<MapObject> objects() { return objects; }
     /** Objects of one gameplay-system type, for systems that own that type's behavior. */
@@ -565,6 +650,10 @@ public final class MapDefinition {
     public MapEnvironment environment() { return environment; }
     public List<Cuboid> noBuild() { return noBuild; }
     public Map<Material, Integer> buildMaterials() { return buildMaterials; }
+    /** The build pieces this map allows; all pieces when the map declares none. */
+    public List<PieceRules.Piece> buildPieces() {
+        return buildPieces == null ? List.of(PieceRules.Piece.values()) : buildPieces;
+    }
     public int maxHeight() { return maxHeight; }
     public File sourceFile() { return sourceFile; }
     public BlockPos ammoBox() { return ammoBox; }

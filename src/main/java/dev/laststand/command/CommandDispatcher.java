@@ -139,7 +139,7 @@ public final class CommandDispatcher implements CommandExecutor, TabCompleter {
                                    List<String> rest, CommandArgs parsed) {
         CommandDeps d = manager.deps();
         CommandContext ctx = new CommandContext(sender, parsed, d.game(), d.arena(), d.zombies(),
-                d.maps(), d.worlds(), d.lifecycle(), d.ammoBox(), d.plugin());
+                d.maps(), d.catalog(), d.lifecycle(), d.ammoBox(), d.plugin());
         ctx.usage(CommandMessages.usageLine(usageText(node, path)));
         ctx.raw(List.copyOf(rest));
         return ctx;

@@ -3,6 +3,7 @@ version: '${version}'
 main: dev.laststand.LastStandPlugin
 api-version: '26.3'
 depend: [BetterModel, packetevents]
+softdepend: [Multiverse-Core]
 commands:
   laststand:
     aliases: [lstand]

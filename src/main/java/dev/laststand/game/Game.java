@@ -437,19 +437,15 @@ public final class Game implements ZombieHooks {
         players.values().forEach(p -> sweepOffhand(p.player));
         applyFog();
         // Check base destruction FIRST (priority over victory)
-        Match.Event baseCheck = match.second(match.shop() > 0);
+        Match.Event baseCheck = match.second();
         if (baseCheck == Match.Event.LOST) {
             end();
             return;
         }
 
         if (match.phase() == Match.Phase.NIGHT) {
-            // Check base destruction FIRST (priority over victory)
-            if (match.shop() <= 0) {
-                match.damageShop(0); // no-op, already 0
-            }
-            // Process Wave Director (only if base is still alive)
-            if (director != null && !director.nightComplete() && match.shop() > 0) {
+            // Process Wave Director (only if the core objective is still alive)
+            if (director != null && !director.nightComplete() && match.coreObjectiveHealth().isAlive()) {
                 if (assaultBreakLeft > 0) {
                     assaultBreakLeft--;
                     if (assaultBreakLeft == 0 && zombies.alive().isEmpty() && director.currentAssault() < director.groupCount()) {
@@ -499,7 +495,7 @@ public final class Game implements ZombieHooks {
                     cullStragglers();
                 }
 
-                if (director.groupComplete() && assaultBreakLeft == 0 && match.shop() > 0) {
+                if (director.groupComplete() && assaultBreakLeft == 0 && match.coreObjectiveHealth().isAlive()) {
                     if (director.currentAssault() < director.groupCount()) {
                         if (interAssaultBreakSeconds <= 0) {
                             if (zombies.alive().isEmpty()) {
