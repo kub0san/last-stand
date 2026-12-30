@@ -67,6 +67,14 @@ utilities:         # deployable, one-night shop utilities; prices use shop.price
 modifiers:
   enabled: true
   from-night: 3
+perks:
+  xp:
+    participation: 40   # every participant, every match
+    per-night: 20       # per night survived (all nights on a win)
+    per-kill: 2
+    kill-cap: 100       # kills counted toward XP per match
+    per-revive: 15
+    win: 100            # bonus for clearing every night
 advancements:
   enabled: true
   vanilla: disable   # disable | allow

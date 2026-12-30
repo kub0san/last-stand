@@ -2,6 +2,8 @@ package dev.laststand.game;
 
 import dev.laststand.core.PerkCategory;
 import dev.laststand.core.PerkDef;
+import dev.laststand.core.PerkProgression;
+import java.util.List;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -11,70 +13,100 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 public final class PerkListener implements Listener {
     private final Game game;
 
-    public PerkListener(Game game) { this.game = game; }
+    public PerkListener(Game game) {
+        this.game = game;
+    }
 
     @EventHandler
     public void onClick(InventoryClickEvent e) {
         if (!(e.getView().getTopInventory().getHolder() instanceof PerkMenu menu)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player player) || e.getClickedInventory() != menu.getInventory()) return;
-        if (e.getClick() != ClickType.LEFT) return;
+        ClickType click = e.getClick();
+        boolean left = click == ClickType.LEFT;
+        boolean right = click == ClickType.RIGHT;
+        if (!left && !right) return;
 
         int slot = e.getSlot();
-
-        // Close button: discard uncommitted changes
-        if (slot == PerkMenu.closeSlot()) {
+        if (slot == PerkMenu.CLOSE_SLOT) {
             player.closeInventory();
             return;
         }
+        for (int i = 0; i < PerkProgression.SLOT_COUNT; i++) {
+            if (slot == PerkMenu.equipSlot(i)) {
+                unequipSlot(player, menu.profile(), i);
+                return;
+            }
+        }
+        for (PerkCategory category : PerkCategory.values()) {
+            List<PerkDef> perks = PerkCatalogue.byCategory(category);
+            for (int column = 0; column < perks.size(); column++) {
+                if (slot == PerkMenu.perkSlot(category, column)) {
+                    perkClicked(player, menu.profile(), perks.get(column), left);
+                    return;
+                }
+            }
+        }
+    }
 
-        // Confirm button: only when complete; save and report persistence
-        if (slot == PerkMenu.confirmSlot()) {
-            if (!menu.confirmEnabled()) return;
-            if (game.savePerkProfile(player, menu.profile())) {
-                player.closeInventory();
-                game.notice(player, "Perk loadout saved to your profile");
+    private void unequipSlot(Player player, PerkProfile current, int index) {
+        if (current.slot(index) == null) {
+            game.notice(player, "Right-click a perk below to equip it");
+            return;
+        }
+        PerkProfile next = current.copy();
+        next.unequip(index);
+        commit(player, next, "Perk unequipped");
+    }
+
+    private void perkClicked(Player player, PerkProfile current, PerkDef def, boolean buy) {
+        PerkProfile next = current.copy();
+        if (buy) {
+            if (next.upgrade(def.id())) {
+                commit(player, next, def.displayName() + " is now level " + next.perkLevel(def.id()));
+                return;
+            }
+            if (current.perkLevel(def.id()) >= def.maxLevel()) {
+                game.notice(player, def.displayName() + " is already at max level");
             } else {
-                game.notice(player, "Could not save your perk profile; your menu is still open");
+                game.notice(player, "Need " + PerkProgression.pointsCost(current.perkLevel(def.id()) + 1)
+                        + " perk point(s) for " + def.displayName());
             }
             return;
         }
-
-        // Perk clicks use the canonical slot mapping (matching PerkMenu.render).
-        PerkCategory cat = categoryForSlot(slot);
-        if (cat == null) return;
-
-        int perkIndex = perkIndexInSlot(slot, cat);
-        java.util.List<PerkDef> perks = PerkCatalogue.byCategory(cat);
-        if (perkIndex < 0 || perkIndex >= perks.size()) return;
-
-        PerkDef def = perks.get(perkIndex);
-        PerkProfile current = menu.profile();
-        String currentlySelected = current.selection(cat);
-
-        // Toggle: clicking the same perk deselects it
-        if (def.id().equals(currentlySelected)) {
-            current.select(cat, null);
-        } else {
-            current.select(cat, def.id());
+        int equippedAt = next.slotOf(def.id());
+        if (equippedAt >= 0) {
+            next.unequip(equippedAt);
+            commit(player, next, def.displayName() + " unequipped");
+            return;
         }
-
-        // Reopen with updated profile
-        game.openPerkMenu(player, current);
+        if (current.perkLevel(def.id()) < 1) {
+            game.notice(player, "Buy " + def.displayName() + " first (left-click)");
+            return;
+        }
+        int free = next.freeSlotFor(def.category());
+        if (free < 0) {
+            game.notice(player, slotFailure(current, def.category()));
+            return;
+        }
+        next.equip(free, def.id());
+        commit(player, next, def.displayName() + " equipped");
     }
 
-    /** Returns the category for a label or perk slot, or null for controls. */
-    private static PerkCategory categoryForSlot(int slot) {
-        for (PerkCategory cat : PerkCategory.values()) {
-            if (slot >= PerkMenu.labelSlot(cat) && slot <= PerkMenu.labelSlot(cat) + 3) return cat;
+    private static String slotFailure(PerkProfile profile, PerkCategory category) {
+        for (int i = 0; i < PerkProgression.SLOT_COUNT; i++) {
+            if (PerkProgression.slotCategory(i) != category || profile.isSlotUnlocked(i)) continue;
+            return "Next " + category.displayName + " slot unlocks at level " + PerkProgression.slotUnlockLevel(i);
         }
-        return null;
+        return "All " + category.displayName + " slots are full; unequip one first";
     }
 
-    /** Returns the index within the category's three perk slots, or -1. */
-    private static int perkIndexInSlot(int slot, PerkCategory cat) {
-        int first = PerkMenu.firstPerkSlot(cat);
-        if (slot < first || slot >= first + 3) return -1;
-        return slot - first;
+    private void commit(Player player, PerkProfile next, String message) {
+        if (!game.savePerkProfile(player, next)) {
+            game.notice(player, "Could not save your perks; try again");
+            return;
+        }
+        game.notice(player, message);
+        game.openPerkMenu(player, next);
     }
 }

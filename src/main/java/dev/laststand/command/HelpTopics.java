@@ -52,9 +52,11 @@ public final class HelpTopics {
                     + " arena reset, maps ..., debug ..., help ..."));
 
     private static final Topic PERK = new Topic("perk", "Perks", false, List.of(
-            "/laststand perk opens the perk selection menu",
-            "Select one perk per category (Offense, Defense, Economy) in the lobby",
-            "Selections save to your profile and load into the next match"));
+            "/laststand perk opens the perk menu (lobby only)",
+            "Matches earn perk XP; each level gives one perk point",
+            "Left-click a perk to buy it (1 point), upgrade it (2 points) or top it to level 3 (3 points)",
+            "Right-click a perk to equip it in a slot of its colour; slots unlock at levels 1, 5, 15 and 30",
+            "Perks keep between matches, including after a defeat"));
 
     private static final List<Topic> ALL = List.of(JOIN, READY, SHOP, BUILD, DOWNED, WEAPONS, GRENADE,
             FLAMETHROWER, PERK, ADMIN);

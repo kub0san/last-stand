@@ -1,76 +1,77 @@
 package dev.laststand.core;
 
 /**
- * Pure calculations for the perk system.
- * Keep Bukkit interactions outside this class so perk effects can be
- * tested independently.
+ * Pure perk maths. Inputs are strengths already produced by PerkDef.strength(level). Reductions
+ * are capped so stacking can never make a timer or cost zero.
  */
 public final class PerkRules {
-
-    public static final double MARKSMAN_DAMAGE_MULTIPLIER = 1.15;
-    public static final double DEMOLITIONIST_DAMAGE_MULTIPLIER = 1.25;
-    public static final double QUICKDRAW_RELOAD_MULTIPLIER = 0.75;
-    public static final int REINFORCED_EXTRA_HEALTH = 4;
-    public static final double MEDIC_REVIVE_MULTIPLIER = 0.70;
-    public static final double ADRENALINE_DAMAGE_MULTIPLIER = 0.80;
+    /** No perk may remove more than this share of a duration or cost. */
+    public static final double MAX_REDUCTION = 0.9;
     public static final int ADRENALINE_DURATION_SECONDS = 5;
-    public static final int PAYDAY_BONUS = 100;
-    public static final double SCAVENGER_REWARD_MULTIPLIER = 1.15;
-    public static final double QUARTERMASTER_COST_MULTIPLIER = 0.80;
+    public static final double BASE_WALK_SPEED = 0.2;
 
     private PerkRules() {}
 
-    public static double rangedDamage(double baseDamage, boolean enabled) {
-        return enabled ? baseDamage * MARKSMAN_DAMAGE_MULTIPLIER : baseDamage;
+    private static double capped(double cut) {
+        return Math.clamp(cut, 0, MAX_REDUCTION);
     }
 
-    public static double explosiveDamage(double baseDamage, boolean enabled) {
-        return enabled ? baseDamage * DEMOLITIONIST_DAMAGE_MULTIPLIER : baseDamage;
+    /** Damage multiplier for a bonus fraction: 0.15 -> 1.15. */
+    public static double multiplier(double bonus) {
+        return 1 + Math.max(0, bonus);
     }
 
-    public static int reloadTicks(int baseTicks, boolean enabled) {
-        if (baseTicks <= 0) return 1;
-        return Math.max(1, (int) Math.ceil(
-                baseTicks * (enabled ? QUICKDRAW_RELOAD_MULTIPLIER : 1.0)
-        ));
+    /** A duration reduced by a fraction, never below 1. */
+    public static int reducedTicks(int base, double cut) {
+        if (base <= 0) return 1;
+        return Math.max(1, (int) Math.ceil(base * (1 - capped(cut))));
     }
 
-    public static double maximumHealth(double baseHealth, boolean enabled) {
-        return baseHealth + (enabled ? REINFORCED_EXTRA_HEALTH : 0);
+    /** Revive time in seconds reduced by the Medic perk. */
+    public static int reviveSeconds(int base, double cut) {
+        return reducedTicks(base, cut);
     }
 
-    public static int reviveSeconds(int baseSeconds, boolean enabled) {
-        if (baseSeconds <= 0) return 1;
-        return Math.max(1, (int) Math.ceil(
-                baseSeconds * (enabled ? MEDIC_REVIVE_MULTIPLIER : 1.0)
-        ));
+    /** Ammo box refill time in ticks, shortened by a speed bonus. Caller rounds. */
+    public static double refillTicks(int base, double speedUp) {
+        return base / multiplier(speedUp);
     }
 
-    public static double incomingDamage(double damage, boolean enabled) {
-        return enabled ? damage * ADRENALINE_DAMAGE_MULTIPLIER : damage;
+    public static double maximumHealth(double base, double bonusHealth) {
+        return base + Math.max(0, bonusHealth);
     }
 
-    public static int nightReward(int baseReward, boolean enabled) {
-        return Math.max(0, baseReward) + (enabled ? PAYDAY_BONUS : 0);
+    public static double walkSpeed(double base, double bonus) {
+        return base * multiplier(bonus);
     }
 
-    public static int killReward(int baseReward, boolean enabled) {
-        int reward = Math.max(0, baseReward);
-        return enabled
-                ? (int) Math.ceil(reward * SCAVENGER_REWARD_MULTIPLIER)
-                : reward;
+    /** Incoming damage after a reduction fraction. */
+    public static double incomingDamage(double damage, double cut) {
+        return damage * (1 - capped(cut));
+    }
+
+    /** Night reward with a flat cash bonus added. */
+    public static int nightReward(int base, double bonusCash) {
+        return Math.max(0, base) + (int) Math.max(0, bonusCash);
+    }
+
+    /** Kill reward with a percent bonus, rounded up. */
+    public static int killReward(int base, double bonus) {
+        return (int) Math.ceil(Math.max(0, base) * multiplier(bonus));
+    }
+
+    /** Bandage heal scaled by a bonus, clamped to the missing health. */
+    public static double bandageHeal(double heal, double bonus, double missing) {
+        return Math.clamp(heal * multiplier(bonus), 0, Math.max(0, missing));
     }
 
     /**
-     * Applies the discount to the complete transaction.
-     * Rounds upward so a positive transaction never becomes free
-     * merely because of integer rounding.
-     * Overflow-safe: never multiplies the full input before dividing.
+     * Ammo restock price after a discount. The discount rounds down, so the price rounds up and a
+     * positive purchase is never free.
      */
-    public static int ammoRestockCost(long baseCost, boolean enabled) {
-        long cost = Math.max(0L, baseCost);
-        if (!enabled || cost == 0) return (int) Math.min(Integer.MAX_VALUE, cost);
-        long discounted = cost - cost / 5; // 80% rounded up, equivalent to ceil(cost * 4 / 5)
-        return (int) Math.min(Integer.MAX_VALUE, discounted);
+    public static int ammoRestockCost(long baseCost, double discount) {
+        long cost = Math.max(0, baseCost);
+        long off = (long) Math.floor(cost * capped(discount));
+        return (int) Math.min(Integer.MAX_VALUE, cost - off);
     }
 }

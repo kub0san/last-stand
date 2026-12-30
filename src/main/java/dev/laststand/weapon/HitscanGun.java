@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -44,7 +45,7 @@ public final class HitscanGun implements Gun {
     private final Plugin plugin;
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
-    private final Predicate<Player> marksman;
+    private final ToDoubleFunction<Player> marksman;
     private final BiConsumer<Player, Component> notice;
     private final Arsenal arsenal;
     private final NamespacedKey modelKey;
@@ -69,7 +70,7 @@ public final class HitscanGun implements Gun {
     public HitscanGun(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
                       BiConsumer<Player, Component> notice, Arsenal arsenal, WeaponVfx vfx,
                       WeaponStyle style, String label, Material material, boolean automatic,
-                      Predicate<Player> marksman) {
+                       ToDoubleFunction<Player> marksman) {
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
@@ -226,7 +227,7 @@ public final class HitscanGun implements Gun {
             double distance = end.distance(eye.toVector());
             double dealt = GunRules.damageAt(damage, distance, range, minDamage);
             if (dealt > 0) {
-                dealt = PerkRules.rangedDamage(dealt, marksman.test(player));
+                dealt *= PerkRules.multiplier(marksman.applyAsDouble(player));
                 zombie.damage(dealt, player);
                 struck = true;
             }

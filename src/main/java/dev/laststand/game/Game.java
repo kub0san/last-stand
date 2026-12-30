@@ -31,6 +31,7 @@ import dev.laststand.core.AssaultPlan;
 import dev.laststand.core.AssaultGroup;
 import dev.laststand.store.ProfileStore;
 import dev.laststand.core.PerkRules;
+import dev.laststand.core.PerkProgression;
 import dev.laststand.core.PerkCategory;
 import dev.laststand.core.PerkDef;
 import dev.laststand.game.PerkCatalogue;
@@ -46,6 +47,7 @@ import dev.laststand.weapon.Gun;
 import dev.laststand.zombie.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
@@ -54,7 +56,6 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -85,20 +86,20 @@ public final class Game implements ZombieHooks {
     private final FogVisuals fogVisuals;
     private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private final int glowSeconds, removeSeconds;
-    private final int nightSpawnDelaySeconds;
     private final int interAssaultBreakSeconds;
     private int nightStartedAt;
     private final Random random = new Random();
     private BukkitTask task, skyTask, dawnClearTask;
     private double healthMultiplier = 1;
     private int bossesLeft, endingIn, heartbeatWait;
-    private int nightSpawnDelayLeft;
     private boolean dryRun;
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
     private final ProfileStore profiles;
     private final boolean firstJoinTips, dawnTips;
     private final int nightBonus, shopRange;
+    private final PerkProgression.XpRates xpRates;
+    private final int xpKillCap;
     private GrenadeLauncher grenade, m203;
     private Flamethrower flame;
     private HitscanGun m9, m1911, skorpion;
@@ -133,6 +134,13 @@ public final class Game implements ZombieHooks {
         dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
         shopRange = cfg.getInt("shop.range", 12);
+        xpRates = new PerkProgression.XpRates(
+                cfg.getInt("perks.xp.participation", 40),
+                cfg.getInt("perks.xp.per-night", 20),
+                cfg.getInt("perks.xp.per-kill", 2),
+                cfg.getInt("perks.xp.per-revive", 15),
+                cfg.getInt("perks.xp.win", 100));
+        xpKillCap = cfg.getInt("perks.xp.kill-cap", 100);
         zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
         match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 300),
                 cfg.getInt("match.shop-health", 1000),
@@ -144,7 +152,6 @@ public final class Game implements ZombieHooks {
         bleedSeconds = cfg.getInt("match.bleed-seconds", 30);
         glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
         removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
-        nightSpawnDelaySeconds = cfg.getInt("match.night-spawn-delay-seconds", 10);
         interAssaultBreakSeconds = cfg.getInt("match.inter-assault-break-seconds", 15);
         resultsSeconds = Math.max(1, cfg.getInt("match.results-seconds", 10));
         // player spawn is derived from the active map definition
@@ -616,7 +623,7 @@ public final class Game implements ZombieHooks {
         for (Participant p : players.values()) {
             if (p.state != Participant.State.STANDING) p.stand(spawnFor(p.player), p.maxHealth());
             p.heal();
-            int bonus = PerkRules.nightReward(nightBonus, p.has("econ_payday"));
+            int bonus = PerkRules.nightReward(nightBonus, p.perk("econ_payday"));
             wallet.add(p.player.getUniqueId(), bonus);
             p.player.sendMessage(Component.text("+$" + bonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
@@ -692,6 +699,7 @@ public final class Game implements ZombieHooks {
         String title = victory ? "You survived" : "Game over";
         String subtitle = victory ? "All nights cleared" : "The base was destroyed";
         announce(title, subtitle);
+        grantProgression(victory);
 
         int totalKills = sessionKills.values().stream().mapToInt(Integer::intValue).sum();
         int totalRevives = sessionRevives.values().stream().mapToInt(Integer::intValue).sum();
@@ -893,69 +901,50 @@ public final class Game implements ZombieHooks {
         return Math.max(0, plugin.getConfig().getInt("ammo.box.price-per-unit", 1));
     }
 
+    private double perkBonus(Player player, String perkId) {
+        Participant p = participant(player);
+        return p == null ? 0 : p.perk(perkId);
+    }
+
+    public ToDoubleFunction<Player> bonusOf(String perkId) {
+        return player -> perkBonus(player, perkId);
+    }
+
+    private void grantProgression(boolean victory) {
+        int nightsSurvived = victory ? match.nights() : Math.max(0, match.night() - 1);
+        for (Participant p : players.values()) {
+            UUID id = p.player.getUniqueId();
+            int kills = Math.min(sessionKills.getOrDefault(id, 0), xpKillCap);
+            int revives = sessionRevives.getOrDefault(id, 0);
+            long earned = PerkProgression.matchXp(xpRates, victory, nightsSurvived, kills, revives);
+            PerkProfile profile = profiles.loadPerks(id);
+            int before = profile.playerLevel();
+            profile.addXp(earned);
+            if (!profiles.savePerks(id, profile)) {
+                p.player.sendMessage(Component.text("Could not save your perk XP", NamedTextColor.RED));
+                continue;
+            }
+            int gained = profile.playerLevel() - before;
+            String levelUp = gained > 0
+                    ? " - level " + profile.playerLevel() + "! (+" + gained + " perk point(s))" : "";
+            p.player.sendMessage(Component.text("+" + earned + " perk XP" + levelUp, NamedTextColor.AQUA));
+        }
+    }
+
+    private int ammoCost(UUID id, int units) {
+        Participant p = players.get(id);
+        double discount = p == null ? 0 : p.perk("econ_quartermaster");
+        return PerkRules.ammoRestockCost((long) units * ammoPrice(), discount);
+    }
+
     private int purchasableAmmoUnits(UUID id, int cash) {
-        int maxUnits = ammoBox.supply().used();
         int minLot = plugin.getConfig().getInt("ammo.box.min-lot", 500);
-        int lotCap = Math.max(minLot, ammoBox.supply().capacity() / 4);
-        int units = Math.min(maxUnits, lotCap);
-        if (units == 0) return 0;
-
-        int price = ammoPrice();
-        if (price <= 0) return units;
-
-        Participant p = players.get(id);
-        if (p != null && p.has("econ_quartermaster")) {
-            units = Math.min(units, (int) Math.min(Integer.MAX_VALUE, (long) cash * 100 / (price * 80L)));
-        } else {
-            units = Math.min(units, cash / price);
-        }
-        return Math.max(0, units);
+        int units = Math.min(ammoBox.supply().used(), Math.max(minLot, ammoBox.supply().capacity() / 4));
+        while (units > 0 && ammoCost(id, units) > cash) units--;
+        return units;
     }
 
-    private boolean canAfford(UUID id, int cost) {
-        return wallet.balance(id) >= cost;
-    }
-
-    PerkProfile loadout(Player p) {
-        Participant part = participant(p);
-        return part == null ? null : part.perkLoadout();
-    }
-
-    boolean has(Player p, String perkId) {
-        PerkProfile loadout = loadout(p);
-        return loadout != null && loadout.has(perkId);
-    }
-
-    public boolean hasQuickdraw(Player p) { return has(p, "off_quickdraw"); }
-    public boolean hasMarksman(Player p) { return has(p, "off_marksman"); }
-    public boolean hasDemolitionist(Player p) { return has(p, "off_demolitionist"); }
-
-    /** $1 per unit by default; buys as much of the lot as the player can pay for. */
-    private String buyAmmo(UUID id) {
-        if (ammoBox.supply().used() == 0) return "The ammo box is already full";
-        int units = purchasableAmmoUnits(id, wallet.balance(id));
-        if (units == 0) return "Not enough money";
-
-        Participant p = players.get(id);
-        boolean quartermaster = p != null && p.has("econ_quartermaster");
-        int price = ammoPrice();
-        long baseCost = (long) units * price;
-        int cost = quartermaster
-                ? PerkRules.ammoRestockCost(baseCost, true)
-                : (int) Math.min(Integer.MAX_VALUE, baseCost);
-
-        if (cost > wallet.balance(id)) return "Not enough money";
-
-        // Charge first, restock only on successful payment
-        wallet.spend(id, cost);
-        int restocked = ammoBox.restock(units);
-        if (restocked == 0) {
-            wallet.add(id, cost);
-            return "The ammo box is already full";
-        }
-        return null;
-    }
-
+    /** @return why this player cannot shop now, or null */
     boolean isShopEligible(Player player) { return shopRefusal(player) == null; }
 
     Wallet wallet() { return wallet; }
@@ -1043,22 +1032,9 @@ public final class Game implements ZombieHooks {
             return;
         }
 
-        Participant p = players.get(id);
-        boolean quartermaster = p != null && p.has("econ_quartermaster");
-        int price = ammoPrice();
-        long baseCost = (long) units * price;
-        int cost = quartermaster
-                ? PerkRules.ammoRestockCost(baseCost, true)
-                : (int) Math.min(Integer.MAX_VALUE, baseCost);
-
-        if (cost > wallet.balance(id)) {
-            hud.notice(player, Notices.Priority.HIGH, Component.text("Not enough money"));
-            return;
-        }
-
+        int cost = ammoCost(id, units);
         wallet.spend(id, cost);
-        int restocked = ammoBox.restock(units);
-        if (restocked == 0) {
+        if (ammoBox.restock(units) == 0) {
             wallet.add(id, cost);
             hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
         }
@@ -1083,12 +1059,6 @@ public final class Game implements ZombieHooks {
 
     void setUpgradeLevel(String trackId, int level) {
         upgradeLevels.put(trackId, level);
-    }
-
-    void purchaseBaseReinforce(Player player) {
-        // first purchase: set level 1
-        upgradeLevels.put("base_reinforce", Math.max(upgradeLevels.getOrDefault("base_reinforce", 0), 1));
-        applyBaseReinforceUpgrade(upgradeLevels.get("base_reinforce"));
     }
 
     void applyBaseReinforceUpgrade(int level) {
@@ -1139,25 +1109,6 @@ public final class Game implements ZombieHooks {
         return profiles.savePerks(player.getUniqueId(), profile);
     }
 
-    /** @return helmet, chestplate, leggings, boots occupied, in that order */
-    private static boolean[] worn(PlayerInventory inv) {
-        return new boolean[]{occupied(inv.getHelmet()), occupied(inv.getChestplate()),
-                occupied(inv.getLeggings()), occupied(inv.getBoots())};
-    }
-
-    private static boolean occupied(ItemStack item) {
-        return item != null && !item.isEmpty();
-    }
-
-    private static boolean fits(PlayerInventory inv, ItemStack wanted, int amount) {
-        int room = 0;
-        for (ItemStack slot : inv.getStorageContents()) {
-            if (slot == null || slot.isEmpty()) room += wanted.getMaxStackSize();
-            else if (slot.isSimilar(wanted)) room += Math.max(0, slot.getMaxStackSize() - slot.getAmount());
-        }
-        return room >= amount;
-    }
-
     private void closeShop(Player player) {
         if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) player.closeInventory();
     }
@@ -1173,10 +1124,8 @@ public final class Game implements ZombieHooks {
                             && o.player.getLocation().distanceSquared(p.player.getLocation()) <= 4)
                     .findFirst().orElse(null);
             int wasProgress = p.reviveProgress;
-            int needed = reviveSeconds;
-            if (helper != null && helper.has("def_medic")) {
-                needed = PerkRules.reviveSeconds(reviveSeconds, true);
-            }
+            int needed = helper == null ? reviveSeconds
+                    : PerkRules.reviveSeconds(reviveSeconds, helper.perk("def_medic"));
             ReviveRule.Outcome outcome = ReviveRule.second(helper != null, wasProgress, needed, p.bleedLeft,
                     match.phase() == Match.Phase.NIGHT);
             p.reviveProgress = outcome.progress();
@@ -1190,7 +1139,7 @@ public final class Game implements ZombieHooks {
                 p.player.getWorld().playSound(p.player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f,
                         1f + 0.1f * p.reviveProgress);
                 if (outcome.revived()) {
-                    if (p.has("def_adrenaline")) p.grantAdrenaline();
+                    if (p.perk("def_adrenaline") > 0) p.grantAdrenaline();
                     p.stand(p.player.getLocation(), 8);
                     revived(p, helper);
                 }
@@ -1432,7 +1381,7 @@ public final class Game implements ZombieHooks {
         int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
         if (reward <= 0) return;
         Participant kp = participant(killer);
-        if (kp != null && kp.has("econ_scavenger")) reward = PerkRules.killReward(reward, true);
+        if (kp != null) reward = PerkRules.killReward(reward, kp.perk("econ_scavenger"));
         wallet.add(killer.getUniqueId(), reward);
         hud.notice(killer, Notices.Priority.NORMAL, Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
     }

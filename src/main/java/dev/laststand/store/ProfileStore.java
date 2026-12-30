@@ -3,7 +3,10 @@ package dev.laststand.store;
 import dev.laststand.core.AdvancementTracker;
 import dev.laststand.core.Criterion;
 import dev.laststand.core.PerkCategory;
+import dev.laststand.core.PerkDef;
+import dev.laststand.core.PerkProgression;
 import dev.laststand.game.PerkProfile;
+import dev.laststand.game.PerkCatalogue;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -17,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.Plugin;
 
 /**
@@ -78,36 +82,69 @@ public final class ProfileStore {
         write();
     }
 
-    /** Load the player's perk selections from profiles.yml, discarding invalid/obsolete entries. */
     public PerkProfile loadPerks(UUID id) {
-        String base = "players." + id + ".perks";
-        var section = yaml.getConfigurationSection(base);
-        Map<PerkCategory, String> selections = new EnumMap<>(PerkCategory.class);
-        if (section != null) {
-            for (String key : section.getKeys(false)) {
+        String base = "players." + id;
+        PerkProfile profile = new PerkProfile();
+        profile.setXp(yaml.getLong(base + ".progression.xp", 0));
+        ConfigurationSection levels = yaml.getConfigurationSection(base + ".perks.levels");
+        ConfigurationSection slots = yaml.getConfigurationSection(base + ".perks.slots");
+        if (levels != null) {
+            for (String key : levels.getKeys(false)) profile.putLevel(key, levels.getInt(key));
+        }
+        if (slots != null) {
+            for (String key : slots.getKeys(false)) {
                 try {
-                    PerkCategory cat = PerkCategory.valueOf(key);
-                    String perkId = section.getString(key);
-                    if (perkId != null) selections.put(cat, perkId);
-                } catch (IllegalArgumentException ignored) {
-                    // Unknown category, drop it
+                    profile.putSlot(Integer.parseInt(key), slots.getString(key));
+                } catch (NumberFormatException ignored) {
                 }
             }
         }
-        return new PerkProfile(selections).sanitized();
+        if (levels == null && slots == null) migrateLegacy(base, profile);
+        profile.repair();
+        return profile;
     }
 
-    /** Save the player's perk selections to profiles.yml. @return true when persisted */
     public boolean savePerks(UUID id, PerkProfile profile) {
-        PerkProfile sanitized = profile.sanitized();
-        String base = "players." + id + ".perks";
-        yaml.set(base, null);
-        for (Map.Entry<PerkCategory, String> entry : sanitized.selections().entrySet()) {
-            yaml.set(base + "." + entry.getKey().name(), entry.getValue());
+        PerkProfile clean = profile.copy();
+        clean.repair();
+        String base = "players." + id;
+        yaml.set(base + ".progression.xp", clean.xp());
+        yaml.set(base + ".perks", null);
+        for (Map.Entry<String, Integer> entry : clean.levels().entrySet()) {
+            yaml.set(base + ".perks.levels." + entry.getKey(), entry.getValue());
+        }
+        for (int i = 0; i < PerkProgression.SLOT_COUNT; i++) {
+            if (clean.slot(i) != null) yaml.set(base + ".perks.slots." + i, clean.slot(i));
         }
         return write();
     }
 
+    private void migrateLegacy(String base, PerkProfile profile) {
+        ConfigurationSection legacy = yaml.getConfigurationSection(base + ".perks");
+        if (legacy == null) return;
+        int migrated = 0;
+        for (String key : legacy.getKeys(false)) {
+            PerkCategory category = PerkCategory.parse(key);
+            String perkId = legacy.getString(key);
+            if (category == null || perkId == null) continue;
+            PerkDef def = PerkCatalogue.byId(perkId).orElse(null);
+            if (def == null || def.category() != category || profile.perkLevel(perkId) > 0) continue;
+            profile.putLevel(perkId, 1);
+            profile.putSlot(category.ordinal(), perkId);
+            migrated++;
+        }
+        if (migrated > 0) {
+            // The migrated perks sit in their category's slot, so the profile level must reach
+            // that slot's unlock level (repair() drops slots that are not unlocked yet).
+            int maxSlotUnlock = 0;
+            for (int i = 0; i < PerkProgression.SLOT_COUNT; i++) {
+                if (profile.slot(i) != null) maxSlotUnlock = Math.max(maxSlotUnlock,
+                        PerkProgression.slotUnlockLevel(i));
+            }
+            int targetLevel = Math.max(migrated + 1, maxSlotUnlock);
+            profile.setXp(Math.max(profile.xp(), PerkProgression.xpForLevel(targetLevel)));
+        }
+    }
     /** Whether a one-off flag was already shown for this player. */
     public boolean seen(UUID id, String key) {
         return yaml.getBoolean("seen." + id + "." + key);

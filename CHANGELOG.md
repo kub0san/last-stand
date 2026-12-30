@@ -4,8 +4,21 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Perk System v2 (Final Stand 2 style): 12 tiered perks (3 per colour: Offense red, Defense blue, Utility green, Monetary yellow), each with 3 levels (costs 1, 2 and 3 perk points; maxed costs 6 points in total) and linear per-level strength; 4 colour-locked equip slots that unlock at player levels 1, 5, 15 and 30; matches grant perk XP (`perks.xp.*` config, new in `config.yml`) and each player level gives one perk point; perks, levels and slots persist between matches, survive defeat, and old `perks.<CATEGORY>` profiles migrate to the new layout. `/laststand perk` opens the lobby perk menu (left-click buys/upgrades, right-click equips/unequips).
+
+### Changed
+
+- Weapon reload ticks, Marksman damage, Demolitionist blast damage, ammo box refill ticks and bandage healing now read the matching perk's effect strength via `ToDoubleFunction` look-ups (`game.bonusOf("off_quickdraw")`, `off_marksman`, `off_demolitionist`, `util_resupply`, `util_field_dressing`) instead of the old flat boolean perks.
+
+### Removed
+
+- Dead code from the old perk system: `Game.hasQuickdraw/hasMarksman/hasDemolitionist`, the unused `Game.loadout(Player)`, `Game.canAfford`, `Game.purchaseBaseReinforce`, the leftover armour helpers `Game.worn/occupied/fits`, and the never-applied `match.night-spawn-delay-seconds` config key (field and README row removed).
+
 ### Fixed
 
+- Legacy perk migration now grants enough XP to reach the highest migrated slot's unlock level, so `PerkProfile.repair()` no longer drops the later-colour equip slots (UTILITY slot and MONETARY slot for a fully migrated profile).
 - Fresh maps now get genuinely empty void generation and `THE_VOID` instead of default vanilla overworld terrain (#64): the default native Paper provider needs no external world/generator plugin, generates all-air chunks with no features, mobs, structures, noise, caves or platform, and adds only a bounded starter floor, side/back walls and core shelter clipped to map bounds. Existing prebuilt worlds and their terrain are preserved. Vanilla sky rendering is not suppressed by the void generator.
 - Map worlds can optionally use Multiverse-Core 5.9 (#64): explicit `world-provider: multiverse` uses Multiverse's public create/import/load/save/unload lifecycle, stores explicit generator/biome and `auto-load: false` for generated maps, validates the loaded generator and sampled `THE_VOID` biomes, and requires an owned world folder. `multiverse.generator: LastStand` is the default; `VoidGen` is optional compatibility when installed/enabled. Multiverse is `softdepend`/compile-only, never shaded or required. Generated Multiverse worlds refuse incompatible regenerations before changing files (blank/default saved configuration or prebuilt/generated mix); native generated worlds keep their generated status across restoration of older terrain-only pristine snapshots. Protected server/lobby/unowned worlds are never claimed or unloaded.
 - Config writes can no longer silently diverge the running map from disk (#104): `MapLifecycle` writes `config.yml` explicitly via `persistConfig()` instead of relying on `JavaPlugin.saveConfig()` (which swallows `IOException`), so activation now truly rolls back on a write failure, and `/laststand maps reload` respects an admin's `active-map` edit in `config.yml` instead of unconditionally overwriting it with the running map id.

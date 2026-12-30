@@ -167,22 +167,23 @@ public final class LastStandPlugin extends JavaPlugin {
         game.packAvailable(pack.enabled());
         store.startFlush(this, world, arena.placed());
         zombies.hooks(game);
-        Arsenal arsenal = new Arsenal(this, game::canFire, game::notify, game::hasQuickdraw);
+        Arsenal arsenal = new Arsenal(this, game::canFire, game::notify, game.bonusOf("off_quickdraw"));
         WeaponVfx vfx = new WeaponVfx(this, modelManager);
         GrenadeLauncher grenade = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
-                modelManager, arsenal, vfx, LauncherSpec.GRENADE, game::hasDemolitionist);
+                modelManager, arsenal, vfx, LauncherSpec.GRENADE, game.bonusOf("off_demolitionist"));
         GrenadeLauncher m203 = new GrenadeLauncher(this, zombies, game::canFire, game::notify,
-                modelManager, arsenal, vfx, LauncherSpec.M203, game::hasDemolitionist);
+                modelManager, arsenal, vfx, LauncherSpec.M203, game.bonusOf("off_demolitionist"));
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
                 modelManager, arsenal, vfx);
         HitscanGun m9 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
-                WeaponStyles.M9, "M9", Material.PAPER, false, game::hasMarksman);
+                WeaponStyles.M9, "M9", Material.PAPER, false, game.bonusOf("off_marksman"));
         HitscanGun m1911 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
-                WeaponStyles.M1911, "M1911", Material.PAPER, false, game::hasMarksman);
+                WeaponStyles.M1911, "M1911", Material.PAPER, false, game.bonusOf("off_marksman"));
         HitscanGun skorpion = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
-                WeaponStyles.SKORPION, "Skorpion", Material.PAPER, true, game::hasMarksman);
+                WeaponStyles.SKORPION, "Skorpion", Material.PAPER, true, game.bonusOf("off_marksman"));
         game.weapons(grenade, m203, flame, m9, m1911, skorpion);
-        ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify);
+        ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify,
+                game.bonusOf("util_resupply"));
         game.ammo(arsenal, ammoBox);
         ammoBox.start();
         getServer().getPluginManager().registerEvents(new AmmoBoxListener(ammoBox), this);
@@ -201,7 +202,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GameListener(game, lobby), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         bandages = new BandageHandler(this, game, modelManager,
-                game::canFire, p -> !game.canFire(p));
+                game::canFire, p -> !game.canFire(p), game.bonusOf("util_field_dressing"));
         game.bandages(bandages);
         getServer().getPluginManager().registerEvents(bandages, this);
         getServer().getPluginManager().registerEvents(new PerkListener(game), this);

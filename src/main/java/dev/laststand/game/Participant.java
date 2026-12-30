@@ -80,11 +80,13 @@ final class Participant {
 
     /** Set the perk loadout snapshotted at match start. Stores a defensive copy. */
     void setPerkLoadout(PerkProfile loadout) {
-        this.perkLoadout = loadout == null ? null : loadout.sanitized();
+        this.perkLoadout = loadout == null ? null : loadout.copy();
     }
 
-    /** @return a defensive copy of the snapshotted perk loadout, or null if not yet snapshotted */
-    PerkProfile perkLoadout() { return perkLoadout == null ? null : perkLoadout.sanitized(); }
+    /** Effect strength of an equipped perk for this match, or 0. Main thread only. */
+    double perk(String perkId) {
+        return perkLoadout == null ? 0 : perkLoadout.strength(perkId);
+    }
 
     /**
      * Restores the last saved state and removes the backup only after the restore succeeded.
@@ -160,7 +162,7 @@ final class Participant {
     /** Maximum health including Reinforced; also keeps the attribute in sync. */
     double maxHealth() {
         captureOriginalMaxHealth();
-        return PerkRules.maximumHealth(originalMaxHealth, has("def_reinforced"));
+        return PerkRules.maximumHealth(originalMaxHealth, perk("def_reinforced"));
     }
 
     private void applyMaxHealth() {
@@ -177,26 +179,24 @@ final class Participant {
         if (player.getHealth() > originalMaxHealth) player.setHealth(originalMaxHealth);
     }
 
-    boolean has(String perkId) {
-        return perkLoadout != null && perkLoadout.has(perkId);
-    }
-
     /** Starts the Adrenaline damage-reduction window after a revive. */
     void grantAdrenaline() {
         adrenalineExpiry = System.nanoTime() + (PerkRules.ADRENALINE_DURATION_SECONDS * 1_000_000_000L);
     }
 
-    /** Decrements per-buff timers once per game second. No-op: expiry is time-based. */
-    void tickPerkTimers() {}
-
     boolean hasAdrenaline() { return System.nanoTime() < adrenalineExpiry; }
+
+    /** Damage reduction from Adrenaline while its window is open, else 0. */
+    double adrenalineReduction() {
+        return hasAdrenaline() ? perk("def_adrenaline") : 0;
+    }
 
     void give(List<ItemStack> items) {
         items.forEach(i -> player.getInventory().addItem(i));
     }
 
     void normal() {
-        player.setWalkSpeed(0.2f);
+        player.setWalkSpeed((float) PerkRules.walkSpeed(PerkRules.BASE_WALK_SPEED, perk("util_quickstep")));
         Game.setAttribute(player, Attribute.JUMP_STRENGTH, 0.42);
         player.setGlowing(false);
         player.setPose(Pose.STANDING);

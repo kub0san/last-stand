@@ -2,108 +2,141 @@ package dev.laststand.game;
 
 import dev.laststand.core.PerkCategory;
 import dev.laststand.core.PerkDef;
+import dev.laststand.core.PerkProgression;
+import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 
-/**
- * Lobby perk selection GUI. 36 slots.
- * <ul>
- *   <li>Offense: label 0, perks 1-3</li>
- *   <li>Defense: label 9, perks 10-12</li>
- *   <li>Economy: label 18, perks 19-21</li>
- *   <li>Confirm: 27, Close: 35</li>
- * </ul>
- * Selection remains editable until confirmed; closing discards uncommitted changes.
- */
 final class PerkMenu implements InventoryHolder {
-    private static final int CONFIRM_SLOT = 27;
-    private static final int CLOSE_SLOT = 35;
+    static final int SIZE = 54;
+    static final int INFO_SLOT = 4;
+    static final int CLOSE_SLOT = 8;
 
     private final Inventory inventory;
     private final PerkProfile profile;
-    private final boolean confirmEnabled;
 
     PerkMenu(PerkProfile profile) {
         this.profile = profile;
-        this.confirmEnabled = profile.complete();
-        inventory = Bukkit.createInventory(this, 36, Component.text("Perk Selection"));
+        this.inventory = Bukkit.createInventory(this, SIZE, Component.text("Perks"));
         render();
     }
+
+    static int equipSlot(int index) { return 10 + 2 * index; }
+
+    static int categorySlot(PerkCategory category) { return 18 + category.ordinal() * 9; }
+
+    static int perkSlot(PerkCategory category, int column) { return categorySlot(category) + 2 + column; }
+
+    PerkProfile profile() { return profile; }
 
     @Override
     public Inventory getInventory() { return inventory; }
 
-    PerkProfile profile() { return profile; }
-    boolean confirmEnabled() { return confirmEnabled; }
-    static int confirmSlot() { return CONFIRM_SLOT; }
-    static int closeSlot() { return CLOSE_SLOT; }
-
-    static int labelSlot(PerkCategory cat) { return cat.ordinal() * 9; }
-    static int firstPerkSlot(PerkCategory cat) { return labelSlot(cat) + 1; }
-
     private void render() {
-        for (PerkCategory cat : PerkCategory.values()) {
-            // Category label
-            ItemStack label = new ItemStack(Material.BOOK);
-            label.editMeta(meta -> {
-                meta.displayName(Component.text(cat.displayName, NamedTextColor.GOLD));
-                meta.lore(List.of(Component.text("Select one " + cat.displayName.toLowerCase() + " perk")));
-            });
-            inventory.setItem(labelSlot(cat), label);
-
-            // Perk options for this category (exactly three slots)
-            List<PerkDef> perks = PerkCatalogue.byCategory(cat);
-            String selected = profile.selection(cat);
-            for (int i = 0; i < 3 && i < perks.size(); i++) {
-                PerkDef def = perks.get(i);
-                boolean isSelected = selected != null && selected.equals(def.id());
-                inventory.setItem(firstPerkSlot(cat) + i, perkItem(def, isSelected));
+        renderInfo();
+        for (int i = 0; i < PerkProgression.SLOT_COUNT; i++) inventory.setItem(equipSlot(i), equipItem(i));
+        for (PerkCategory category : PerkCategory.values()) {
+            inventory.setItem(categorySlot(category), categoryItem(category));
+            List<PerkDef> perks = PerkCatalogue.byCategory(category);
+            for (int column = 0; column < perks.size(); column++) {
+                inventory.setItem(perkSlot(category, column), perkItem(perks.get(column)));
             }
         }
-
-        // Confirm button (only when the loadout is complete and valid)
-        ItemStack confirm = new ItemStack(confirmEnabled ? Material.LIME_WOOL : Material.GRAY_WOOL);
-        confirm.editMeta(meta -> {
-            meta.displayName(Component.text(confirmEnabled ? "Confirm Loadout" : "Select all 3 perks",
-                    confirmEnabled ? NamedTextColor.GREEN : NamedTextColor.GRAY));
-            meta.lore(List.of(Component.text("Save perk selections to your profile")));
-        });
-        inventory.setItem(CONFIRM_SLOT, confirm);
-
-        // Close button
-        ItemStack close = new ItemStack(Material.BARRIER);
-        close.editMeta(meta -> meta.displayName(Component.text("Close", NamedTextColor.RED)));
-        inventory.setItem(CLOSE_SLOT, close);
+        inventory.setItem(CLOSE_SLOT, item(Material.BARRIER, 1, "Close", NamedTextColor.RED, List.of()));
     }
 
-    private ItemStack perkItem(PerkDef def, boolean selected) {
-        Material icon = switch (def.category()) {
+    private void renderInfo() {
+        int level = profile.playerLevel();
+        List<Component> lore = new ArrayList<>();
+        if (level >= PerkProgression.MAX_LEVEL) {
+            lore.add(line("Max level reached", NamedTextColor.GOLD));
+        } else {
+            long into = profile.xp() - PerkProgression.xpForLevel(level);
+            long span = PerkProgression.xpForLevel(level + 1) - PerkProgression.xpForLevel(level);
+            lore.add(line("XP " + into + "/" + span + " to level " + (level + 1), NamedTextColor.GRAY));
+        }
+        lore.add(line("Perk points: " + profile.pointsAvailable() + " available of " + profile.pointsEarned(),
+                NamedTextColor.YELLOW));
+        lore.add(line("Left-click a perk to buy or upgrade it", NamedTextColor.DARK_GRAY));
+        lore.add(line("Right-click a perk to equip or unequip it", NamedTextColor.DARK_GRAY));
+        inventory.setItem(INFO_SLOT, item(Material.BOOK, level, "Level " + level, NamedTextColor.GOLD, lore));
+    }
+
+    private ItemStack equipItem(int index) {
+        PerkCategory category = PerkProgression.slotCategory(index);
+        if (!profile.isSlotUnlocked(index)) {
+            return item(Material.BARRIER, 1, "Locked", NamedTextColor.DARK_GRAY, List.of(
+                    line("Unlocks at level " + PerkProgression.slotUnlockLevel(index)
+                            + " (" + category.displayName + " slot)", NamedTextColor.GRAY)));
+        }
+        String id = profile.slot(index);
+        if (id == null) {
+            return item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, 1, category.displayName + " slot",
+                    NamedTextColor.GRAY, List.of(line("Right-click a " + category.displayName
+                            + " perk below to equip it", NamedTextColor.DARK_GRAY)));
+        }
+        PerkDef def = PerkCatalogue.byId(id).orElseThrow();
+        int level = profile.perkLevel(id);
+        return item(categoryMaterial(category), level, def.displayName(), NamedTextColor.GREEN, List.of(
+                line(def.format(level) + " - " + def.description(), NamedTextColor.GRAY),
+                line("Click to unequip", NamedTextColor.DARK_GRAY)));
+    }
+
+    private ItemStack categoryItem(PerkCategory category) {
+        return item(categoryMaterial(category), 1, category.displayName, NamedTextColor.GOLD, List.of(
+                line("Perks of this colour; equip them in a matching slot", NamedTextColor.GRAY)));
+    }
+
+    private ItemStack perkItem(PerkDef def) {
+        int level = profile.perkLevel(def.id());
+        boolean equipped = profile.isEquipped(def.id());
+        NamedTextColor color = equipped ? NamedTextColor.GREEN
+                : level > 0 ? NamedTextColor.YELLOW : NamedTextColor.GRAY;
+        List<Component> lore = new ArrayList<>();
+        lore.add(line(def.description(), NamedTextColor.GRAY));
+        lore.add(line("Level " + level + "/" + def.maxLevel(), NamedTextColor.WHITE));
+        if (level > 0) lore.add(line("Current: " + def.format(level), NamedTextColor.GREEN));
+        if (level < def.maxLevel()) {
+            lore.add(line("Next: " + def.format(level + 1) + " for " + (level + 1) + " point(s)", NamedTextColor.GRAY));
+        } else {
+            lore.add(line("Max level", NamedTextColor.GOLD));
+        }
+        lore.add(line(equipped ? "Equipped" : level > 0 ? "Not equipped" : "Not owned",
+                equipped ? NamedTextColor.GREEN : NamedTextColor.GRAY));
+        lore.add(line("Left-click: buy / upgrade", NamedTextColor.DARK_GRAY));
+        lore.add(line("Right-click: equip / unequip", NamedTextColor.DARK_GRAY));
+        return item(categoryMaterial(def.category()), Math.max(1, level), def.displayName(), color, lore);
+    }
+
+    static Material categoryMaterial(PerkCategory category) {
+        return switch (category) {
             case OFFENSE -> Material.CROSSBOW;
             case DEFENSE -> Material.SHIELD;
-            case ECONOMY -> Material.EMERALD;
+            case UTILITY -> Material.COMPASS;
+            case MONETARY -> Material.EMERALD;
         };
-        ItemStack is = new ItemStack(icon);
-        ItemMeta meta = is.getItemMeta();
-        if (meta != null) {
-            meta.displayName(Component.text(def.displayName(),
-                    selected ? NamedTextColor.GREEN : NamedTextColor.WHITE));
-            meta.lore(List.of(
-                Component.text(def.description(), NamedTextColor.GRAY),
-                Component.text(selected ? "SELECTED" : "Click to select", NamedTextColor.YELLOW)
-            ));
-            if (selected) {
-                meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-            }
-            is.setItemMeta(meta);
-        }
-        return is;
+    }
+
+    private static ItemStack item(Material material, int amount, String name, NamedTextColor color,
+                                  List<Component> lore) {
+        ItemStack stack = new ItemStack(material, Math.clamp(amount, 1, 64));
+        stack.editMeta(meta -> {
+            meta.displayName(line(name, color));
+            meta.lore(lore);
+            meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        });
+        return stack;
+    }
+
+    private static Component line(String text, NamedTextColor color) {
+        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
     }
 }

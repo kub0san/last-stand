@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -39,7 +40,7 @@ import org.bukkit.util.Vector;
 public final class GrenadeLauncher implements Gun {
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
-    private final Predicate<Player> demolitionist;
+    private final ToDoubleFunction<Player> demolitionist;
     private final BiConsumer<Player, Component> notice;
     private final Arsenal arsenal;
     private final LauncherSpec launcher;
@@ -64,7 +65,7 @@ public final class GrenadeLauncher implements Gun {
 
     public GrenadeLauncher(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
                            BiConsumer<Player, Component> notice, ModelManager models, Arsenal arsenal,
-                           WeaponVfx vfx, LauncherSpec launcher, Predicate<Player> demolitionist) {
+                            WeaponVfx vfx, LauncherSpec launcher, ToDoubleFunction<Player> demolitionist) {
         this.launcher = launcher;
         this.arsenal = arsenal;
         this.effects = new ModelEffects(plugin, models);
@@ -200,6 +201,8 @@ public final class GrenadeLauncher implements Gun {
             if (!zombies.isManaged(zombie) || zombie.getWorld() != world) continue;
             if (zombie.getLocation().distance(at) <= radius) hit.add(zombie);
         }
+        double blastMultiplier = shooter == null ? 1
+                : PerkRules.multiplier(demolitionist.applyAsDouble(shooter));
         for (Zombie zombie : hit) {
             double distance = zombie.getLocation().distance(at);
             Vector away = zombie.getLocation().toVector().subtract(at.toVector());
@@ -207,7 +210,7 @@ public final class GrenadeLauncher implements Gun {
             double push = GrenadeRules.knockback(knockback, distance, radius);
             // Knockback first: a lethal hit must not write velocity to a dead entity.
             zombie.setVelocity(zombie.getVelocity().add(away.multiply(push)));
-            double dmg = PerkRules.explosiveDamage(damage, shooter != null && demolitionist.test(shooter));
+            double dmg = damage * blastMultiplier;
             zombies.noteDamageCause(zombie, ZombieSpawner.CAUSE_EXPLODE);
             if (shooter != null) zombie.damage(dmg, shooter);
             else zombie.damage(dmg);

@@ -8,98 +8,73 @@ import org.junit.jupiter.api.Test;
 class PerkRulesTest {
 
     @Test
-    void marksmanBoostsRangedDamageOnly() {
-        assertEquals(6.9, PerkRules.rangedDamage(6.0, true), 1e-9);
-        assertEquals(6.0, PerkRules.rangedDamage(6.0, false), 1e-9);
+    void reducedTicksHonoursCutAndFloor() {
+        assertEquals(15, PerkRules.reducedTicks(30, 0.5));
+        assertEquals(3, PerkRules.reducedTicks(30, 5.0)); // cut is capped at 0.9
+        assertEquals(1, PerkRules.reducedTicks(1, 0.5));
+        assertEquals(1, PerkRules.reducedTicks(0, 0.5));
     }
 
     @Test
-    void demolitionistBoostsExplosiveDamage() {
-        assertEquals(7.5, PerkRules.explosiveDamage(6.0, true), 1e-9);
-        assertEquals(6.0, PerkRules.explosiveDamage(6.0, false), 1e-9);
+    void reducedTicksNeverReachesZero() {
+        assertTrue(PerkRules.reducedTicks(40, 5.0) >= 1);
     }
 
     @Test
-    void quickdrawShortensReloadAndNeverReachesZero() {
-        assertEquals(23, PerkRules.reloadTicks(30, true));
-        assertEquals(30, PerkRules.reloadTicks(30, false));
-        assertEquals(1, PerkRules.reloadTicks(1, true));
-        assertEquals(1, PerkRules.reloadTicks(0, true));
+    void reviveSecondsIsAReducedTicks() {
+        assertEquals(PerkRules.reducedTicks(5, 0.5), PerkRules.reviveSeconds(5, 0.5));
+        assertEquals(5, PerkRules.reviveSeconds(5, 0.0));
     }
 
     @Test
-    void reinforcedAddsFourHealth() {
-        assertEquals(24.0, PerkRules.maximumHealth(20, true), 1e-9);
-        assertEquals(20.0, PerkRules.maximumHealth(20, false), 1e-9);
+    void refillTicksDividesByTheSpeedMultiplier() {
+        assertEquals(20.0, PerkRules.refillTicks(40, 1.0), 1e-9);
+        assertEquals(40.0, PerkRules.refillTicks(40, 0.0), 1e-9);
     }
 
     @Test
-    void medicSpeedsRevives() {
-        assertEquals(4, PerkRules.reviveSeconds(5, true));
-        assertEquals(5, PerkRules.reviveSeconds(5, false));
-        assertEquals(1, PerkRules.reviveSeconds(0, true));
+    void maximumHealthAddsTheBonus() {
+        assertEquals(24.0, PerkRules.maximumHealth(20, 4.0), 1e-9);
+        assertEquals(20.0, PerkRules.maximumHealth(20, -1.0), 1e-9);
     }
 
     @Test
-    void adrenalineReducesIncomingDamage() {
-        assertEquals(8.0, PerkRules.incomingDamage(10.0, true), 1e-9);
-        assertEquals(10.0, PerkRules.incomingDamage(10.0, false), 1e-9);
+    void walkSpeedMultiplies() {
+        assertEquals(0.2 * 1.5, PerkRules.walkSpeed(0.2, 0.5), 1e-9);
+        assertEquals(0.2, PerkRules.walkSpeed(0.2, -1.0), 1e-9);
     }
 
     @Test
-    void paydayAddsFlatBonus() {
-        assertEquals(200, PerkRules.nightReward(100, true));
-        assertEquals(100, PerkRules.nightReward(100, false));
-        assertEquals(0, PerkRules.nightReward(0, false));
+    void incomingDamageAppliesTheCut() {
+        assertEquals(5.0, PerkRules.incomingDamage(10.0, 0.5), 1e-9);
+        assertEquals(1.0, PerkRules.incomingDamage(10.0, 5.0), 1e-9); // cut capped at 0.9
     }
 
     @Test
-    void scavengerBoostsKillRewardsWithRounding() {
-        assertEquals(115, PerkRules.killReward(100, true));
-        assertEquals(100, PerkRules.killReward(100, false));
-        assertEquals(2, PerkRules.killReward(1, true));
-        assertEquals(0, PerkRules.killReward(0, true));
+    void nightRewardAddsFlatBonus() {
+        assertEquals(150, PerkRules.nightReward(100, 50));
+        assertEquals(100, PerkRules.nightReward(100, 0));
+        assertEquals(0, PerkRules.nightReward(0, 0));
     }
 
     @Test
-    void quartermasterDiscountsAmmoCostRoundingUp() {
-        assertEquals(80, PerkRules.ammoRestockCost(100, true));
-        assertEquals(1, PerkRules.ammoRestockCost(1, true));
-        assertEquals(100, PerkRules.ammoRestockCost(100, false));
-        assertEquals(0, PerkRules.ammoRestockCost(0, true));
+    void killRewardRoundsUp() {
+        assertEquals(150, PerkRules.killReward(100, 0.5));
+        assertEquals(2, PerkRules.killReward(1, 0.5));
+        assertEquals(0, PerkRules.killReward(0, 0.5));
     }
 
     @Test
-    void quartermasterOverflowStaysInIntRange() {
-        // baseCost above Integer.MAX_VALUE; discount applied in long, then clamped
-        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(3_000_000_000L, true));
-        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(3_000_000_000L, false));
+    void bandageHealClampsToMissingHealth() {
+        assertEquals(3.0, PerkRules.bandageHeal(5.0, 0.5, 3.0), 1e-9);
+        assertEquals(0.0, PerkRules.bandageHeal(5.0, 0.0, 0.0), 1e-9);
     }
 
     @Test
-    void quartermasterDiscountExactAtLongBoundary() {
-        // 2.4B discounted = 1.92B, fits in int
-        assertEquals(1_920_000_000, PerkRules.ammoRestockCost(2_400_000_000L, true));
-    }
-
-    @Test
-    void quartermasterOverflowAboveIntegerRange() {
-        // baseCost * 80 would overflow int; long arithmetic must still discount correctly
-        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(3_000_000_000L, true));
-        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(3_000_000_000L, false));
-    }
-
-    @Test
-    void quartermasterLongMaxDoesNotOverflow() {
-        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(Long.MAX_VALUE, true));
-        assertEquals(Integer.MAX_VALUE, PerkRules.ammoRestockCost(Long.MAX_VALUE, false));
-    }
-
-    @Test
-    void quartermasterRoundingAtLongValues() {
-        // 7L -> ceil(5.6) = 6
-        assertEquals(6, PerkRules.ammoRestockCost(7L, true));
-        // 1_000_000_000L -> 800_000_000 exactly
-        assertEquals(800_000_000, PerkRules.ammoRestockCost(1_000_000_000L, true));
+    void ammoRestockCostDiscountsFloorAndNeverRoundsDownToZero() {
+        assertEquals(80, PerkRules.ammoRestockCost(100, 0.2));
+        assertEquals(1, PerkRules.ammoRestockCost(1, 0.9));
+        assertEquals(100, PerkRules.ammoRestockCost(100, -0.5));
+        assertEquals(0, PerkRules.ammoRestockCost(0, 0.5));
     }
 }

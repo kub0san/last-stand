@@ -3,110 +3,54 @@ package dev.laststand.game;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.laststand.core.PerkCategory;
-import java.util.Map;
+import dev.laststand.core.PerkProgression;
 import org.junit.jupiter.api.Test;
 
 class PerkProfileTest {
 
     @Test
-    void emptyProfileIsNotComplete() {
-        PerkProfile profile = new PerkProfile();
-        assertFalse(profile.complete());
-        assertNull(profile.selection(PerkCategory.OFFENSE));
+    void upgradeCostsRiseAndRespectPoints() {
+        PerkProfile p = new PerkProfile();
+        p.setXp(PerkProgression.xpForLevel(4)); // 3 points
+        assertEquals(3, p.pointsAvailable());
+        assertTrue(p.upgrade("off_marksman"));   // costs 1
+        assertTrue(p.upgrade("off_marksman"));   // costs 2
+        assertFalse(p.upgrade("off_marksman"));  // costs 3, none left
+        assertEquals(2, p.perkLevel("off_marksman"));
     }
 
     @Test
-    void selectingOnePerkPerCategoryCompletesProfile() {
-        PerkProfile profile = new PerkProfile();
-        profile.select(PerkCategory.OFFENSE, "off_marksman");
-        profile.select(PerkCategory.DEFENSE, "def_reinforced");
-        profile.select(PerkCategory.ECONOMY, "econ_quartermaster");
-        assertTrue(profile.complete());
-        assertEquals("off_marksman", profile.selection(PerkCategory.OFFENSE));
-        assertEquals("def_reinforced", profile.selection(PerkCategory.DEFENSE));
-        assertEquals("econ_quartermaster", profile.selection(PerkCategory.ECONOMY));
+    void equipNeedsOwnershipColourAndUnlock() {
+        PerkProfile p = new PerkProfile();
+        p.setXp(PerkProgression.xpForLevel(2)); // level 2: slot 0 unlocked, 1 point
+        assertFalse(p.equip(0, "off_marksman")); // not owned yet
+        assertTrue(p.upgrade("off_marksman"));
+        assertFalse(p.equip(1, "off_marksman")); // wrong colour for slot 1
+        assertTrue(p.equip(0, "off_marksman"));
+        assertFalse(p.equip(1, "def_medic"));    // not owned
+        assertEquals(0, p.slotOf("off_marksman"));
     }
 
     @Test
-    void selectingSecondPerkReplacesFirst() {
-        PerkProfile profile = new PerkProfile();
-        profile.select(PerkCategory.OFFENSE, "off_marksman");
-        profile.select(PerkCategory.OFFENSE, "off_brawler");
-        assertEquals("off_brawler", profile.selection(PerkCategory.OFFENSE));
+    void repairDropsOverspentLevels() {
+        PerkProfile p = new PerkProfile();
+        p.setXp(PerkProgression.xpForLevel(2)); // 1 point
+        p.putLevel("off_marksman", 3);          // needs 6
+        p.repair();
+        assertEquals(1, p.perkLevel("off_marksman"));
+        assertTrue(p.pointsAvailable() >= 0);
     }
 
     @Test
-    void clearingSelectionRemovesIt() {
-        PerkProfile profile = new PerkProfile();
-        profile.select(PerkCategory.OFFENSE, "off_marksman");
-        profile.select(PerkCategory.OFFENSE, null);
-        assertNull(profile.selection(PerkCategory.OFFENSE));
-        assertFalse(profile.complete());
-    }
-
-    @Test
-    void selectionsAreCopiedNotReferenced() {
-        Map<PerkCategory, String> source = new java.util.EnumMap<>(PerkCategory.class);
-        source.put(PerkCategory.OFFENSE, "off_marksman");
-        PerkProfile profile = new PerkProfile(source);
-        source.put(PerkCategory.DEFENSE, "def_reinforced");
-        assertNull(profile.selection(PerkCategory.DEFENSE),
-                "constructing a profile should copy, not share, the map");
-    }
-
-    @Test
-    void sanitizedDropsUnknownPerksAndWrongCategory() {
-        PerkProfile profile = new PerkProfile(Map.of(
-                PerkCategory.OFFENSE, "off_marksman",
-                PerkCategory.DEFENSE, "off_marksman", // wrong category
-                PerkCategory.ECONOMY, "gone_perk"));
-        PerkProfile clean = profile.sanitized();
-        assertEquals("off_marksman", clean.selection(PerkCategory.OFFENSE));
-        assertNull(clean.selection(PerkCategory.DEFENSE));
-        assertNull(clean.selection(PerkCategory.ECONOMY));
-        assertFalse(clean.complete());
-    }
-
-    @Test
-    void completeIsFalseWhenPerkIsWrongCategory() {
-        PerkProfile profile = new PerkProfile();
-        profile.select(PerkCategory.OFFENSE, "off_marksman");
-        profile.select(PerkCategory.DEFENSE, "off_marksman"); // offense perk in defense slot
-        profile.select(PerkCategory.ECONOMY, "econ_quartermaster");
-        assertFalse(profile.complete());
-    }
-
-    @Test
-    void completeIsFalseWhenPerkIdIsUnknown() {
-        PerkProfile profile = new PerkProfile();
-        profile.select(PerkCategory.OFFENSE, "off_marksman");
-        profile.select(PerkCategory.DEFENSE, "def_reinforced");
-        profile.select(PerkCategory.ECONOMY, "nonexistent_perk");
-        assertFalse(profile.complete());
-    }
-
-    @Test
-    void completeIsTrueWhenAllPerksMatchCategories() {
-        PerkProfile profile = new PerkProfile();
-        profile.select(PerkCategory.OFFENSE, "off_marksman");
-        profile.select(PerkCategory.DEFENSE, "def_reinforced");
-        profile.select(PerkCategory.ECONOMY, "econ_quartermaster");
-        assertTrue(profile.complete());
-    }
-
-    @Test
-    void equalsAndHashCodeWorkForEqualSelections() {
-        PerkProfile a = new PerkProfile();
-        a.select(PerkCategory.OFFENSE, "off_marksman");
-        a.select(PerkCategory.DEFENSE, "def_reinforced");
-        a.select(PerkCategory.ECONOMY, "econ_thrifty");
-
-        PerkProfile b = new PerkProfile();
-        b.select(PerkCategory.OFFENSE, "off_marksman");
-        b.select(PerkCategory.DEFENSE, "def_reinforced");
-        b.select(PerkCategory.ECONOMY, "econ_thrifty");
-
-        assertEquals(a, b);
-        assertEquals(a.hashCode(), b.hashCode());
+    void equippingMovesAPerkBetweenSlots() {
+        PerkProfile p = new PerkProfile();
+        p.setXp(PerkProgression.xpForLevel(5));
+        p.putLevel("off_marksman", 1);
+        p.putLevel("off_quickdraw", 1);
+        assertTrue(p.equip(0, "off_marksman"));
+        assertTrue(p.equip(0, "off_quickdraw")); // replaces the occupant
+        assertEquals(-1, p.slotOf("off_marksman"));
+        assertEquals(0, p.slotOf("off_quickdraw"));
+        assertEquals(PerkCategory.OFFENSE, PerkProgression.slotCategory(0));
     }
 }

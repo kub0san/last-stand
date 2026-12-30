@@ -5,6 +5,7 @@ import dev.laststand.core.AmmoBoxLayout;
 import dev.laststand.core.AmmoSupply;
 import dev.laststand.core.AmmoText;
 import dev.laststand.core.BlockPos;
+import dev.laststand.core.PerkRules;
 import dev.laststand.core.Rounds;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.Gun;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -53,6 +55,7 @@ public final class AmmoBox {
     private final AmmoSupply supply;
     private final int refillTicks;
     private final double range;
+    private final ToDoubleFunction<Player> refillBonus;
     private final List<Entity> entities = new ArrayList<>();
     private final List<BlockDisplay> cartridges = new ArrayList<>();
     private final Map<UUID, BukkitTask> refills = new HashMap<>();
@@ -62,7 +65,7 @@ public final class AmmoBox {
     private BukkitTask upkeep;
 
     public AmmoBox(Plugin plugin, Arena arena, Arsenal arsenal, Predicate<Player> canUse,
-                   BiConsumer<Player, Component> notice) {
+                   BiConsumer<Player, Component> notice, ToDoubleFunction<Player> refillBonus) {
         this.plugin = plugin;
         this.arena = arena;
         this.arsenal = arsenal;
@@ -72,6 +75,7 @@ public final class AmmoBox {
         this.supply = new AmmoSupply(cfg.getInt("ammo.box.capacity", 500));
         this.refillTicks = Math.max(MIN_REFILL_TICKS, (int) Math.round(cfg.getDouble("ammo.box.refill-seconds", 2.0) * 20));
         this.range = cfg.getDouble("ammo.box.range", 3.5);
+        this.refillBonus = refillBonus;
     }
 
     public AmmoSupply supply() { return supply; }
@@ -136,7 +140,8 @@ public final class AmmoBox {
         }
         // A full reserve takes refillTicks; cumulative elapsed-time targets make that exact and
         // scale proportionally for partial reserves instead of rounding every step upward.
-        RefillTracker tracker = new RefillTracker(gun.spec().reserve(), refillTicks);
+        int ticks = (int) Math.round(PerkRules.refillTicks(refillTicks, refillBonus.applyAsDouble(player)));
+        RefillTracker tracker = new RefillTracker(gun.spec().reserve(), ticks);
         int[] taken = {0};
         player.playSound(spawnedAt, Sound.BLOCK_CHEST_OPEN, 0.6f, 1.4f);
         refills.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> {

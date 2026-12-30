@@ -1,6 +1,7 @@
 package dev.laststand.game;
 
 import dev.laststand.core.BandageRules;
+import dev.laststand.core.PerkRules;
 import dev.laststand.model.ModelId;
 import dev.laststand.model.ModelInstance;
 import dev.laststand.model.ModelManager;
@@ -9,6 +10,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -50,6 +52,7 @@ public final class BandageHandler implements Listener {
     private final ModelManager models;
     private final Predicate<Player> isEligibleUser;
     private final Predicate<Player> isDowned;
+    private final ToDoubleFunction<Player> healBonus;
     private final Map<UUID, Channel> active = new HashMap<>();
     private BukkitTask ticker;
     private boolean modelWarned;
@@ -59,12 +62,14 @@ public final class BandageHandler implements Listener {
             Game game,
             ModelManager models,
             Predicate<Player> isEligibleUser,
-            Predicate<Player> isDowned) {
+            Predicate<Player> isDowned,
+            ToDoubleFunction<Player> healBonus) {
         this.plugin = plugin;
         this.game = game;
         this.models = models;
         this.isEligibleUser = isEligibleUser;
         this.isDowned = isDowned;
+        this.healBonus = healBonus;
     }
 
     public static boolean isBandage(ItemStack item) {
@@ -216,7 +221,8 @@ public final class BandageHandler implements Listener {
 
     private void finish(Player user, Player target, Channel channel) {
         double maxHp = maxHealth(target);
-        double heal = BandageRules.healAmount(target.getHealth(), maxHp);
+        double heal = PerkRules.bandageHeal(BandageRules.healAmount(target.getHealth(), maxHp),
+                healBonus.applyAsDouble(user), maxHp - target.getHealth());
         if (heal <= 0.0) {
             cleanupChannel(channel, true);
             return;

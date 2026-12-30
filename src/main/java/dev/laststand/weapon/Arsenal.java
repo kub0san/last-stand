@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
@@ -26,14 +27,14 @@ import org.bukkit.scheduler.BukkitTask;
 public final class Arsenal {
     private final Plugin plugin;
     private final Predicate<Player> canUse;
-    private final Predicate<Player> quickdraw;
+    private final ToDoubleFunction<Player> quickdraw;
     private final BiConsumer<Player, Component> notice;
     private final NamespacedKey weaponKey, magazineKey, reserveKey;
     private final Map<String, Gun> guns = new LinkedHashMap<>();
     private final Map<UUID, BukkitTask> reloads = new HashMap<>();
 
     public Arsenal(Plugin plugin, Predicate<Player> canUse, BiConsumer<Player, Component> notice,
-                   Predicate<Player> quickdraw) {
+                   ToDoubleFunction<Player> quickdraw) {
         this.plugin = plugin;
         this.canUse = canUse;
         this.quickdraw = quickdraw;
@@ -85,7 +86,7 @@ public final class Arsenal {
         Gun gun = gun(held);
         if (gun == null || !rounds(held).canReload(gun.spec())) return false;
         AmmoSpec spec = gun.spec();
-        int ticks = quickdraw.test(player) ? PerkRules.reloadTicks(spec.reloadTicks(), true) : spec.reloadTicks();
+        int ticks = PerkRules.reducedTicks(spec.reloadTicks(), quickdraw.applyAsDouble(player));
         gun.reloadSound(player);
         int[] elapsed = {0};
         reloads.put(id, Bukkit.getScheduler().runTaskTimer(plugin, () -> {

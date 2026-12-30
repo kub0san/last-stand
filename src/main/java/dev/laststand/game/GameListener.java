@@ -83,9 +83,7 @@ public final class GameListener implements Listener {
         if (!(e.getEntity() instanceof Player player) || game.match().phase() == dev.laststand.core.Match.Phase.LOBBY) return;
         Participant p = game.participant(player);
         if (p == null) return;
-        if (p.hasAdrenaline()) {
-            e.setDamage(e.getDamage() * PerkRules.ADRENALINE_DAMAGE_MULTIPLIER);
-        }
+        e.setDamage(PerkRules.incomingDamage(e.getDamage(), p.adrenalineReduction()));
         if (e.getCause() == EntityDamageEvent.DamageCause.VOID || e.getCause() == EntityDamageEvent.DamageCause.KILL) {
             e.setCancelled(true);
             player.teleport(game.spawnFor(player));

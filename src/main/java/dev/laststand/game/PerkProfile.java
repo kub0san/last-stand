@@ -2,70 +2,149 @@ package dev.laststand.game;
 
 import dev.laststand.core.PerkCategory;
 import dev.laststand.core.PerkDef;
-import java.util.EnumMap;
+import dev.laststand.core.PerkProgression;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 
-/**
- * A player's selected perk loadout: one perk ID per category.
- * This is the live profile state, persisted between sessions.
- */
 public final class PerkProfile {
-    private final Map<PerkCategory, String> selections = new EnumMap<>(PerkCategory.class);
+    private long xp;
+    private final Map<String, Integer> levels = new LinkedHashMap<>();
+    private final String[] slots = new String[PerkProgression.SLOT_COUNT];
 
     public PerkProfile() {}
 
-    public PerkProfile(Map<PerkCategory, String> selections) {
-        this.selections.putAll(selections);
+    public PerkProfile copy() {
+        PerkProfile c = new PerkProfile();
+        c.xp = xp;
+        c.levels.putAll(levels);
+        System.arraycopy(slots, 0, c.slots, 0, slots.length);
+        return c;
     }
 
-    /** @return the selected perk ID for a category, or null if none selected */
-    public String selection(PerkCategory cat) { return selections.get(cat); }
+    public long xp() { return xp; }
 
-    /** Set the selected perk for a category. null clears the selection. */
-    public void select(PerkCategory cat, String perkId) {
-        if (perkId == null) selections.remove(cat);
-        else selections.put(cat, perkId);
+    public void setXp(long value) { xp = Math.max(0, value); }
+
+    public void addXp(long amount) { if (amount > 0) xp += amount; }
+
+    public int playerLevel() { return PerkProgression.levelFor(xp); }
+
+    public int pointsEarned() { return PerkProgression.pointsEarned(playerLevel()); }
+
+    public int pointsSpent() {
+        int spent = 0;
+        for (int level : levels.values()) spent += PerkProgression.pointsSpentOn(level);
+        return spent;
     }
 
-    /** Whether a specific perk ID is selected in any category. */
-    public boolean has(String perkId) {
-        return selections.containsValue(perkId);
+    public int pointsAvailable() { return pointsEarned() - pointsSpent(); }
+
+    public int perkLevel(String id) { return levels.getOrDefault(id, 0); }
+
+    public Map<String, Integer> levels() { return Map.copyOf(levels); }
+
+    public void putLevel(String id, int level) {
+        if (level <= 0) levels.remove(id);
+        else levels.put(id, level);
     }
 
-    /** @return true when every category has a valid selection belonging to that category */
-    public boolean complete() {
-        for (PerkCategory cat : PerkCategory.values()) {
-            String id = selections.get(cat);
-            if (id == null) return false;
-            PerkDef def = PerkCatalogue.byId(id).orElse(null);
-            if (def == null || def.category() != cat) return false;
-        }
+    public boolean upgrade(String id) {
+        Optional<PerkDef> def = PerkCatalogue.byId(id);
+        if (def.isEmpty()) return false;
+        int current = perkLevel(id);
+        if (current >= def.get().maxLevel()) return false;
+        if (PerkProgression.pointsCost(current + 1) > pointsAvailable()) return false;
+        levels.put(id, current + 1);
         return true;
     }
 
-    /**
-     * Returns a new profile with invalid or obsolete selections removed,
-     * keeping only entries whose perk exists and belongs to the category.
-     */
-    public PerkProfile sanitized() {
-        Map<PerkCategory, String> valid = new EnumMap<>(PerkCategory.class);
-        for (Map.Entry<PerkCategory, String> e : selections.entrySet()) {
-            PerkDef def = PerkCatalogue.byId(e.getValue()).orElse(null);
-            if (def != null && def.category() == e.getKey()) valid.put(e.getKey(), e.getValue());
+    public int slotOf(String id) {
+        for (int i = 0; i < slots.length; i++) {
+            if (id.equals(slots[i])) return i;
         }
-        return new PerkProfile(valid);
+        return -1;
     }
 
-    public Map<PerkCategory, String> selections() { return new EnumMap<>(selections); }
+    public boolean isEquipped(String id) { return slotOf(id) >= 0; }
 
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof PerkProfile p)) return false;
-        return Objects.equals(selections, p.selections);
+    public String slot(int index) {
+        return index >= 0 && index < slots.length ? slots[index] : null;
     }
 
-    @Override
-    public int hashCode() { return Objects.hash(selections); }
+    public void putSlot(int index, String id) {
+        if (index >= 0 && index < slots.length) slots[index] = id;
+    }
+
+    public boolean isSlotUnlocked(int index) {
+        return playerLevel() >= PerkProgression.slotUnlockLevel(index);
+    }
+
+    public int freeSlotFor(PerkCategory category) {
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i] == null && PerkProgression.slotCategory(i) == category && isSlotUnlocked(i)) return i;
+        }
+        return -1;
+    }
+
+    public boolean equip(int index, String id) {
+        if (index < 0 || index >= slots.length || !isSlotUnlocked(index)) return false;
+        PerkDef def = PerkCatalogue.byId(id).orElse(null);
+        if (def == null || perkLevel(id) < 1) return false;
+        if (def.category() != PerkProgression.slotCategory(index)) return false;
+        int previous = slotOf(id);
+        if (previous >= 0) slots[previous] = null;
+        slots[index] = id;
+        return true;
+    }
+
+    public void unequip(int index) {
+        if (index >= 0 && index < slots.length) slots[index] = null;
+    }
+
+    public double strength(String id) {
+        if (!isEquipped(id)) return 0;
+        return PerkCatalogue.byId(id).map(d -> d.strength(perkLevel(id))).orElse(0.0);
+    }
+
+    public void repair() {
+        if (xp < 0) xp = 0;
+        levels.entrySet().removeIf(e -> {
+            PerkDef def = PerkCatalogue.byId(e.getKey()).orElse(null);
+            if (def == null || e.getValue() == null || e.getValue() < 1) return true;
+            if (e.getValue() > def.maxLevel()) e.setValue(def.maxLevel());
+            return false;
+        });
+        for (int i = 0; i < slots.length; i++) {
+            String id = slots[i];
+            if (id == null) continue;
+            PerkDef def = PerkCatalogue.byId(id).orElse(null);
+            boolean valid = def != null && perkLevel(id) >= 1
+                    && def.category() == PerkProgression.slotCategory(i) && isSlotUnlocked(i);
+            if (!valid) slots[i] = null;
+        }
+        for (int i = 0; i < slots.length; i++) {
+            for (int j = i + 1; j < slots.length; j++) {
+                if (slots[j] != null && slots[j].equals(slots[i])) slots[j] = null;
+            }
+        }
+        while (pointsAvailable() < 0) {
+            String target = null;
+            int best = 0;
+            for (Map.Entry<String, Integer> e : levels.entrySet()) {
+                if (e.getValue() > best) {
+                    best = e.getValue();
+                    target = e.getKey();
+                }
+            }
+            if (target == null) break;
+            if (best <= 1) {
+                levels.remove(target);
+                int slot = slotOf(target);
+                if (slot >= 0) slots[slot] = null;
+            } else {
+                levels.put(target, best - 1);
+            }
+        }
+    }
 }

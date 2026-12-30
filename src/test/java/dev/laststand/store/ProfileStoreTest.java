@@ -4,12 +4,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.laststand.core.AdvancementTracker;
 import dev.laststand.core.Criterion;
-import dev.laststand.core.PerkCategory;
+import dev.laststand.core.PerkProgression;
 import dev.laststand.game.PerkProfile;
 import java.io.File;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -60,13 +61,23 @@ class ProfileStoreTest {
         }
     }
 
+    /** Builds a profile with three one-level perks equipped in slots 0, 1 and 2. */
+    private PerkProfile equippedProfile() {
+        PerkProfile perks = new PerkProfile();
+        perks.setXp(PerkProgression.xpForLevel(15)); // level 15: slots 0..2 unlocked, 14 points
+        perks.putLevel("off_marksman", 1);
+        perks.putLevel("def_reinforced", 1);
+        perks.putLevel("util_resupply", 1);
+        perks.putSlot(0, "off_marksman");
+        perks.putSlot(1, "def_reinforced");
+        perks.putSlot(2, "util_resupply");
+        return perks;
+    }
+
     @Test
     void savingAdvancementsPreservesPerkSelections() {
         UUID id = UUID.randomUUID();
-        PerkProfile perks = new PerkProfile();
-        perks.select(PerkCategory.OFFENSE, "off_marksman");
-        perks.select(PerkCategory.DEFENSE, "def_reinforced");
-        perks.select(PerkCategory.ECONOMY, "econ_quartermaster");
+        PerkProfile perks = equippedProfile();
 
         ProfileStore store = new ProfileStore(plugin(dataFolder));
         assertTrue(store.savePerks(id, perks), "perk save should succeed");
@@ -80,10 +91,15 @@ class ProfileStoreTest {
         // Reload from disk and verify both survive.
         ProfileStore reloaded = new ProfileStore(plugin(dataFolder));
         PerkProfile loadedPerks = reloaded.loadPerks(id);
-        assertEquals("off_marksman", loadedPerks.selection(PerkCategory.OFFENSE));
-        assertEquals("def_reinforced", loadedPerks.selection(PerkCategory.DEFENSE));
-        assertEquals("econ_quartermaster", loadedPerks.selection(PerkCategory.ECONOMY));
-        assertTrue(loadedPerks.complete());
+        assertEquals(1, loadedPerks.perkLevel("off_marksman"));
+        assertEquals(1, loadedPerks.perkLevel("def_reinforced"));
+        assertEquals(1, loadedPerks.perkLevel("util_resupply"));
+        assertEquals("off_marksman", loadedPerks.slot(0));
+        assertEquals("def_reinforced", loadedPerks.slot(1));
+        assertEquals("util_resupply", loadedPerks.slot(2));
+        assertTrue(loadedPerks.isEquipped("off_marksman"));
+        assertTrue(loadedPerks.isEquipped("def_reinforced"));
+        assertTrue(loadedPerks.isEquipped("util_resupply"));
 
         AdvancementTracker.Progress loadedProgress = reloaded.load(id);
         assertEquals(5, loadedProgress.counter(Criterion.KILLS));
@@ -94,9 +110,11 @@ class ProfileStoreTest {
     void repeatedAdvancementSavesDoNotErasePerks() {
         UUID id = UUID.randomUUID();
         PerkProfile perks = new PerkProfile();
-        perks.select(PerkCategory.OFFENSE, "off_marksman");
-        perks.select(PerkCategory.DEFENSE, "def_medic");
-        perks.select(PerkCategory.ECONOMY, "econ_payday");
+        perks.setXp(PerkProgression.xpForLevel(5)); // level 5: slots 0..1 unlocked
+        perks.putLevel("off_marksman", 1);
+        perks.putLevel("def_medic", 1);
+        perks.putSlot(0, "off_marksman");
+        perks.putSlot(1, "def_medic");
 
         ProfileStore store = new ProfileStore(plugin(dataFolder));
         assertTrue(store.savePerks(id, perks));
@@ -111,18 +129,44 @@ class ProfileStoreTest {
 
         ProfileStore reloaded = new ProfileStore(plugin(dataFolder));
         PerkProfile loadedPerks = reloaded.loadPerks(id);
-        assertEquals("off_marksman", loadedPerks.selection(PerkCategory.OFFENSE));
-        assertEquals("def_medic", loadedPerks.selection(PerkCategory.DEFENSE));
-        assertEquals("econ_payday", loadedPerks.selection(PerkCategory.ECONOMY));
-        assertTrue(loadedPerks.complete());
+        assertEquals(1, loadedPerks.perkLevel("off_marksman"));
+        assertEquals(1, loadedPerks.perkLevel("def_medic"));
+        assertEquals("off_marksman", loadedPerks.slot(0));
+        assertEquals("def_medic", loadedPerks.slot(1));
+        assertTrue(loadedPerks.isEquipped("off_marksman"));
+        assertTrue(loadedPerks.isEquipped("def_medic"));
+    }
+
+    @Test
+    void legacyPerkSelectionsMigrateToLevelsAndSlots() throws Exception {
+        UUID id = UUID.randomUUID();
+        String yaml = "players:\n  " + id + ":\n    perks:\n      OFFENSE: off_marksman\n"
+                + "      DEFENSE: def_reinforced\n      UTILITY: util_resupply\n      ECONOMY: econ_quartermaster\n";
+        Files.writeString(new File(dataFolder, "profiles.yml").toPath(), yaml);
+        ProfileStore store = new ProfileStore(plugin(dataFolder));
+        PerkProfile loaded = store.loadPerks(id);
+        assertEquals(1, loaded.perkLevel("off_marksman"));
+        assertEquals(1, loaded.perkLevel("def_reinforced"));
+        assertEquals(1, loaded.perkLevel("util_resupply"));
+        assertEquals(1, loaded.perkLevel("econ_quartermaster"));
+        assertEquals("off_marksman", loaded.slot(0));
+        assertEquals("def_reinforced", loaded.slot(1));
+        assertEquals("util_resupply", loaded.slot(2));
+        assertEquals("econ_quartermaster", loaded.slot(3));
+        assertTrue(loaded.isSlotUnlocked(0));
+        assertTrue(loaded.isSlotUnlocked(1));
+        assertTrue(loaded.isSlotUnlocked(2));
+        assertTrue(loaded.isSlotUnlocked(3));
+        assertTrue(loaded.isEquipped("econ_quartermaster"));
     }
 
     @Test
     void obsoleteAdvancementCriteriaAreRemovedWithoutAffectingPerks() {
         UUID id = UUID.randomUUID();
         PerkProfile perks = new PerkProfile();
-        perks.select(PerkCategory.OFFENSE, "off_marksman");
-        perks.select(PerkCategory.ECONOMY, "econ_payday");
+        perks.setXp(PerkProgression.xpForLevel(2)); // level 2: slot 0 unlocked, 1 point
+        perks.putLevel("off_marksman", 1);
+        perks.putSlot(0, "off_marksman");
 
         ProfileStore store = new ProfileStore(plugin(dataFolder));
         assertTrue(store.savePerks(id, perks));
@@ -130,18 +174,15 @@ class ProfileStoreTest {
         // First save with an obsolete criterion key
         Map<Criterion, Integer> counters = new HashMap<>();
         counters.put(Criterion.KILLS, 10);
-        // Use reflection to inject an obsolete key directly into the yaml
         store.save(id, new AdvancementTracker.Progress(counters, Set.of("first_kill")));
 
         // Then save again without it — obsolete key should be gone
         counters.clear();
-        AdvancementTracker.Progress progress = new AdvancementTracker.Progress(counters, Set.of("first_kill"));
-        store.save(id, progress);
+        store.save(id, new AdvancementTracker.Progress(counters, Set.of("first_kill")));
 
         ProfileStore reloaded = new ProfileStore(plugin(dataFolder));
         PerkProfile loadedPerks = reloaded.loadPerks(id);
-        assertEquals("off_marksman", loadedPerks.selection(PerkCategory.OFFENSE));
-        assertEquals("econ_payday", loadedPerks.selection(PerkCategory.ECONOMY));
-        assertFalse(loadedPerks.complete()); // defense missing
+        assertEquals("off_marksman", loadedPerks.slot(0));
+        assertNull(loadedPerks.slot(1)); // defense missing
     }
 }
