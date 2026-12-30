@@ -34,7 +34,11 @@ public final class PerkListener implements Listener {
         }
         for (int i = 0; i < PerkProgression.SLOT_COUNT; i++) {
             if (slot == PerkMenu.equipSlot(i)) {
-                unequipSlot(player, menu.profile(), i);
+                // An occupied equip slot unequips on click (lore: "Click to unequip").
+                // An empty slot only reacts to right-click (lore: "Right-click a ... perk below").
+                if (right || menu.profile().slot(i) != null) {
+                    unequipSlot(player, menu.profile(), i);
+                }
                 return;
             }
         }
