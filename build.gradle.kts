@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.277-stable")
+    compileOnly("io.papermc.paper:paper-api:26.3.build.278-stable")
     // Runtime-required, never shaded: the server installs PacketEvents and owns its lifecycle.
     compileOnly("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
     // BetterModel: external model/animation engine (Paper plugin, required at runtime). API is
@@ -26,7 +26,7 @@ dependencies {
     // against its public API; never shade, bundle, or require it for the native Paper provider.
     compileOnly("org.mvplugins.multiverse.core:multiverse-core:5.9.0") { isTransitive = false }
     // Tests reference Bukkit types through PackManager; compileOnly is not on the test classpath.
-    testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
+    testImplementation("io.papermc.paper:paper-api:26.3.build.278-stable")
     testImplementation("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
