@@ -40,6 +40,16 @@ java { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
 // Report-only coverage: no thresholds enforced. 0.8.16 officially supports Java 25+ class files.
 jacoco { toolVersion = "0.8.16" }
 
+// Integration tests boot a real Paper server (see PluginBootIT). Explicit `./gradlew integrationTest`
+// only — never wired into `check`, so the fast unit suite stays the CI build gate.
+val integrationTest by sourceSets.creating
+
+dependencies {
+    "integrationTestImplementation"(platform("org.junit:junit-bom:6.1.3"))
+    "integrationTestImplementation"("org.junit.jupiter:junit-jupiter")
+    "integrationTestRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+}
+
 val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     from("resourcepack")
     exclude("README.md")
@@ -67,6 +77,15 @@ tasks {
     }
     processTestResources { from(resourcePackZip) }
     runServer { minecraftVersion("26.3") }
+    register<Test>("integrationTest") {
+        group = "verification"
+        description = "Boots a real Paper server in a temp directory and verifies LastStand enable/disable behavior."
+        testClassesDirs = sourceSets[integrationTest.name].output.classesDirs
+        classpath = sourceSets[integrationTest.name].runtimeClasspath
+        useJUnitPlatform()
+        dependsOn("jar") // always verify against the freshly built plugin jar
+        maxParallelForks = 1 // each fork boots its own server; serialize to bound resource use
+    }
 }
 
 // PacketEvents is installed manually as the full shaded server plugin per the packaging decision.

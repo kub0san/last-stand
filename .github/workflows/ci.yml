@@ -78,3 +78,30 @@ jobs:
           path: ${{ env.JAR }}
           if-no-files-found: error
           retention-days: 14
+
+  integration-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: Boot-test the plugin on a real Paper server
+        run: ./gradlew integrationTest
+      - name: Upload integration artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-reports
+          path: |
+            build/it-logs/
+            build/test-results/integrationTest/
+            build/reports/tests/integrationTest/
+          if-no-files-found: ignore
+          retention-days: 14

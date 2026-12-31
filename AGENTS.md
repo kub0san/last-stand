@@ -3,6 +3,7 @@
 ## Commands (Windows; CI uses `./gradlew` on Ubuntu)
 - Build + test (CI gate): `.\gradlew.bat build` (compiles, runs JUnit tests, writes `build/libs/LastStand-0.1.0.jar`).
 - Tests only: `.\gradlew.bat test`
+- Integration tests: `.\gradlew.bat integrationTest` (boots a real Paper server in a temp dir with downloaded Paper/PacketEvents/BetterModel jars; explicit only — never part of `build`/`check`; server logs land in `build/it-logs/`).
 - Local Paper server: `.\gradlew.bat runServer` (Paper `26.3`, runs from `run/`).
 - Use the Gradle wrapper (`gradlew`/`gradlew.bat`), not a system Gradle.
 
