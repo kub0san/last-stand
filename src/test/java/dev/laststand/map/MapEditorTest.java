@@ -6,6 +6,7 @@ import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
 import java.io.StringReader;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -64,7 +65,7 @@ class MapEditorTest {
         assertEquals(new BlockPos(4, 64, 8), loaded.spawns().get(1).at());
         assertEquals(90f, loaded.spawns().get(1).yaw());
         assertEquals(-5f, loaded.spawns().get(1).pitch());
-        assertEquals("spread", loaded.strategy().name().toLowerCase());
+        assertEquals("spread", loaded.strategy().name().toLowerCase(Locale.ROOT));
     }
 
     @Test

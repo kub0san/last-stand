@@ -3,6 +3,7 @@ package dev.laststand.command;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -48,7 +49,7 @@ class CommandTreeTest {
     void aliasesResolve() {
         // root label aliases live in plugin.yml; node aliases resolve case-insensitively too
         CommandNode node = manager.root().children().get(0);
-        assertTrue(node.matches(node.name().toUpperCase()));
+        assertTrue(node.matches(node.name().toUpperCase(Locale.ROOT)));
     }
 
     @Test
