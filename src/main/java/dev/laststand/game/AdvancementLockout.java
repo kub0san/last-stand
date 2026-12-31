@@ -25,9 +25,16 @@ public final class AdvancementLockout implements Listener {
     /** Data pack format for 26.3: version.json pack_version.data_major. Update per MC version. */
     private static final int DATA_PACK_FORMAT = 121;
     private static final String PACK_NAME = "laststand-lockout";
+    // Formats > 81 require explicit min_format/max_format (verified on Paper 26.3); %1$d reuses the
+    // single DATA_PACK_FORMAT argument for all three fields.
     private static final String PACK_META = """
             {
-              "pack": { "pack_format": %d, "description": "Last Stand advancement lockout" },
+              "pack": {
+                "pack_format": %1$d,
+                "min_format": %1$d,
+                "max_format": %1$d,
+                "description": "Last Stand advancement lockout"
+              },
               "filter": { "block": [ { "namespace": "minecraft", "path": "advancement/.*" } ] }
             }
             """.formatted(DATA_PACK_FORMAT);
