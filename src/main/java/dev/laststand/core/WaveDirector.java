@@ -55,11 +55,6 @@ public final class WaveDirector {
                 || pendingBombers > 0 || pendingBosses > 0;
     }
 
-    /** Number of spawns still queued for the current group. */
-    public int pendingCount() {
-        return pendingWalkers + pendingClimbers + pendingRunners + pendingBombers + pendingBosses;
-    }
-
     /** Number of living members of the current group. */
     public int aliveCount() { return aliveInGroup; }
 
@@ -139,8 +134,6 @@ public final class WaveDirector {
         pendingBosses = 0;
         aliveInGroup = 0;
     }
-
-    /** Set the tick at which the current group started (for timeout). */
 
     /** Create a director for a given night. */
     public static WaveDirector forNight(int night, int players) {

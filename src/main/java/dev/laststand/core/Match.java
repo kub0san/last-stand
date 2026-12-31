@@ -32,11 +32,14 @@ public final class Match {
     }
 
     /**
-     * Applies reloaded config timings/health. Safe only while in LOBBY (the config-reload command is
-     * lobby-gated); a running match keeps the values it started with (#118).
+     * Applies reloaded config timings/health. Throws unless in LOBBY — a running match keeps the
+     * values it started with (#118); the guard makes the javadoc contract enforced, not conventional.
      */
     public void configure(int nights, int daySeconds, int shopMax,
                           int nightBase, int nightGrowth, int nightMax) {
+        if (phase != Phase.LOBBY) {
+            throw new IllegalStateException("match.configure is only safe in LOBBY (phase=" + phase + ")");
+        }
         this.nights = nights;
         this.daySeconds = daySeconds;
         this.shopMax = shopMax;
@@ -117,9 +120,8 @@ public final class Match {
     }
 
     public void damageShop(int amount) {
-        if (phase == Phase.NIGHT) {
-            coreObjectiveHealth().damage(amount);
-        }
+        // NIGHT gating lives inside ShopObjectiveHealth.damage; no duplicated phase check here.
+        coreObjectiveHealth().damage(amount);
     }
 
     /** @return false if not by day or the shop is already full */
@@ -148,8 +150,11 @@ public final class Match {
         night = 0;
         dayLeft = 0;
         nightLeft = 0;
-        shop = 0;
         shopMax = originalShopMax;
+        // Restore every objective to full health: registered objectives must not carry damage
+        // across matches, and the core objective must be alive in LOBBY (#171).
+        coreObjectiveHealth.reset();
+        objectives.values().forEach(ObjectiveHealth::reset);
     }
     public boolean running() { return phase == Phase.DAY || phase == Phase.NIGHT; }
     public Phase phase() { return phase; }
@@ -173,7 +178,9 @@ public final class Match {
         @Override public boolean isAlive() { return shop > 0; }
 
         @Override public void damage(int amount) {
-            if (phase == Phase.NIGHT) shop = Math.max(0, shop - amount);
+            if (phase != Phase.NIGHT) return;
+            // Clamp both ways: negative amounts must not heal above max (#182).
+            shop = Math.max(0, Math.min(shopMax, shop - amount));
         }
 
         @Override public boolean repair(int amount) {

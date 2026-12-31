@@ -125,6 +125,9 @@ public final class Flamethrower implements Gun {
         ItemStack rod = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = rod.getItemMeta();
         meta.displayName(WeaponItems.title("Flamethrower", WeaponItems.IGNITE));
+        // One rod is one gun: identical rods must not merge into a stack, or firing one drains
+        // "ammo" attributed to all of them and splitting clones the last-written state (#163).
+        meta.setMaxStackSize(1);
         WeaponItems.model(meta, modelKey, usePack);
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, "flamethrower");
         rod.setItemMeta(meta);
@@ -234,18 +237,17 @@ public final class Flamethrower implements Gun {
         return true;
     }
 
-    /** The flamethrower in either hand, main hand first, or null. */
+    /** The flamethrower in the main hand, or null. Off-hand rods are deliberately not supported:
+     *  reload is main-hand only and the off-hand sweep clears the slot every second, so fuel
+     *  written there could never be refilled (#164). */
     private ItemStack rod(Player player) {
         ItemStack main = player.getInventory().getItemInMainHand();
-        if (isFlamethrower(main)) return main;
-        ItemStack off = player.getInventory().getItemInOffHand();
-        return isFlamethrower(off) ? off : null;
+        return isFlamethrower(main) ? main : null;
     }
 
     /** Where {@link #rod(Player)} finds the rod; only call it when one is held. */
     private EquipmentSlot rodSlot(Player player) {
-        return isFlamethrower(player.getInventory().getItemInMainHand())
-                ? EquipmentSlot.HAND : EquipmentSlot.OFF_HAND;
+        return EquipmentSlot.HAND;
     }
 
     /** The client repeats use every 4 ticks; one tick of jitter on top of the damage interval. */
@@ -268,6 +270,9 @@ public final class Flamethrower implements Gun {
         long now = Bukkit.getCurrentTick();
         Set<UUID> hit = new HashSet<>();
         double damage = FlameRules.damagePerInterval(damagePerSecond, interval);
+        // One wall trace per burst step: the jet stops at the first block, so nothing beyond
+        // that distance may take damage either (#154 — previously cone-only, wall-piercing).
+        double wallReach = FlameFx.reach(player, range);
         // Snapshot: a kill removes from the spawner's live collection during the loop.
         for (Zombie zombie : List.copyOf(zombies.alive())) {
             if (!zombies.isManaged(zombie) || !zombie.getWorld().equals(world)) continue;
@@ -275,6 +280,7 @@ public final class Flamethrower implements Gun {
             double along = delta.dot(dir);
             double offAxis = delta.clone().subtract(dir.clone().multiply(along)).length();
             if (!FlameRules.coneHit(along, offAxis, range, spread)) continue;
+            if (along > wallReach) continue;
             if (!hit.add(zombie.getUniqueId())) continue;
             double dealt = damage;
             zombies.noteDamageCause(zombie, ZombieSpawner.CAUSE_BURN);

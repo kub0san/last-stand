@@ -7,6 +7,7 @@ import dev.laststand.core.WaveDirector;
 import dev.laststand.zombie.SpecialMix;
 import dev.laststand.zombie.ZombieSpawner;
 import dev.laststand.zombie.ZombieType;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
@@ -22,6 +23,9 @@ import org.bukkit.entity.Zombie;
  * the standing count are supplied live so reloads keep working. Main thread only.
  */
 final class NightRunner {
+    private static final java.util.logging.Logger LOGGER =
+            java.util.logging.Logger.getLogger(NightRunner.class.getName());
+
     @FunctionalInterface
     interface DirectorFactory {
         WaveDirector create(int night, int players, Modifier modifier);
@@ -39,9 +43,18 @@ final class NightRunner {
 
     private WaveDirector director;
     private final Queue<ZombieType> specialWalkerQueue = new LinkedList<>();
+    private final Set<ZombieType> warnedTypes = new HashSet<>();
     private int assaultBreakLeft;
+    private int spawnFailures;
     private int totalAssaults;
     private int currentAssault;
+
+    /**
+     * A pending spawn that keeps failing is retried on every tick instead of being silently
+     * dropped from the wave (#153); after this many consecutive failures the slot is given
+     * up loudly so a permanently broken spawn group cannot stall the night forever.
+     */
+    static final int SPAWN_RETRY_LIMIT = 30;
 
     NightRunner(Match match, ZombieSpawner zombies, Random random, IntSupplier standingCount,
                 IntSupplier maxAlive, IntSupplier interAssaultBreakSeconds,
@@ -70,6 +83,8 @@ final class NightRunner {
         totalAssaults = director.groupCount();
         currentAssault = 1;
         assaultBreakLeft = 0;
+        spawnFailures = 0;
+        warnedTypes.clear();
         specialWalkerQueue.clear();
         int totalWalkers = 0;
         for (var grp : AssaultPlan.groups(night, players, modifier)) totalWalkers += grp.walkers();
@@ -153,10 +168,32 @@ final class NightRunner {
             if (ok) {
                 director.confirmSpawn();
                 alive++;
+                spawnFailures = 0;
             } else {
-                director.skipPending();
+                // Keep the slot pending and retry on the next tick: a failed spawn must never
+                // silently shrink the wave or hand out a free win (#153). Only give up after
+                // sustained failure so a permanently broken group cannot stall the night.
+                spawnFailures++;
+                if (spawnFailures == 1) warnSpawnBlocked(zt);
+                if (spawnFailures >= SPAWN_RETRY_LIMIT) {
+                    LOGGER.warning("Dropping pending " + zt.name()
+                            + " spawn after " + spawnFailures + " failed attempts (night="
+                            + match.night() + ", group=" + currentAssault + "/" + totalAssaults + ")");
+                    director.skipPending();
+                    spawnFailures = 0;
+                } else {
+                    break;
+                }
             }
         }
+    }
+
+    /** One warning per zombie type per night when its spawns keep failing (e.g. no eligible group). */
+    private void warnSpawnBlocked(ZombieType type) {
+        if (!warnedTypes.add(type)) return;
+        LOGGER.warning("Zombie type " + type.name()
+                + " cannot spawn (no eligible group or surface?); retrying every second for up to "
+                + SPAWN_RETRY_LIMIT + " attempts before the slot is dropped");
     }
 
     /** The per-second drip: a pure count from the curve, capped by max-alive, drawn from the night's mix. */

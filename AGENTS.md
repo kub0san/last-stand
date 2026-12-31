@@ -27,5 +27,5 @@
 ## Conventions / gotchas
 - `src/main/resources/config.yml` is the authoritative default key set. When behavior, commands, or config changes, update README command/config tables and `CHANGELOG.md` (see `CONTRIBUTING.md`). Keep changes scoped; note local `.\gradlew.bat build` result in PRs.
 - Keep Java sources UTF-8 (`tasks.withType<JavaCompile>` sets it).
-- Do not commit `build/`, `run/`, IDE metadata, or local scratch (`.planning/`, `.superpowers/`, `.scratch/`, `.snapshots/`, JVM crash logs) — see `.gitignore`. `run/` is the local test-server working dir.
+- Do not commit `build/`, `run/`, IDE metadata, or local scratch (`.planning/`, `.superpowers/`, `.scratch/`, `.snapshots/`, `.workbuddy-ai/`, JVM crash logs) — see `.gitignore`. `run/` is the local test-server working dir.
 - CI also runs on a weekly schedule and Dependabot manages Gradle/GitHub Actions updates (`.github/dependabot.yml`).

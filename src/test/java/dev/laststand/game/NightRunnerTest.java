@@ -50,17 +50,63 @@ class NightRunnerTest {
     }
 
     @Test
-    void failedSpawnSkipsPendingAndCompletesGroup() {
+    void failedSpawnRetriesInsteadOfSkippingThenDropsLoudly() {
         Match match = nightMatch(1);
         WaveDirector director = new WaveDirector(List.of(new AssaultGroup(1, 0, 0, 0, 0, 1.0)));
         NightRunner night = runner(match, director);
         when(zombies.spawn(any(), anyDouble(), anyBoolean(), anyInt())).thenReturn(false);
         night.beginNight(1, 1, Modifier.NONE, Set.of());
 
-        assertEquals(Match.Event.WON, night.tick(), "skipped final spawn completes the night");
-        verify(zombies).spawn(ZombieType.WALKER, 1.0, true, 1);
+        // Every failed attempt is retried on the next tick; the night must NOT complete
+        // while a slot is still pending (#153). The drop happens on the SPAWN_RETRY_LIMIT-th tick.
+        for (int i = 0; i < NightRunner.SPAWN_RETRY_LIMIT - 1; i++) {
+            assertEquals(Match.Event.NONE, night.tick(), "pending slot retries, night not complete");
+            verify(zombies, times(i + 1)).spawn(any(), anyDouble(), anyBoolean(), anyInt());
+        }
+        // The final attempt also fails, the slot is dropped loudly and the group/night resolves.
+        assertEquals(Match.Event.WON, night.tick());
+        verify(zombies, times(NightRunner.SPAWN_RETRY_LIMIT)).spawn(any(), anyDouble(), anyBoolean(), anyInt());
         assertEquals(Match.Phase.RESULTS, match.phase());
         assertEquals(Match.Outcome.VICTORY, match.outcome());
+    }
+
+    @Test
+    void failedSpawnRecoversWhenSpawnerStartsSucceeding() {
+        Match match = nightMatch(1);
+        WaveDirector director = new WaveDirector(List.of(new AssaultGroup(2, 0, 0, 0, 0, 1.0)));
+        NightRunner night = runner(match, director);
+        when(zombies.spawn(any(), anyDouble(), anyBoolean(), anyInt())).thenReturn(false, false, true, true);
+        night.beginNight(1, 1, Modifier.NONE, Set.of());
+
+        assertEquals(Match.Event.NONE, night.tick()); // fail 1 -> retry
+        assertEquals(Match.Event.NONE, night.tick()); // fail 2 -> retry
+        assertEquals(Match.Event.NONE, night.tick()); // both spawn now
+        night.onZombieDeath();
+        night.onZombieDeath(); // both group members resolved
+        assertEquals(Match.Event.WON, night.tick());
+        verify(zombies, times(4)).spawn(any(), anyDouble(), anyBoolean(), anyInt());
+    }
+
+    @Test
+    void spawnFailureCounterResetsPerNight() {
+        Match match = nightMatch(2);
+        NightRunner night = new NightRunner(match, zombies, new Random(1), () -> standing, () -> maxAlive,
+                () -> interBreak, () -> glowSeconds, () -> removeSeconds,
+                (n, players, modifier) -> new WaveDirector(List.of(new AssaultGroup(1, 0, 0, 0, 0, 1.0))));
+        when(zombies.spawn(any(), anyDouble(), anyBoolean(), anyInt())).thenReturn(false);
+        night.beginNight(1, 1, Modifier.NONE, Set.of());
+
+        // Night 1: exhaust the retry limit; the slot is dropped and the night resolves.
+        for (int i = 0; i < NightRunner.SPAWN_RETRY_LIMIT - 1; i++) {
+            assertEquals(Match.Event.NONE, night.tick());
+        }
+        assertEquals(Match.Event.DAY_STARTED, night.tick(), "limit reached: slot dropped, night 1 ends");
+
+        // Night 2 begins with a fresh counter: the first failure retries instead of dropping.
+        match.forceNight(2);
+        night.beginNight(2, 1, Modifier.NONE, Set.of());
+        assertEquals(Match.Event.NONE, night.tick(), "fresh night retries from zero");
+        verify(zombies, times(NightRunner.SPAWN_RETRY_LIMIT + 1)).spawn(any(), anyDouble(), anyBoolean(), anyInt());
     }
 
     @Test

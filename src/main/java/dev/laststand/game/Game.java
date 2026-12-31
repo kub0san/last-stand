@@ -503,6 +503,9 @@ public final class Game implements ZombieHooks {
         players.values().forEach(p -> p.give(kit()));
         envTimeOffset = arena.definition().environment().timeOffset();
         worldTime(SkyTime.DAY);
+        // Defensive: cancel any pre-existing loop so a stale scheduler task can never
+        // double-tick alongside the new one (#155).
+        if (task != null) task.cancel();
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::second, 20, 20);
         announce("Night 1 is coming", "Build your defenses");
         hud.update(state());
@@ -521,6 +524,14 @@ public final class Game implements ZombieHooks {
             // Never let a teardown failure skip player restoration and match reset below.
             plugin.getLogger().log(java.util.logging.Level.SEVERE, "Match runtime teardown failed", e);
         } finally {
+            // Cancel the loop and fades unconditionally, even if teardown threw before reaching
+            // them: a leaked repeating task keeps second()-ing a reset match, and a later
+            // start() would overwrite the handle and double-tick the next match (#155).
+            if (task != null) {
+                task.cancel();
+                task = null;
+            }
+            cancelFades();
             try {
                 players.values().forEach(p -> closeShop(p.player));
                 if (!advancements.saveAll()) {

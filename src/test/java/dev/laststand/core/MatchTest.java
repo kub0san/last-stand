@@ -94,7 +94,8 @@ class MatchTest {
         assertEquals(0, m.night());
         assertEquals(0, m.dayLeft());
         assertEquals(0, m.nightLeft());
-        assertEquals(0, m.shop());
+        // reset() restores every objective to full health: the core is alive in LOBBY (#171)
+        assertEquals(100, m.shop());
         assertFalse(m.running());
 
         m.start(); // a new match after reset behaves like a fresh one
@@ -134,30 +135,17 @@ class MatchTest {
         assertEquals(Match.Outcome.DEFEAT, lost.outcome());
     }
 
-    @Test
-    void waveTable() {
-        assertWave(Wave.of(1, 1), 5, 0, 0, 0, 0);
-        assertWave(Wave.of(3, 1), 8, 0, 1, 0, 0);
-        assertWave(Wave.of(5, 4), 22, 3, 3, 0, 1);
-        assertWave(Wave.of(7, 4), 27, 4, 4, 2, 0);
-        assertWave(Wave.of(15, 6), 69, 20, 10, 5, 1);
-        assertEquals(2.12, Wave.of(15, 1).healthMultiplier(), 1e-9);
-    }
-
-    private static void assertWave(Wave w, int total, int climbers, int runners, int bombers, int bosses) {
-        assertEquals(total, w.total());
-        assertEquals(climbers, w.climbers());
-        assertEquals(runners, w.runners());
-        assertEquals(bombers, w.bombers());
-        assertEquals(bosses, w.bosses());
-    }
+    // waveTable moved to AssaultPlanTest: Wave/Wave.of was a dead duplicate of the production
+    // planner and was removed (issues #156/#206); AssaultPlan.groups is the single source.
 
     @Test
     void modifiersSkipEarlyAndBossNightsAndNeverRepeat() {
         java.util.Random random = new java.util.Random(1);
         assertEquals(Modifier.NONE, Modifier.roll(2, 3, Modifier.NONE, random));
-        // Boss rounds (5, 10, 15) now get guaranteed modifiers, not NONE
+        // Boss rounds (every 5th night, matching AssaultPlan's boss schedule) get guaranteed
+        // modifiers, not NONE — including beyond the default 15-night config (#172).
         assertNotEquals(Modifier.NONE, Modifier.roll(10, 3, Modifier.FOG, random));
+        assertNotEquals(Modifier.NONE, Modifier.roll(20, 3, Modifier.FOG, random));
         Modifier previous = Modifier.NONE;
         for (int i = 0; i < 100; i++) {
             Modifier next = Modifier.roll(7, 3, previous, random);
@@ -167,9 +155,13 @@ class MatchTest {
             }
             previous = next;
         }
-        Wave wave = Wave.of(7, 4);
-        assertTrue(Modifier.SWARM.apply(wave).total() > wave.total());
-        assertEquals(wave.total(), Modifier.CLIMBERS.apply(wave).total());
+        int plain = total(AssaultPlan.groups(7, 4, Modifier.NONE));
+        assertTrue(total(AssaultPlan.groups(7, 4, Modifier.SWARM)) > plain);
+        assertEquals(plain, total(AssaultPlan.groups(7, 4, Modifier.CLIMBERS)));
+    }
+
+    private static int total(java.util.List<AssaultGroup> groups) {
+        return groups.stream().mapToInt(AssaultGroup::total).sum();
     }
 
     @Test
@@ -185,10 +177,10 @@ class MatchTest {
 
     @Test
     void wavesGrowAndClimbersStartOnNightFour() {
-        assertEquals(0, Wave.of(3, 4).climbers());
-        assertTrue(Wave.of(4, 4).climbers() > 0);
-        assertTrue(Wave.of(15, 4).total() > Wave.of(1, 4).total());
-        assertTrue(Wave.of(1, 6).total() > Wave.of(1, 4).total());
+        assertEquals(0, AssaultPlan.groups(3, 4).stream().mapToInt(AssaultGroup::climbers).sum());
+        assertTrue(AssaultPlan.groups(4, 4).stream().mapToInt(AssaultGroup::climbers).sum() > 0);
+        assertTrue(AssaultPlan.totalZombies(15, 4) > AssaultPlan.totalZombies(1, 4));
+        assertTrue(AssaultPlan.totalZombies(1, 6) > AssaultPlan.totalZombies(1, 4));
     }
 
     @Test
