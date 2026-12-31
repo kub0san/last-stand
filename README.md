@@ -29,7 +29,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 - **Bind key (F)** — during a match the offhand is locked and F becomes a context action: it refills at the ammo box when aimed at it, otherwise reloads a held gun, otherwise opens the shop when standing in range by day. The action bar says what F would do.
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
 - **Build rules and building pieces** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist; the build tool can place wall/ramp/floor pieces as one piece when `building.pieces` is enabled.
-- **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones and build materials. `active-map` selects the map; a bundled `testmap` is installed on clean setups. `/laststand map` lists, inspects, selects, reloads and validates maps, and `/laststand regenerate` restores from pristine or performs a soft reset.
+- **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones and build materials. `active-map` selects the map; a bundled `testmap` is installed on clean setups. `/laststand maps` lists, inspects, selects, reloads and validates maps, and `/laststand maps regenerate` restores from pristine or performs a soft reset.
 - **Admin/dev commands** — start (optionally dry), stop, skip, spawn zombies, status, ammobox, clear, reset, regenerate, map management and help. Map-preset/wall/setup commands were removed when maps became data-driven.
 
 ## Requirements
@@ -43,7 +43,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 1. Build the jar (see [Building from source](#building-from-source)).
 2. Place `LastStand-0.1.0.jar` in your server's `plugins/` folder together with BetterModel and PacketEvents.
 3. Start the server once to generate `plugins/LastStand/config.yml`. On a clean setup the plugin also installs the bundled `maps/testmap/map.yml`. It loads the map named by `active-map` (default `testmap`) and ensures that map's world exists. The default `world-provider: paper` needs no external world or generator plugin. If `maps/<id>/world` or `maps/<id>/pristine.zip` is present it installs that **existing** world (your prebuilt terrain is preserved); otherwise it creates a generated void map and logs a warning. See [Map world generation](#map-world-generation) for starter blocks, regeneration, ownership and the optional Multiverse provider. Import a prebuilt world or pristine archive for full restoration.
-4. Edit `config.yml` and/or map files as needed, then use `/laststand map list`, `/laststand map info <id>`, `/laststand map select <id>`, `/laststand map reload`, `/laststand map validate <id>` and `/laststand regenerate`. Restart or reload the server.
+4. Edit `config.yml` and/or map files as needed, then use `/laststand maps list`, `/laststand maps info <id>`, `/laststand maps select <id>`, `/laststand maps reload`, `/laststand maps validate <id>` and `/laststand maps regenerate`. Restart or reload the server.
 
 The old flat config keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, `map-presets`) and the old `/laststand setup`, `testmap`, `firstmap`, `subwaymap` and `wall` commands are no longer part of the current model/commands. Maps are the source of truth.
 
@@ -74,7 +74,7 @@ The jar is written to `build/libs/LastStand-0.1.0.jar`. `runServer` starts a loc
 
 ## Commands
 
-All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `leave`, `ready`, `advancements`, `perk` and `help`; every other subcommand requires `laststand.admin`. Tab completion suggests the subcommands you can use and their arguments (zombie types, modifiers, map ids, materials, numbers).
+All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `leave`, `ready`, `advancements`, `perk` and `help`; every other subcommand requires `laststand.admin`. Tab completion suggests the subcommands you can use and their arguments (zombie types, modifiers, map ids, weapon choices and numeric ranges).
 
 | Command | Description |
 |---------|-------------|
@@ -83,7 +83,7 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | `/laststand ready` | Toggle ready to skip the rest of the day |
 | `/laststand advancements` | Open your have/goal advancement counter (tip: press L for the native tab) |
 | `/laststand perk` | Open the perk menu (lobby only; buy/upgrade perks, equip slots; XP and loadouts persist) |
-| `/laststand match start [dry]` | Start a match; `dry` runs without players (console-friendly) |
+| `/laststand match start [dry]` | Start a match; `dry` is the zero-player console simulation and is refused while players are joined |
 | `/laststand match stop` | Stop the current match |
 | `/laststand match skip` | Skip the current day |
 | `/laststand match status` | Show phase, night, shop health, map/world, placed blocks and live zombies |
@@ -91,9 +91,9 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | `/laststand zombies spawn <type> [count]` | Spawn zombies (`WALKER`, `CLIMBER`, `RUNNER`, `BOMBER`, `BOSS` or any special, 1–50 at a time) |
 | `/laststand zombies clear` | Remove all live zombies |
 | `/laststand maps list\|info\|select\|reload\|validate\|regenerate\|edit [args]` | Manage data-driven maps (`info`/`validate` take an id, `select` takes an id; `edit` provides authoring + preview subcommands) |
-| `/laststand arena ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
+| `/laststand debug ammobox` | Show the shared ammo box stock and print the `map.yml` lines for your position |
 | `/laststand arena reset` | Remove zombies and all player-placed blocks (lobby only) |
-| `/laststand arena regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
+| `/laststand maps regenerate` | Restore the active map from pristine source, or soft-reset it (lobby only) |
 | `/laststand debug <status\|ammobox\|item\|zombie\|map\|night\|shop\|modifier\|reset> [args]` | Diagnostics and deterministic test hooks (alias `/laststand test`): `item <weapon> [ammo] [player]` gives a gun with clamped magazine/reserve (player name required from console), `zombie <type> [count]` spawns variants, `map <id>` switches maps, `night [n]` starts night `n` or toggles day/night, `shop <item>` simulates a purchase without a player, `modifier <none\|fog\|swarm\|climbers\|roll>` forces or rolls tonight's modifier, `reset` stops and clears match state, zombies, blocks and utilities |
 | `/laststand help [topic]` | List the subcommands/topics you can use, or show one |
 
@@ -108,7 +108,7 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 
 ## Configuration
 
-`config.yml` is generated in `plugins/LastStand/` on first run. The authoritative defaults and every nested key are in `src/main/resources/config.yml`; copy/merge that file when upgrading. Current global areas:
+`config.yml` is generated in `plugins/LastStand/` on first run. The authoritative defaults and the static key set are in `src/main/resources/config.yml`; copy/merge that file when upgrading. A few keys are dynamic families shown as commented examples there: `rewards.<ZOMBIE_TYPE>` (per-type kill reward), `shop.prices.<item-id>` (fixed shop price override) and `shop.upgrade-costs.<track>.<level>` (upgrade-track costs). The ammo restock item is not a fixed-price purchase: it is priced per ammo unit via `ammo.box.price-per-unit` (plus the Quartermaster discount), so `shop.prices.ammo` is intentionally not charged. Current global areas:
 
 | Area | Keys |
 |------|------|
@@ -118,7 +118,7 @@ All commands are under `/laststand` (alias `/lstand`). Players can use `join`, `
 | Perks | `perks.xp.participation`, `perks.xp.per-night`, `perks.xp.per-kill`, `perks.xp.kill-cap`, `perks.xp.per-revive`, `perks.xp.win` |
 | World provider | `world-provider` (`paper`, default, or explicit `multiverse`), `multiverse.generator` (`LastStand`, default, or `VoidGen` when the optional plugin is enabled) |
 | Boss/shop/modifiers/advancements/hud | `boss.scale`, `shop.range`, `shop.night-bonus`, `modifiers.enabled`, `modifiers.from-night`, `advancements.enabled`, `advancements.vanilla`, `hud.boss-bar`, `hud.sidebar`, `hud.tab`, `hud.notices` |
-| Zombies/resource pack/ammo | `zombies.disabled`, `zombies.spawn-animation-ticks`, `zombies.step-height`, `resource-pack.enabled`, `resource-pack.port`, `resource-pack.host`, `resource-pack.require-explicit-host`, `ammo.box.capacity`, `ammo.box.refill-seconds`, `ammo.box.range`, `ammo.box.price-per-unit`, `ammo.box.min-lot` |
+| Zombies/resource pack/ammo | `zombies.models`, `zombies.disabled`, `zombies.spawn-animation-ticks`, `zombies.step-height`, `resource-pack.enabled`, `resource-pack.port`, `resource-pack.host`, `resource-pack.require-explicit-host`, `ammo.box.capacity`, `ammo.box.refill-seconds`, `ammo.box.range`, `ammo.box.price-per-unit`, `ammo.box.min-lot` |
 | Utilities | `utilities.models`, `utilities.sentry.*`, `utilities.tripmine.*`, `utilities.floodlight.*` |
 | Weapons | `weapons.model-effects`, `weapons.grenade-launcher.*`, `weapons.m203.*`, `weapons.flamethrower.*`, `weapons.m9.*`, `weapons.m1911.*`, `weapons.skorpion.*` |
 
@@ -178,8 +178,7 @@ Field notes:
 - `no-build` is an explicit list of cuboids; it is additive with the automatic spawn pads.
 - `base` (optional) customizes the defendable base around the core: `health` (shop health override applied at match start; omit to use the configured `match.shop-health`), `repair-radius` (blocks around the core where the direct base repair interaction may happen; shop-menu repairs keep using `shop.range`) and `no-build-pad` (radius of an automatic no-build pad around the core; must stay inside `bounds`). When absent the configured defaults apply and no extra pad is added.
 - `build.materials` maps a block to its toughness/claw hits; `build.max-height` is the build ceiling.
-- World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, a generated void map with a bounded starter is created; until you provide a pristine source, `/laststand regenerate` can only soft-reset. See [Map world generation](#map-world-generation) for starter bounds and regeneration rules.
-- World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, an empty void world is created and `/laststand regenerate` can only soft-reset. `/laststand regenerate` restores from pristine when available, or soft-resets and re-acquires arena chunk tickets.
+- World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, a generated void map with a bounded starter is created; until you provide a pristine source, `/laststand maps regenerate` can only soft-reset (which re-acquires the arena chunk tickets). See [Map world generation](#map-world-generation) for starter bounds and regeneration rules.
 
 The old flat keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, global `no-build`, `map-presets`) are not the map model; use `maps/<id>/map.yml`.
 
@@ -189,7 +188,7 @@ The old flat keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player
 
 **Prebuilt worlds.** Put your existing world in `maps/<id>/world` or archive it as `maps/<id>/pristine.zip` (a single top-level folder is unwrapped). Existing terrain is copied/imported without regenerating it; generator and biome settings are not changed. Only worlds marked as generated by Last Stand get automatic `THE_VOID` generation for new chunks. A prebuilt snapshot is never marked generated. When both a folder and archive exist the folder wins. Paper stores freshly created worlds in the primary level's `dimensions/minecraft/<world-name>` folder; a legacy server-root folder is used when it is the existing map folder. A running map's actual reported folder is always used.
 
-**Restoring a generated map.** `/laststand regenerate` restores a pristine source after unloading the active map. A managed world that is already marked as generated stays marked as generated, even when restoring from an older snapshot that contains only terrain and ownership metadata. A generated map restored from its own pristine snapshot therefore keeps void generation on later restarts and continues to use `THE_VOID` for new chunks. A world first installed from an unmarked prebuilt source remains prebuilt across restores. The marker files are `laststand-map.id` (plugin map ownership) and `laststand-map.generator` (present on generated maps only). Keep them when replacing a world folder if the replacement is meant to keep that status; do not add the generation marker merely to hide an incompatible prebuilt restore. Backup stages retain these markers as part of the plugin-owned restore files.
+**Restoring a generated map.** `/laststand maps regenerate` restores a pristine source after unloading the active map. A managed world that is already marked as generated stays marked as generated, even when restoring from an older snapshot that contains only terrain and ownership metadata. A generated map restored from its own pristine snapshot therefore keeps void generation on later restarts and continues to use `THE_VOID` for new chunks. A world first installed from an unmarked prebuilt source remains prebuilt across restores. The marker files are `laststand-map.id` (plugin map ownership) and `laststand-map.generator` (present on generated maps only). Keep them when replacing a world folder if the replacement is meant to keep that status; do not add the generation marker merely to hide an incompatible prebuilt restore. Backup stages retain these markers as part of the plugin-owned restore files.
 
 **Ownership and protected worlds.** A map world needs an exact `laststand-map.id` matching ownership marker, and the plugin refuses to claim an existing unowned/foreign world. Server worlds (`world`, `world_nether`, `world_the_end`), the primary world, the lobby, and worlds without a valid ownership marker on the active provider are protected from unload/replacement. Stop the server and back up world data before manual edits. The plugin does not delete a map folder when a load or restore is refused.
 
