@@ -131,14 +131,16 @@ public final class MapDefinition {
         String id = MapIds.requireValid(cfg.getString("id", file.getParentFile() == null ? "map" : file.getParentFile().getName()));
         String displayName = cfg.getString("display-name", id);
         String worldName = str(cfg, "world.name", "laststand_" + id);
-        if (!MapIds.isSafeFolderName(worldName)) {
-            throw new IllegalArgumentException("map " + id + ": unsafe world name '" + worldName + "'");
+        if (!MapIds.isValidWorldName(worldName)) {
+            throw new IllegalArgumentException("map " + id + ": invalid world name '" + worldName
+                    + "' (use 1-64 letters, digits, spaces or . _ -; no path separators)");
         }
         if ("world".equalsIgnoreCase(worldName) || "world_nether".equalsIgnoreCase(worldName) || "world_the_end".equalsIgnoreCase(worldName)) {
             throw new IllegalArgumentException("map " + id + ": refuses to claim server world '" + worldName + "'");
         }
 
         Cuboid bounds = readBounds(cfg, id);
+        validateBoundsSpan(bounds, id);
         List<Objective> objectives = readObjectives(cfg, id, bounds);
         BlockPos core;
         double coreReach;
@@ -279,6 +281,24 @@ public final class MapDefinition {
         }
     }
 
+    /**
+     * Upper bound on each axis span. A typo'd huge bound makes the fresh-world starter iterate
+     * millions of columns on the main thread; fail at load with a path-specific message instead
+     * (#133). 512 covers every realistic arena while keeping starter work bounded.
+     */
+    static final int MAX_BOUNDS_SPAN = 512;
+
+    static void validateBoundsSpan(Cuboid bounds, String id) {
+        int dx = bounds.max().x() - bounds.min().x();
+        int dy = bounds.max().y() - bounds.min().y();
+        int dz = bounds.max().z() - bounds.min().z();
+        if (dx > MAX_BOUNDS_SPAN || dy > MAX_BOUNDS_SPAN || dz > MAX_BOUNDS_SPAN) {
+            throw new IllegalArgumentException("map " + id + ": bounds span is too large ("
+                    + dx + "x" + dy + "x" + dz + "); each axis must be <= " + MAX_BOUNDS_SPAN
+                    + " blocks. Check bounds min/max for a typo.");
+        }
+    }
+
     private static Cuboid readBounds(YamlConfiguration cfg, String id) {
         // preferred: bounds: [{min,max}] or bounds.min/max
         List<?> list = cfg.getList("bounds");
@@ -299,12 +319,16 @@ public final class MapDefinition {
         throw new IllegalArgumentException("map " + id + ": bounds are required");
     }
 
-    private static List<SpawnGroup> readSpawnGroups(YamlConfiguration cfg, String id, Cuboid bounds) {
+    static List<SpawnGroup> readSpawnGroups(YamlConfiguration cfg, String id, Cuboid bounds) {
         List<SpawnGroup> groups = new ArrayList<>();
         List<?> raw = cfg.getList("spawn-groups");
         if (raw != null) {
             for (int i = 0; i < raw.size(); i++) {
-                if (!(raw.get(i) instanceof Map<?, ?> m)) continue;
+                if (!(raw.get(i) instanceof Map<?, ?> m)) {
+                    // Fail fast with the index instead of silently skipping: an all-malformed list
+                    // otherwise surfaces only as a downstream "at least one group" error (#139).
+                    throw new IllegalArgumentException("map " + id + ": spawn-groups[" + i + "] must be a map");
+                }
                 groups.add(readSpawnGroup(m, "spawn-groups[" + i + "]", id, bounds));
             }
             return groups;
@@ -603,8 +627,23 @@ public final class MapDefinition {
         return v == null ? def : String.valueOf(v).trim();
     }
 
-    private static Number num(Object v, Number def) {
-        return v instanceof Number n ? n : def;
+    /**
+     * Numeric coercion that also accepts quoted numeric strings (a common YAML authoring typo,
+     * e.g. {@code radius: "8"}) instead of silently substituting the default. Truly non-numeric
+     * values still fall back to the default; callers that need strictness validate the result.
+     */
+    static Number num(Object v, Number def) {
+        if (v instanceof Number n) return n;
+        if (v instanceof String s && !s.isBlank()) {
+            String t = s.trim();
+            try {
+                if (t.indexOf('.') >= 0) return Double.parseDouble(t);
+                return Integer.parseInt(t);
+            } catch (NumberFormatException ignored) {
+                // Fall through to default.
+            }
+        }
+        return def;
     }
 
     private static boolean bool(Object v, boolean def) {

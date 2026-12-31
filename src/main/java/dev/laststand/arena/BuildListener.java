@@ -2,8 +2,10 @@ package dev.laststand.arena;
 
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.BuildRules.Verdict;
+import dev.laststand.core.LobbyRules;
 import java.util.List;
 import java.util.function.Predicate;
+import org.bukkit.World;
 import org.bukkit.inventory.ItemStack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -22,10 +24,17 @@ public final class BuildListener implements Listener {
     private final Arena arena;
 
     private final Predicate<Player> mayEdit;
+    /** Additional worlds (the dedicated lobby) where natural mob spawning is blocked. */
+    private final Predicate<World> protectedSpawnWorld;
 
     public BuildListener(Arena arena, Predicate<Player> mayEdit) {
+        this(arena, mayEdit, w -> false);
+    }
+
+    public BuildListener(Arena arena, Predicate<Player> mayEdit, Predicate<World> protectedSpawnWorld) {
         this.arena = arena;
         this.mayEdit = mayEdit;
+        this.protectedSpawnWorld = protectedSpawnWorld == null ? w -> false : protectedSpawnWorld;
     }
 
     private boolean bypass(Player p) {
@@ -133,8 +142,13 @@ public final class BuildListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent e) {
         var reason = e.getSpawnReason();
-        if (e.getLocation().getWorld().equals(arena.world())
-                && (reason == CreatureSpawnEvent.SpawnReason.NATURAL
-                || reason == CreatureSpawnEvent.SpawnReason.REINFORCEMENTS)) e.setCancelled(true);
+        boolean natural = reason == CreatureSpawnEvent.SpawnReason.NATURAL
+                || reason == CreatureSpawnEvent.SpawnReason.REINFORCEMENTS;
+        World world = e.getLocation().getWorld();
+        boolean arenaSpawn = world.equals(arena.world());
+        boolean lobbySpawn = protectedSpawnWorld.test(world);
+        if (natural && (arenaSpawn || LobbyRules.blockNaturalSpawn(lobbySpawn, natural))) {
+            e.setCancelled(true);
+        }
     }
 }

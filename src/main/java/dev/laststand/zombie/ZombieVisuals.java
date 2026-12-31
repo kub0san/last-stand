@@ -45,7 +45,7 @@ final class ZombieVisuals {
 
     private final Plugin plugin;
     private final ModelManager models;
-    private final boolean enabled;
+    private boolean enabled;
     private final Map<UUID, Visual> live = new HashMap<>();
     /** Corpse models currently playing their death animation, with their scheduled close tasks. */
     private final Map<ModelInstance, org.bukkit.scheduler.BukkitTask> corpses = new java.util.LinkedHashMap<>();
@@ -59,6 +59,11 @@ final class ZombieVisuals {
 
     void start() {
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK_PERIOD, TICK_PERIOD);
+    }
+
+    /** Refreshes the zombies.models toggle for future attachments after a config reload (#118). */
+    void reloadConfig(org.bukkit.configuration.Configuration cfg) {
+        this.enabled = cfg.getBoolean("zombies.models", true);
     }
 
     boolean isModelled(UUID id) { return live.containsKey(id); }

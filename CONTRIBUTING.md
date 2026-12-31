@@ -10,7 +10,7 @@
 .\gradlew.bat test
 ```
 
-`build` compiles the plugin, runs the JUnit 5 tests and writes `build/libs/LastStand-0.1.0.jar`. Keep Java sources UTF-8 (the build sets the compile encoding).
+`build` compiles the plugin, runs the JUnit 6 tests and writes `build/libs/LastStand-0.1.0.jar`. Keep Java sources UTF-8 (the build sets the compile encoding).
 
 ## Running the plugin
 

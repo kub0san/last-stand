@@ -198,7 +198,8 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GrenadeListener(grenade, m203), this);
         getServer().getPluginManager().registerEvents(new FlameListener(flame), this);
         getServer().getPluginManager().registerEvents(new HitscanListener(arsenal), this);
-        getServer().getPluginManager().registerEvents(new BuildListener(arena, game::mayEdit), this);
+        getServer().getPluginManager().registerEvents(
+                new BuildListener(arena, game::mayEdit, w -> lobby.isLobbyWorld(w.getName())), this);
         getServer().getPluginManager().registerEvents(new GameListener(game, lobby), this);
         getServer().getPluginManager().registerEvents(new ShopListener(game), this);
         bandages = new BandageHandler(this, game, modelManager,
@@ -243,25 +244,41 @@ public final class LastStandPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (catalog != null) catalog.stopPreviews();
-        if (bandages != null) bandages.clearAll();
-        if (buildPieces != null) buildPieces.stop();
-        if (packets != null) {
-            // Bounded second attempt for a genuinely failed removal. The manager keeps the
-            // listener flagged and logs if it still fails; there is no further automatic retry.
-            packets.unregister();
-            packets.unregister();
+        // Every stage is independent: one throwing stage (e.g. lobby world already unloaded during
+        // game.stop()) must not skip chunk release, the final block flush or the HTTP/pack shutdown.
+        runDisableStage("preview cleanup", () -> { if (catalog != null) catalog.stopPreviews(); });
+        runDisableStage("bandages", () -> { if (bandages != null) bandages.clearAll(); });
+        runDisableStage("build pieces", () -> { if (buildPieces != null) buildPieces.stop(); });
+        runDisableStage("packets", () -> {
+            if (packets != null) {
+                // Bounded second attempt for a genuinely failed removal. The manager keeps the
+                // listener flagged and logs if it still fails; there is no further automatic retry.
+                packets.unregister();
+                packets.unregister();
+            }
+        });
+        runDisableStage("flush task cancel", () -> { if (store != null) store.cancelFlush(); });
+        runDisableStage("game stop", () -> { if (game != null) game.stop(); });
+        runDisableStage("ammo box", () -> { if (ammoBox != null) ammoBox.stop(); });
+        runDisableStage("zombies clear", () -> { if (zombies != null) zombies.clear(); });
+        runDisableStage("models", () -> { if (modelManager != null) modelManager.shutdown(); });
+        runDisableStage("arena cleanup", () -> {
+            if (arena != null) {
+                arena.removePlaced();
+                arena.releaseChunks(this);
+            }
+        });
+        runDisableStage("final state flush",
+                () -> { if (store != null && arena != null) store.flush(arena.world(), arena.placed()); });
+        runDisableStage("pack disable", () -> { if (pack != null) pack.disable(); });
+    }
+
+    private void runDisableStage(String name, Runnable stage) {
+        try {
+            stage.run();
+        } catch (RuntimeException e) {
+            getLogger().log(Level.SEVERE,
+                    "Disable stage '" + name + "' failed; continuing with remaining cleanup", e);
         }
-        if (store != null) store.cancelFlush();
-        if (game != null) game.stop();
-        if (ammoBox != null) ammoBox.stop();
-        if (zombies != null) zombies.clear();
-        if (modelManager != null) modelManager.shutdown();
-        if (arena != null) {
-            arena.removePlaced();
-            arena.releaseChunks(this);
-        }
-        if (store != null && arena != null) store.flush(arena.world(), arena.placed());
-        if (pack != null) pack.disable();
     }
 }

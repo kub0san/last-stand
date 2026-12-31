@@ -80,7 +80,22 @@ public final class GameListener implements Listener {
     /** Turns lethal damage into being downed. */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent e) {
-        if (!(e.getEntity() instanceof Player player) || game.match().phase() == dev.laststand.core.Match.Phase.LOBBY) return;
+        if (!(e.getEntity() instanceof Player player)) return;
+        // The dedicated lobby is a safe staging area: cancel all damage there and rescue anyone
+        // who falls into the void, including joined-but-waiting participants (#124).
+        if (lobby.isLobbyWorld(player.getWorld().getName())) {
+            e.setCancelled(true);
+            if (e.getCause() == EntityDamageEvent.DamageCause.VOID
+                    || e.getCause() == EntityDamageEvent.DamageCause.KILL) {
+                try {
+                    player.teleport(lobby.spawn());
+                } catch (RuntimeException ignored) {
+                    // Lobby world unavailable: the damage is already cancelled.
+                }
+            }
+            return;
+        }
+        if (game.match().phase() == dev.laststand.core.Match.Phase.LOBBY) return;
         Participant p = game.participant(player);
         if (p == null) return;
         e.setDamage(PerkRules.incomingDamage(e.getDamage(), p.adrenalineReduction()));
@@ -203,11 +218,22 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) { game.leave(e.getPlayer()); }
 
-    /** Non-participants respawn in the dedicated lobby rather than the server's primary world. */
+    /**
+     * Sends deaths to the dedicated lobby rather than the server's primary world. This covers
+     * non-participants, joined players killed while waiting in LOBBY, and deaths in the lobby
+     * world itself; an active-match arena death keeps the vanilla/bed respawn behaviour (#124).
+     */
     @EventHandler
     public void onRespawn(PlayerRespawnEvent e) {
-        if (!game.inMatch(e.getPlayer().getUniqueId())) {
-            e.setRespawnLocation(lobby.spawn());
+        boolean inMatch = game.inMatch(e.getPlayer().getUniqueId());
+        boolean lobbyPhase = game.match().phase() == dev.laststand.core.Match.Phase.LOBBY;
+        boolean deathInLobby = lobby.isLobbyWorld(e.getPlayer().getWorld().getName());
+        if (dev.laststand.core.LobbyRules.routeRespawn(inMatch, lobbyPhase, deathInLobby)) {
+            try {
+                e.setRespawnLocation(lobby.spawn());
+            } catch (RuntimeException ex) {
+                // Lobby spawn unavailable: leave the event's default respawn rather than failing.
+            }
         }
     }
 
@@ -227,9 +253,19 @@ public final class GameListener implements Listener {
         Player player = e.getPlayer();
         // Lobby presence and match participation are separate: only active participants
         // remain where they are; everyone else is routed to the dedicated lobby.
-        if (!game.inMatch(player.getUniqueId()) && !lobby.teleport(player)) {
-            player.sendMessage(Component.text("Could not send you to the lobby. Contact an admin.",
-                    NamedTextColor.RED));
+        if (!game.inMatch(player.getUniqueId())) {
+            boolean arrived;
+            try {
+                arrived = lobby.teleport(player);
+            } catch (RuntimeException ex) {
+                // Lobby world unavailable: do not let the join handler throw; recovery above
+                // already restored the player to their saved location.
+                arrived = false;
+            }
+            if (!arrived) {
+                player.sendMessage(Component.text("Could not send you to the lobby. Contact an admin.",
+                        NamedTextColor.RED));
+            }
         }
         game.welcome(player);
     }

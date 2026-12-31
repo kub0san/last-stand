@@ -50,7 +50,7 @@ public final class ZombieSpawner implements Listener {
     /** Zombies that belong to the current assault group. Only their deaths count toward wave progress. */
     private final Set<UUID> waveOwned = new HashSet<>();
     private BukkitTask emergeTask;
-    private final int emergeTicks;
+    private int emergeTicks;
     private boolean warnedNoGround;
     private boolean sunburn;
     private double bossScale = 1.4;
@@ -82,6 +82,12 @@ public final class ZombieSpawner implements Listener {
     }
 
     public void bossScale(double scale) { this.bossScale = scale; }
+
+    /** Refreshes constructor-cached zombie tuning after a config reload (#118). */
+    public void reloadConfig(org.bukkit.configuration.Configuration cfg) {
+        this.emergeTicks = Math.max(0, cfg.getInt("zombies.spawn-animation-ticks", 20));
+        this.visuals.reloadConfig(cfg);
+    }
 
     /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
     public void sunburn(boolean sunburn) { this.sunburn = sunburn; }
@@ -150,10 +156,10 @@ public final class ZombieSpawner implements Listener {
                     + " modifier=" + spawnModifier + " type=" + type.name());
             return false;
         }
-        int groupAlive = 0;
-        for (String g : groupOf.values()) {
-            if (group.id().equals(g)) groupAlive++;
-        }
+        // Count only zombies still in the live map: groupOf also retains associations for
+        // zombies removed by death until their event runs, and counting every historical spawn
+        // permanently filled a max-alive group after its cap had once been reached (#123).
+        int groupAlive = countGroupAlive(alive.keySet(), groupOf, group.id());
         if (!group.eligible(players, groupAlive)) {
             Bukkit.getLogger().warning("Spawn group " + group.id() + " not eligible for players=" + players
                     + " groupAlive=" + groupAlive + " night=" + spawnNight + " type=" + type.name());
@@ -211,6 +217,7 @@ public final class ZombieSpawner implements Listener {
             alive.remove(zombie.getUniqueId());
             idle.remove(zombie.getUniqueId());
             types.remove(zombie.getUniqueId());
+            groupOf.remove(zombie.getUniqueId());
             emerging.remove(zombie.getUniqueId());
             Bukkit.getLogger().warning("Skipped zombie spawn (no safe surface) for type=" + type.name() + " at " + at);
             return false;
@@ -358,6 +365,19 @@ public final class ZombieSpawner implements Listener {
     private static void set(Zombie z, Attribute attribute, double value) {
         var instance = z.getAttribute(attribute);
         if (instance != null) instance.setBaseValue(value);
+    }
+
+    /**
+     * Counts live zombies belonging to one spawn group. The count is derived from the live
+     * entity id set joined to the group association map so it can never drift from lifecycle
+     * removals the way a raw count of {@code groupOf.values()} did.
+     */
+    static int countGroupAlive(Set<UUID> liveIds, Map<UUID, String> groupOf, String groupId) {
+        int count = 0;
+        for (UUID id : liveIds) {
+            if (groupId.equals(groupOf.get(id))) count++;
+        }
+        return count;
     }
 
     public Collection<Zombie> alive() {
@@ -622,6 +642,8 @@ public final class ZombieSpawner implements Listener {
         UUID id = e.getEntity().getUniqueId();
         if (alive.remove(id) == null) return;
         boolean wasWaveOwned = waveOwned.remove(id);
+        // Release the group association too, otherwise max-alive caps count this kill forever.
+        groupOf.remove(id);
         ZombieType type = types.remove(id);
         boolean modelled = visuals.isModelled(id);
         String deathAnimation = dev.laststand.core.ZombieAnim.deathAnimation(

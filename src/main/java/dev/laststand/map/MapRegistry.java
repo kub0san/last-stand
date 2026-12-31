@@ -40,6 +40,15 @@ public final class MapRegistry {
                     if (!file.isFile()) continue;
                     try {
                         MapDefinition def = MapDefinition.load(file);
+                        // Every asset/edit/validate path re-derives the folder from the YAML id, so an
+                        // id that differs from its containing folder silently breaks pristine, world
+                        // and edit lookups. Reject the mismatch loudly instead of half-loading it (#130).
+                        if (!folderMatchesId(dir.getName(), def.id())) {
+                            plugin.getLogger().warning("Invalid map folder '" + dir.getName()
+                                    + "': map.yml id '" + def.id() + "' must match the folder name."
+                                    + " Rename the folder to '" + def.id() + "' or change id to '" + dir.getName() + "'.");
+                            continue;
+                        }
                         String owner = worldOwners.get(def.worldName().toLowerCase(java.util.Locale.ROOT));
                         if (owner != null) {
                             plugin.getLogger().warning("Invalid map " + dir.getName() + ": world '" + def.worldName() + "' is already used by map '" + owner + "'");
@@ -68,7 +77,8 @@ public final class MapRegistry {
             try {
                 MapDefinition legacy = loadLegacy(cfg);
                 maps.put(legacy.id(), legacy);
-                plugin.getLogger().info("Loaded legacy config.yml as map '" + legacy.id() + "' (run /laststand map migrate-legacy to convert)");
+                plugin.getLogger().info("Loaded legacy flat config.yml as map '" + legacy.id()
+                        + "'; this fallback is deprecated — move the settings to maps/" + legacy.id() + "/map.yml");
             } catch (Exception e) {
                 plugin.getLogger().severe("Invalid legacy map config: " + e.getMessage());
             }
@@ -116,14 +126,16 @@ public final class MapRegistry {
         if (sec != null) y.createSection("build.materials", sec.getValues(false));
         y.set("build.max-height", cfg.getIntegerList("arena.max").size() == 3 ? cfg.getIntegerList("arena.max").get(1) : 320);
         // write temp then load through normal path for validation consistency
+        File tmp = null;
         try {
-            File tmp = File.createTempFile("laststand-legacy-", ".yml");
+            tmp = File.createTempFile("laststand-legacy-", ".yml");
             y.save(tmp);
-            MapDefinition def = MapDefinition.load(tmp);
-            tmp.delete();
-            return def;
+            return MapDefinition.load(tmp);
         } catch (Exception e) {
             throw new IllegalStateException("Could not synthesize legacy map: " + e.getMessage(), e);
+        } finally {
+            // Always remove the temp file; the old happy-path-only delete leaked it on parse failure.
+            if (tmp != null && !tmp.delete()) tmp.deleteOnExit();
         }
     }
 
@@ -161,6 +173,14 @@ public final class MapRegistry {
     public MapDefinition get(String id) {
         String n = MapIds.normalize(id);
         return n == null ? null : maps.get(n);
+    }
+
+    /**
+     * The physical map folder must equal the YAML id because every asset/edit/validate path resolves
+     * the directory from the id. Package-private pure rule for unit testing (#130).
+     */
+    static boolean folderMatchesId(String folderName, String id) {
+        return folderName != null && folderName.equals(id);
     }
 
     public List<MapDefinition> all() { return Collections.unmodifiableList(new ArrayList<>(maps.values())); }

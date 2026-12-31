@@ -9,10 +9,10 @@ public final class Match {
     public enum Outcome { VICTORY, DEFEAT }
     public enum Event { NONE, NIGHT_STARTED, DAY_STARTED, WON, LOST }
 
-    private final int nights, daySeconds;
+    private int nights, daySeconds;
     private int shopMax;
-    private final int originalShopMax;
-    private final int nightBase, nightGrowth, nightMax;
+    private int originalShopMax;
+    private int nightBase, nightGrowth, nightMax;
     private Phase phase = Phase.LOBBY;
     private Outcome outcome;
     private int night, dayLeft, nightLeft, shop;
@@ -29,6 +29,21 @@ public final class Match {
         this.nightGrowth = nightGrowth;
         this.nightMax = nightMax;
         this.coreObjectiveHealth = new ShopObjectiveHealth();
+    }
+
+    /**
+     * Applies reloaded config timings/health. Safe only while in LOBBY (the config-reload command is
+     * lobby-gated); a running match keeps the values it started with (#118).
+     */
+    public void configure(int nights, int daySeconds, int shopMax,
+                          int nightBase, int nightGrowth, int nightMax) {
+        this.nights = nights;
+        this.daySeconds = daySeconds;
+        this.shopMax = shopMax;
+        this.originalShopMax = shopMax;
+        this.nightBase = nightBase;
+        this.nightGrowth = nightGrowth;
+        this.nightMax = nightMax;
     }
 
     /** Register an objective with its health implementation */

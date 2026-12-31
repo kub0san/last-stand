@@ -101,6 +101,16 @@ public final class MapLifecycle {
         } catch (Exception e) {
             // Teardown already happened; full old runtime (match/zombies/placed blocks) cannot be restored.
             String recovery = "";
+            // Release the half-activated target's chunk tickets while the arena is still bound to
+            // it (bind happens before holdChunks). Without this every failed switch leaked permanent
+            // tickets on the target world (#135). Safe if the failure preceded bind: release is an
+            // idempotent remove of the same ticket set, and rebindRuntime re-holds the old world.
+            try {
+                arena.releaseChunks(plugin);
+            } catch (Exception releaseErr) {
+                plugin.getLogger().warning("Could not release chunk tickets after failed activation: "
+                        + releaseErr.getMessage());
+            }
             try {
                 rebindRuntime(oldDef);
                 recovery = " Runtime rebound to old world " + oldDef.id() + " (match/placed state was reset).";
@@ -131,6 +141,9 @@ public final class MapLifecycle {
             return "Reload rejected: active runtime map '" + current + "' is no longer valid; fix maps and try again";
         }
         plugin.reloadConfig();
+        // Propagate the reloaded values to the gameplay/HUD/perk/utility services; constructor-time
+        // snapshots otherwise stayed stale until restart (#118). Lobby-gated, so no match is running.
+        game.reloadConfig();
         // Respect an admin's active-map edit in config.yml: only adopt the running map id when
         // disk names nothing or an unknown map. (Used to unconditionally overwrite disk with
         // the running id, silently discarding edits between reloads.)
@@ -145,7 +158,9 @@ public final class MapLifecycle {
             return "Reloaded maps: " + registry.all().size()
                     + " but active-map could not be persisted: " + saveErr.getMessage();
         }
-        return "Reloaded maps: " + registry.all().size() + " (active runtime map: " + current + ")";
+        return "Reloaded maps: " + registry.all().size()
+                + "; gameplay, HUD, perk, utility and spawn settings refreshed"
+                + " (resource-pack/model hosting changes still need a restart). Active runtime map: " + current;
     }
 
     /** Restores active map to pristine source when available; otherwise performs soft reset. */

@@ -70,7 +70,30 @@ public final class ProfileStore {
         return new AdvancementTracker.Progress(counters, unlocked);
     }
 
-    public void save(UUID id, AdvancementTracker.Progress progress) {
+    /**
+     * Persists one player's advancement progress.
+     *
+     * @return true when the file was written; false on an IO failure (already logged). Callers
+     *         that can reach the player should surface the failure, matching perk-XP saves.
+     */
+    public boolean save(UUID id, AdvancementTracker.Progress progress) {
+        writeProgress(id, progress);
+        return write();
+    }
+
+    /**
+     * Persists advancement progress for many players in a single file rewrite. The shared
+     * profiles.yml contains every player, so calling {@link #save} per player used to rewrite the
+     * whole O(N) file N times (O(N²) disk work) at every dawn and match stop.
+     *
+     * @return true when the single write succeeded.
+     */
+    public boolean saveAll(Map<UUID, AdvancementTracker.Progress> all) {
+        all.forEach(this::writeProgress);
+        return write();
+    }
+
+    private void writeProgress(UUID id, AdvancementTracker.Progress progress) {
         String base = "players." + id;
         // Only clear advancement-related keys; preserve perks and any other player data.
         yaml.set(base + ".counters", null);
@@ -79,7 +102,6 @@ public final class ProfileStore {
                 yaml.set(base + ".counters." + criterion.name(), count));
         List<String> unlocked = progress.unlocked().stream().sorted().toList();
         if (!unlocked.isEmpty()) yaml.set(base + ".unlocked", unlocked);
-        write();
     }
 
     public PerkProfile loadPerks(UUID id) {

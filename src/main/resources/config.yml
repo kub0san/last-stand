@@ -41,6 +41,18 @@ boss:
 shop:
   range: 12        # blocks from the core
   night-bonus: 100
+  # Optional fixed-price overrides, keyed by shop item id (catalogue defaults apply when absent).
+  # Note: the "ammo" item is a variable-priced restock charged via ammo.box.price-per-unit, so
+  # shop.prices.ammo is intentionally not used.
+  # prices:
+  #   m1911: 250
+  #   base_reinforce: 200   # level-1 cost shared by the Purchase and Upgrade buttons
+  # Optional per-level upgrade-track costs; base_reinforce defaults to 200/350/500 for levels 1/2/3.
+  # upgrade-costs:
+  #   base_reinforce:
+  #     1: 200
+  #     2: 350
+  #     3: 500
 utilities:         # deployable, one-night shop utilities; prices use shop.prices.<item-id>
   models: true     # BetterModel sentry/tripmine/floodlight models; false = vanilla fallbacks
   sentry:
@@ -88,6 +100,13 @@ zombies:
   disabled: []   # any of: crawler armored spitter boomer toxic longarm riot flamer electric guardian
   spawn-animation-ticks: 20   # 0 = spawn instantly (old behaviour)
   step-height: 1.0           # walk up 1-block steps instead of jump-churning
+
+# Optional per-zombie kill rewards, keyed by lower-case ZombieType name
+# (walker, runner, climber, bomber, boomer, spitter, toxic, longarm, riot, flamer,
+# electric, guardian, armored, crawler, boss). Omit a key to use that type's default reward.
+# rewards:
+#   walker: 10
+#   boss: 200
 resource-pack:
   enabled: true
   port: 34367

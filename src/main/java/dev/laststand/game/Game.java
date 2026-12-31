@@ -6,6 +6,7 @@ import io.papermc.paper.datacomponent.DataComponentTypes;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.core.BandageRules;
 import dev.laststand.core.BindRules;
+import dev.laststand.core.ConfigRules;
 import dev.laststand.core.Criterion;
 import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.core.FogRule;
@@ -75,7 +76,6 @@ public final class Game implements ZombieHooks {
     /** Mirrors players for netty threads: packet listeners must not read the main-thread map. */
     private final Set<UUID> participantIds = ConcurrentHashMap.newKeySet();
     private final Set<UUID> ready = new HashSet<>();
-    private final Set<UUID> granted = new HashSet<>();
     private WaveDirector director;
     private final java.util.Queue<ZombieType> specialWalkerQueue = new java.util.LinkedList<>();
     private int assaultBreakLeft = 0;
@@ -84,9 +84,9 @@ public final class Game implements ZombieHooks {
     private final Hud hud;
     private final Advancements advancements;
     private final FogVisuals fogVisuals;
-    private final int shopHit, maxAlive, reviveSeconds, bleedSeconds;
-    private final int glowSeconds, removeSeconds;
-    private final int interAssaultBreakSeconds;
+    private int shopHit, maxAlive, reviveSeconds, bleedSeconds;
+    private int glowSeconds, removeSeconds;
+    private int interAssaultBreakSeconds;
     private int nightStartedAt;
     private final Random random = new Random();
     private BukkitTask task, skyTask, dawnClearTask;
@@ -96,21 +96,19 @@ public final class Game implements ZombieHooks {
     private Modifier modifier = Modifier.NONE;
     private final Wallet wallet = new Wallet();
     private final ProfileStore profiles;
-    private final boolean firstJoinTips, dawnTips;
-    private final int nightBonus, shopRange;
-    private final PerkProgression.XpRates xpRates;
-    private final int xpKillCap;
+    private boolean firstJoinTips, dawnTips;
+    private int nightBonus, shopRange;
+    private PerkProgression.XpRates xpRates;
+    private int xpKillCap;
     private GrenadeLauncher grenade, m203;
     private Flamethrower flame;
     private HitscanGun m9, m1911, skorpion;
     private Arsenal arsenal;
     private AmmoBox ammoBox;
-    /** Ammo of players who left mid-match, so rejoining is not a free refill. */
-    private final Map<UUID, Map<String, Rounds>> savedAmmo = new HashMap<>();
     /** Session-only results statistics, reset with every match. */
     private final Map<UUID, Integer> sessionKills = new HashMap<>();
     private final Map<UUID, Integer> sessionRevives = new HashMap<>();
-    private final int resultsSeconds;
+    private int resultsSeconds;
     private BuildPieces buildPieces;
     private UtilityService utilities;
     private BandageHandler bandages;
@@ -124,7 +122,7 @@ public final class Game implements ZombieHooks {
         this.store = store;
         this.lobby = lobby;
         this.fogVisuals = fogVisuals;
-        this.recovery = new RecoveryCoordinator(store, UUID.randomUUID().toString());
+        this.recovery = new RecoveryCoordinator(store, UUID.randomUUID().toString(), PlayerAttributes::restore);
         this.hud = new Hud(plugin);
         var cfg = plugin.getConfig();
         this.profiles = new ProfileStore(plugin);
@@ -142,19 +140,83 @@ public final class Game implements ZombieHooks {
                 cfg.getInt("perks.xp.win", 100));
         xpKillCap = cfg.getInt("perks.xp.kill-cap", 100);
         zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
-        match = new Match(cfg.getInt("match.nights", 15), cfg.getInt("match.day-seconds", 300),
-                cfg.getInt("match.shop-health", 1000),
-                cfg.getInt("match.night-base-seconds", 60), cfg.getInt("match.night-growth-seconds", 24),
-                cfg.getInt("match.night-max-seconds", 400));
-        shopHit = cfg.getInt("match.shop-hit", 5);
-        maxAlive = cfg.getInt("match.max-alive", 30);
-        reviveSeconds = cfg.getInt("match.revive-seconds", 5);
-        bleedSeconds = cfg.getInt("match.bleed-seconds", 30);
-        glowSeconds = cfg.getInt("stragglers.glow-seconds", 45);
-        removeSeconds = cfg.getInt("stragglers.remove-seconds", 90);
-        interAssaultBreakSeconds = cfg.getInt("match.inter-assault-break-seconds", 15);
-        resultsSeconds = Math.max(1, cfg.getInt("match.results-seconds", 10));
+        match = new Match(
+                positiveCfg(cfg, "match.nights", 15),
+                positiveCfg(cfg, "match.day-seconds", 300),
+                positiveCfg(cfg, "match.shop-health", 1000),
+                positiveCfg(cfg, "match.night-base-seconds", 60),
+                nonNegativeCfg(cfg, "match.night-growth-seconds", 24),
+                positiveCfg(cfg, "match.night-max-seconds", 400));
+        shopHit = nonNegativeCfg(cfg, "match.shop-hit", 5);
+        maxAlive = positiveCfg(cfg, "match.max-alive", 30);
+        reviveSeconds = positiveCfg(cfg, "match.revive-seconds", 5);
+        bleedSeconds = positiveCfg(cfg, "match.bleed-seconds", 30);
+        glowSeconds = positiveCfg(cfg, "stragglers.glow-seconds", 45);
+        removeSeconds = positiveCfg(cfg, "stragglers.remove-seconds", 90);
+        interAssaultBreakSeconds = nonNegativeCfg(cfg, "match.inter-assault-break-seconds", 15);
+        resultsSeconds = positiveCfg(cfg, "match.results-seconds", 10);
         // player spawn is derived from the active map definition
+    }
+
+    /**
+     * Re-reads cached gameplay/HUD/perk tuning after {@code /laststand maps reload} has called
+     * {@code reloadConfig()} (#118). The reload command is lobby-gated, so no match is running and
+     * updating the {@link Match} timings is safe. Asset/network settings owned by other components
+     * (resource-pack HTTP hosting, model loading) are not hot-reloaded and still need a restart.
+     */
+    public void reloadConfig() {
+        var cfg = plugin.getConfig();
+        firstJoinTips = cfg.getBoolean("instructions.first-join", true);
+        dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
+        nightBonus = cfg.getInt("shop.night-bonus", 100);
+        shopRange = cfg.getInt("shop.range", 12);
+        xpRates = new PerkProgression.XpRates(
+                cfg.getInt("perks.xp.participation", 40),
+                cfg.getInt("perks.xp.per-night", 20),
+                cfg.getInt("perks.xp.per-kill", 2),
+                cfg.getInt("perks.xp.per-revive", 15),
+                cfg.getInt("perks.xp.win", 100));
+        xpKillCap = cfg.getInt("perks.xp.kill-cap", 100);
+        shopHit = nonNegativeCfg(cfg, "match.shop-hit", 5);
+        maxAlive = positiveCfg(cfg, "match.max-alive", 30);
+        reviveSeconds = positiveCfg(cfg, "match.revive-seconds", 5);
+        bleedSeconds = positiveCfg(cfg, "match.bleed-seconds", 30);
+        glowSeconds = positiveCfg(cfg, "stragglers.glow-seconds", 45);
+        removeSeconds = positiveCfg(cfg, "stragglers.remove-seconds", 90);
+        interAssaultBreakSeconds = nonNegativeCfg(cfg, "match.inter-assault-break-seconds", 15);
+        resultsSeconds = positiveCfg(cfg, "match.results-seconds", 10);
+        match.configure(
+                positiveCfg(cfg, "match.nights", 15),
+                positiveCfg(cfg, "match.day-seconds", 300),
+                positiveCfg(cfg, "match.shop-health", 1000),
+                positiveCfg(cfg, "match.night-base-seconds", 60),
+                nonNegativeCfg(cfg, "match.night-growth-seconds", 24),
+                positiveCfg(cfg, "match.night-max-seconds", 400));
+        hud.reload(cfg);
+        zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
+        zombies.reloadConfig(cfg);
+        if (utilities != null) utilities.reloadConfig(cfg);
+        if (buildPieces != null) buildPieces.reloadConfig();
+    }
+
+    /** Reads a >=1 int config key, warning and falling back to the default when out of range (#134). */
+    private int positiveCfg(org.bukkit.configuration.Configuration cfg, String path, int fallback) {
+        int raw = cfg.getInt(path, fallback);
+        int fixed = ConfigRules.positiveOr(raw, fallback);
+        if (fixed != raw) {
+            plugin.getLogger().warning("config " + path + "=" + raw + " is invalid (must be >= 1); using " + fixed);
+        }
+        return fixed;
+    }
+
+    /** Reads a >=0 int config key, warning and falling back when negative. */
+    private int nonNegativeCfg(org.bukkit.configuration.Configuration cfg, String path, int fallback) {
+        int raw = cfg.getInt(path, fallback);
+        int fixed = ConfigRules.nonNegativeOr(raw, fallback);
+        if (fixed != raw) {
+            plugin.getLogger().warning("config " + path + "=" + raw + " is invalid (must be >= 0); using " + fixed);
+        }
+        return fixed;
     }
 
     public void weapons(GrenadeLauncher grenade, GrenadeLauncher m203, Flamethrower flame,
@@ -250,7 +312,10 @@ public final class Game implements ZombieHooks {
     /** Gives back state left by a crash and sends the player to the lobby.
      * @return OK only when the backup was applied and removed */
     public RecoveryCoordinator.Result restoreLeftover(Player player) {
-        return recovery.recover(player, lobby.spawn());
+        // Use the same safe destination guard as stop/leave: an unloaded lobby must not throw
+        // inside PlayerJoinEvent. Null makes the coordinator restore to the saved location
+        // instead (and still fails safely if that world is gone), retaining the backup (#148).
+        return recovery.recover(player, lobbyDestination());
     }
 
     /** The essentials, once per player. */
@@ -267,28 +332,22 @@ public final class Game implements ZombieHooks {
 
     public boolean leave(Player player) {
         closeShop(player);
-        advancements.save(player);
+        advancements.saveAndEvict(player.getUniqueId());
         fogVisuals.remove(player.getUniqueId());
         Participant p = players.remove(player.getUniqueId());
         participantIds.remove(player.getUniqueId());
         spawns.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
-        hud.leave(player);
+        try {
+            hud.leave(player);
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "HUD teardown failed for " + player.getUniqueId(), e);
+        }
         arsenal.cancel(player.getUniqueId());
         ammoBox.cancel(player.getUniqueId());
         if (match.phase() != Match.Phase.LOBBY) {
-            if (match.running()) savedAmmo.put(player.getUniqueId(), arsenal.snapshot(player));
-            boolean restored = p.restoreTo(lobby.spawn());
-            // Restore lobby attributes/health even if the backup removal failed, as before;
-            // the backup itself is kept and retried on the next join.
-            p.normal();
-            p.heal();
-            p.restoreAttributes();
-            if (!restored) {
-                plugin.getLogger().warning("Could not fully restore inventory for " + player.getUniqueId()
-                        + "; the backup was kept and will be retried on the next join.");
-            }
+            restoreAfterMatch(p, lobbyDestination());
         }
         // The only unready player left: skip the day instead of waiting out the clock.
         if (match.phase() == Match.Phase.DAY && standingCount() > 0 && readyCount() >= standingCount()) {
@@ -297,6 +356,62 @@ public final class Game implements ZombieHooks {
         }
         hud.update(state());
         return true;
+    }
+
+    /**
+     * Resolves the lobby destination once for a bulk restore. A missing/unloaded lobby world must
+     * not abort every player's restore: return null so each player is restored in place (inventory,
+     * mode and attributes still go back; the backup is retained if the teleport cannot succeed).
+     */
+    private Location lobbyDestination() {
+        try {
+            return lobby.spawn();
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "Lobby spawn unavailable (" + e.getMessage() + "); restoring players in place", e);
+            return null;
+        }
+    }
+
+    /**
+     * Restores one participant after a match. Every step is isolated so a single failure (bad
+     * player state, teleport/world problem) cannot skip restoration for the players after them or
+     * abort the caller's remaining shutdown (#148). The durable backup is retained on failure and
+     * the join-time RecoveryCoordinator retries it.
+     */
+    private void restoreAfterMatch(Participant p, Location destination) {
+        try {
+            boolean restored = p.restoreTo(destination);
+            // Restore lobby attributes/health even if backup removal failed; the backup is kept
+            // and retried on the next join.
+            p.normal();
+            p.heal();
+            p.restoreAttributes();
+            if (!restored) {
+                plugin.getLogger().warning("Could not fully restore inventory for " + p.player.getUniqueId()
+                        + "; the backup was kept and will be retried on the next join.");
+            }
+        } catch (RuntimeException e) {
+            plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                    "Failed to restore player " + p.player.getUniqueId()
+                            + "; their backup is retained for join-time recovery", e);
+        }
+    }
+
+    /** Restores every participant at match stop, one isolated failure never aborts the loop. */
+    private void restoreAllPlayers() {
+        if (match.phase() == Match.Phase.LOBBY) return;
+        Location destination = lobbyDestination();
+        for (Participant p : new ArrayList<>(players.values())) {
+            // Stop() does not go through leave(), so HUD/scoreboard/tab teardown happens here.
+            try {
+                hud.leave(p.player);
+            } catch (RuntimeException e) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING,
+                        "HUD teardown failed for " + p.player.getUniqueId(), e);
+            }
+            restoreAfterMatch(p, destination);
+        }
     }
 
     /** Toggles ready-to-skip for the current day. */
@@ -316,10 +431,21 @@ public final class Game implements ZombieHooks {
         return "Ready " + count + "/" + total;
     }
 
-    /** @param dry run without players, for console testing */
+    /**
+     * A dry start is the zero-player console simulation (headless wave run). It must never run the
+     * destructive backup/clear/teleport/kit sequence for real joined players (#147).
+     */
+    static boolean dryStartAllowed(boolean dry, int joinedPlayers) {
+        return !dry || joinedPlayers == 0;
+    }
+
+    /** @param dry run the zero-player console simulation; rejected while players are joined */
     public String start(boolean dry) {
         if (match.phase() != Match.Phase.LOBBY) return "A match is already running";
         if (players.isEmpty() && !dry) return "Nobody has joined";
+        if (!dryStartAllowed(dry, players.size())) {
+            return "Dry start is a zero-player console test; have players leave, or run /laststand match start without 'dry'";
+        }
         if (arena.world().getDifficulty() == Difficulty.PEACEFUL) return "Difficulty is peaceful";
         if (!hasRequiredStartingWeapon(m9 != null, m9 != null && m9.enabled())) {
             return "M9 must be enabled (weapons.m9.enabled) for the M9-only starting loadout";
@@ -340,6 +466,9 @@ public final class Game implements ZombieHooks {
                 return "Recovery is pending for " + p.player.getName() + "; resolve it before starting";
             }
         }
+        // Snapshot pre-perk attribute baselines first so the durable backup can restore them after
+        // a crash (Reinforced writes the MAX_HEALTH base; Quickstep writes walk speed).
+        starting.forEach(Participant::captureBaselines);
         List<StateStore.PlayerSave> saves = new ArrayList<>(starting.size());
         for (Participant p : starting) saves.add(p.capture());
         if (!store.savePlayers(saves)) return "Could not save every player's inventory; the match was not started";
@@ -355,7 +484,6 @@ public final class Game implements ZombieHooks {
         if (base.hasHealthOverride()) match.setShopMax(base.health());
         match.start();
         ready.clear();
-        savedAmmo.clear();
         sessionKills.clear();
         sessionRevives.clear();
         arsenal.clear();
@@ -369,8 +497,6 @@ public final class Game implements ZombieHooks {
         assignSpawns(spawnLocations);
         players.values().forEach(this::enter);
         wallet.clear();
-        granted.clear();
-        granted.addAll(players.keySet()); // the start cash below counts as their grant
         modifier = Modifier.NONE;
         players.values().forEach(p -> p.give(kit()));
         envTimeOffset = arena.definition().environment().timeOffset();
@@ -387,6 +513,46 @@ public final class Game implements ZombieHooks {
     }
 
     public void stop() {
+        try {
+            teardownMatchRuntime();
+        } catch (RuntimeException e) {
+            // Never let a teardown failure skip player restoration and match reset below.
+            plugin.getLogger().log(java.util.logging.Level.SEVERE, "Match runtime teardown failed", e);
+        } finally {
+            try {
+                players.values().forEach(p -> closeShop(p.player));
+                if (!advancements.saveAll()) {
+                    plugin.getLogger().warning("Could not save advancement progress on match stop");
+                }
+            } catch (RuntimeException e) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Advancement save on stop failed", e);
+            }
+            modifier = Modifier.NONE;
+            // Per-player isolation lives inside; this must run even if teardown threw (#148).
+            restoreAllPlayers();
+            players.clear();
+            participantIds.clear();
+            spawns.clear();
+            try {
+                arena.removePlaced();
+            } catch (RuntimeException e) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove placed blocks on stop", e);
+            }
+            match.reset();
+            director = null; // a stopped match must never leave a director to process a later night
+            endingIn = 0;
+            if (ammoBox != null) {
+                try {
+                    ammoBox.reset();
+                } catch (RuntimeException e) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING, "Ammo box reset on stop failed", e);
+                }
+            }
+        }
+    }
+
+    /** Cancels tasks and clears every per-match entity/weapon/utility runtime. */
+    private void teardownMatchRuntime() {
         if (bandages != null) bandages.clearAll();
         if (task != null) task.cancel();
         task = null;
@@ -402,35 +568,9 @@ public final class Game implements ZombieHooks {
         if (m1911 != null) m1911.clear();
         if (skorpion != null) skorpion.clear();
         if (arsenal != null) arsenal.clear();
-        savedAmmo.clear();
         sessionKills.clear();
         sessionRevives.clear();
-        // mix removed
         ready.clear();
-        players.values().forEach(p -> closeShop(p.player));
-        advancements.saveAll();
-        modifier = Modifier.NONE;
-        if (match.phase() != Match.Phase.LOBBY) {
-            players.values().forEach(p -> {
-                hud.leave(p.player);
-                boolean restored = p.restoreTo(lobby.spawn());
-                p.normal();
-                p.heal();
-                p.restoreAttributes();
-                if (!restored) {
-                    plugin.getLogger().warning("Could not fully restore inventory for " + p.player.getUniqueId()
-                            + "; the backup was kept and will be retried on the next join.");
-                }
-            });
-        }
-        players.clear();
-        participantIds.clear();
-        spawns.clear();
-        arena.removePlaced();
-        match.reset();
-        director = null; // a stopped match must never leave a director to process a later night
-        endingIn = 0;
-        if (ammoBox != null) ammoBox.reset();
     }
 
     // ---- loop ----
@@ -619,7 +759,9 @@ public final class Game implements ZombieHooks {
         advancements.recordAll(players.values().stream()
                 .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
                 Criterion.NIGHTS_SURVIVED, 1);
-        advancements.saveAll();
+        if (!advancements.saveAll()) {
+            plugin.getLogger().warning("Could not save advancement progress at dawn");
+        }
         for (Participant p : players.values()) {
             if (p.state != Participant.State.STANDING) p.stand(spawnFor(p.player), p.maxHealth());
             p.heal();
@@ -1020,16 +1162,24 @@ public final class Game implements ZombieHooks {
         return leftovers.isEmpty();
     }
 
-    void restockAmmo(Player player) {
+    /**
+     * Variable-priced ammo restock. Ammo is priced solely through {@code ammo.box.price-per-unit}
+     * (plus the Quartermaster discount); the generic fixed {@code shop.prices.ammo} fee is not
+     * charged for this service.
+     *
+     * @return true only when units were actually restocked and charged; false on full box,
+     *         insufficient funds, or a zero restock (the caller reports failure, not success).
+     */
+    boolean restockAmmo(Player player) {
         UUID id = player.getUniqueId();
         if (ammoBox.supply().used() == 0) {
             hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
-            return;
+            return false;
         }
         int units = purchasableAmmoUnits(id, wallet.balance(id));
         if (units == 0) {
             hud.notice(player, Notices.Priority.HIGH, Component.text("Not enough money"));
-            return;
+            return false;
         }
 
         int cost = ammoCost(id, units);
@@ -1037,18 +1187,13 @@ public final class Game implements ZombieHooks {
         if (ammoBox.restock(units) == 0) {
             wallet.add(id, cost);
             hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
+            return false;
         }
+        return true;
     }
 
     int upgradePrice(String trackId, int level) {
-        if (trackId.equals("base_reinforce")) {
-            return switch (level) {
-                case 2 -> 350;
-                case 3 -> 500;
-                default -> 200;
-            };
-        }
-        return 200;
+        return ShopPricing.upgradePrice(plugin.getConfig(), trackId, level);
     }
 
     boolean repairShop(int amount) { return match.repairShop(amount); }

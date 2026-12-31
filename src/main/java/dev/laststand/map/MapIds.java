@@ -29,5 +29,20 @@ public final class MapIds {
                 && !name.contains("..") && isValid(normalize(name));
     }
 
+    /**
+     * World/folder names use a more permissive rule than map ids: the default
+     * {@code laststand_<id>} prefix is 10 chars, so a valid 32-char id yields a 42-char world
+     * name that the old 32-char id regex wrongly rejected (#138). Allows the characters Paper and
+     * common world managers (Multiverse) use, with no path separators or parent traversal.
+     */
+    private static final Pattern VALID_WORLD_NAME =
+            Pattern.compile("[A-Za-z0-9._ -]{1,64}");
+
+    public static boolean isValidWorldName(String name) {
+        if (name == null || name.isBlank()) return false;
+        if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.contains("..")) return false;
+        return VALID_WORLD_NAME.matcher(name).matches();
+    }
+
     private MapIds() {}
 }

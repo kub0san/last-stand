@@ -32,14 +32,25 @@ import org.bukkit.scheduler.BukkitTask;
  * Main thread only; every write rewrites the small file.
  */
 public class StateStore {
+    /** Vanilla attribute baselines used when a backup predates persisted baselines. */
+    public static final double DEFAULT_MAX_HEALTH_BASE = 20.0;
+    public static final float DEFAULT_WALK_SPEED = 0.2f;
+
     /** A player's pre-match state. Item slots keep their exact inventory index. */
     public record SavedPlayer(Map<Integer, ItemStack> items, String world,
-                              double x, double y, double z, float yaw, float pitch, GameMode mode) {}
+                              double x, double y, double z, float yaw, float pitch, GameMode mode,
+                              double maxHealthBase, float walkSpeed) {}
 
     /** A batch of pre-match states written in one atomic state.yml update. */
-    public record PlayerSave(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+    public record PlayerSave(UUID id, ItemStack[] contents, Location location, GameMode mode,
+                            double maxHealthBase, float walkSpeed) {
         public PlayerSave {
             contents = contents.clone();
+        }
+
+        /** Backwards-compatible capture without explicit attribute baselines (tests/old callers). */
+        public PlayerSave(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+            this(id, contents, location, mode, DEFAULT_MAX_HEALTH_BASE, DEFAULT_WALK_SPEED);
         }
     }
 
@@ -127,11 +138,15 @@ public class StateStore {
     public boolean savePlayers(List<PlayerSave> saves) {
         if (saves.isEmpty()) return true;
         return mutatingWrite(() -> {
-            for (PlayerSave save : saves) setEntry(save.id(), save.contents(), save.location(), save.mode());
+            for (PlayerSave save : saves) setEntry(save);
         });
     }
 
-    private void setEntry(UUID id, ItemStack[] contents, Location location, GameMode mode) {
+    private void setEntry(PlayerSave save) {
+        UUID id = save.id();
+        ItemStack[] contents = save.contents();
+        Location location = save.location();
+        GameMode mode = save.mode();
         String world = location.getWorld().getName();
         double x = location.getX();
         double y = location.getY();
@@ -147,6 +162,8 @@ public class StateStore {
         yaml.set(base + ".yaw", yaw);
         yaml.set(base + ".pitch", pitch);
         yaml.set(base + ".mode", mode.name());
+        yaml.set(base + ".attr.max-health-base", save.maxHealthBase());
+        yaml.set(base + ".attr.walk-speed", save.walkSpeed());
         for (int slot = 0; slot < contents.length; slot++) {
             ItemStack item = contents[slot];
             if (item == null || item.isEmpty()) continue;
@@ -194,9 +211,12 @@ public class StateStore {
         } catch (IllegalArgumentException e) {
             mode = GameMode.SURVIVAL;
         }
+        double maxHealthBase = section.getDouble("attr.max-health-base", DEFAULT_MAX_HEALTH_BASE);
+        float walkSpeed = (float) section.getDouble("attr.walk-speed", DEFAULT_WALK_SPEED);
         return new SavedPlayer(items, section.getString("world"),
                 section.getDouble("x"), section.getDouble("y"), section.getDouble("z"),
-                (float) section.getDouble("yaw"), (float) section.getDouble("pitch"), mode);
+                (float) section.getDouble("yaw"), (float) section.getDouble("pitch"), mode,
+                maxHealthBase, walkSpeed);
     }
 
     /** @return true when the entry is gone (or was already absent) and the file is written */
@@ -303,6 +323,8 @@ public class StateStore {
         });
         if (!player.teleport(destination)) return false;
         player.setGameMode(saved.mode());
+        // Match-modified attributes are restored by the caller (RecoveryCoordinator), keeping this
+        // persistence layer free of registry-backed Bukkit attribute types.
         return true;
     }
 

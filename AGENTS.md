@@ -10,7 +10,7 @@
 - Single-module Paper plugin (`rootProject.name=LastStand`, Java 25 toolchain, Gradle 9.9.4). Version is only in `build.gradle.kts`; `src/main/resources/plugin.yml` expands `${version}`.
 - CI (`.github/workflows/ci.yml`) runs wrapper validation + `./gradlew build`, then asserts exactly one jar named `<rootProject.name>-<version>.jar` containing `plugin.yml`. Keep those in sync.
 - Runtime deps are `compileOnly` (never shaded) and declared in `plugin.yml` `depend`: BetterModel (`BetterModel`) and PacketEvents 2.15.1 (`packetevents`). Also compileOnly: Paper API `26.3`.
-- `runServer` depends on `copyPacketEvents` (auto-copies PacketEvents into `run/plugins`). It does **not** install BetterModel; put a compatible BetterModel jar in `run/plugins/` before the first run.
+- `runServer` (the `xyz.jpenilla.run-paper` task, pinned to Paper `26.3`) starts the local test server from `run/` and has **no** `copyPacketEvents` task/dependency. It installs neither PacketEvents nor BetterModel; put the full shaded PacketEvents server plugin and a compatible BetterModel jar in `run/plugins/` before the first run (see README).
 - `resourcepack/` (excluding `README.md`) is zipped by `resourcePackZip` into generated resources and wired into `processResources`/`processTestResources`; the pack ships inside the plugin jar.
 
 ## Architecture (read before editing)

@@ -21,6 +21,17 @@ public final class ShopService {
         if (!game.isShopEligible(player)) return new Result(false, "Not eligible");
         if (!def.supports(ShopOperation.PURCHASE)) return new Result(false, "Cannot purchase");
         if (!game.isShopItemAvailable(def)) return new Result(false, "Item unavailable");
+
+        // Ammo is a variable-priced service (per-unit cost + perk discount), not a fixed-price item.
+        // It must skip the generic shop.prices.ammo flat fee to avoid double charging, and its
+        // boolean result drives success/failure feedback (#129).
+        if ("ammo".equals(def.id())) {
+            boolean restocked = game.restockAmmo(player);
+            return new Result(restocked, restocked
+                    ? "Purchased " + def.displayName()
+                    : "Could not restock ammo");
+        }
+
         int price = game.shopPrice(def.id(), def.defaultPrice());
         if (price < 0) price = 0;
         if (game.wallet().balance(player.getUniqueId()) < price) return new Result(false, "Not enough cash");
@@ -42,9 +53,6 @@ public final class ShopService {
                             || game.match().shop() >= game.match().shopMax()) {
                         return new Result(false, "Shop already at full health");
                     }
-                }
-                case "ammo" -> {
-                    // handled below with special pricing
                 }
                 case "base_reinforce" -> {
                     if (game.upgradeLevel("base_reinforce") >= 1) {
@@ -135,7 +143,6 @@ public final class ShopService {
     private static void applyShared(ShopItemDef def, Game game, Player player) {
         switch (def.id()) {
             case "repair" -> game.repairShop(100);
-            case "ammo" -> game.restockAmmo(player);
             case "base_reinforce" -> {
                 // First purchase activates level 1
                 if (game.upgradeLevel("base_reinforce") == 0) {

@@ -97,7 +97,7 @@ public final class UtilityService {
     private final Predicate<Player> allyEligible;
     private final BooleanSupplier night;
     private final BiConsumer<Player, Component> notice;
-    private final UtilitySettings settings;
+    private UtilitySettings settings;
     private final List<Device> devices = new ArrayList<>();
     private final Map<UtilityType, Integer> active = new EnumMap<>(UtilityType.class);
     private BukkitTask task;
@@ -120,6 +120,11 @@ public final class UtilityService {
 
     public boolean enabled(UtilityType type) {
         return settings.enabled(type);
+    }
+
+    /** Refreshes utility tuning after a config reload (#118). */
+    public void reloadConfig(org.bukkit.configuration.file.FileConfiguration cfg) {
+        this.settings = UtilitySettings.load(cfg);
     }
 
     public int active(UtilityType type) {
