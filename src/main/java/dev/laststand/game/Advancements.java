@@ -40,7 +40,13 @@ final class Advancements {
         cache.put(id, after);
         List<Advancement> unlocked = AdvancementTracker.newlyUnlocked(before, after);
         if (unlocked.isEmpty()) return;
-        store.save(id, after); // an unlock is saved the moment it is earned, not at match end
+        // An unlock is saved the moment it is earned, not at match end. Surface a failed write to
+        // the player, matching the perk-XP persistence path (#141); write() already logs details.
+        if (!store.save(id, after)) {
+            player.sendMessage(Component.text(
+                    "Could not save your advancement progress; check disk space/permissions.",
+                    NamedTextColor.RED));
+        }
         unlocked.forEach(advancement -> present(player, advancement));
     }
 
@@ -66,18 +72,25 @@ final class Advancements {
         sender.sync(player, progress(player.getUniqueId()));
     }
 
+    /** Drops packet-session state for a player who disconnected. */
     void forget(UUID playerId) {
         sender.forget(playerId);
     }
 
-    /** Persists counters that have not unlocked anything yet. */
-    void save(Player player) {
-        AdvancementTracker.Progress progress = cache.get(player.getUniqueId());
-        if (progress != null) store.save(player.getUniqueId(), progress);
+    /**
+     * Persists the player's cached progress (including counters that have not unlocked anything
+     * yet) and evicts it from the cache. Called on match leave and quit so the cache cannot grow
+     * forever across every player who ever joined (#146).
+     */
+    void saveAndEvict(UUID playerId) {
+        AdvancementTracker.Progress progress = cache.remove(playerId);
+        if (progress != null) store.save(playerId, progress);
     }
 
-    void saveAll() {
-        cache.forEach(store::save);
+    /** Persists every cached player in one profiles.yml rewrite. @return false if the write failed. */
+    boolean saveAll() {
+        if (cache.isEmpty()) return true;
+        return store.saveAll(cache);
     }
 
     private AdvancementTracker.Progress progress(UUID id) {

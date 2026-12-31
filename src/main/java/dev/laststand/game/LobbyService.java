@@ -3,6 +3,7 @@ package dev.laststand.game;
 import java.util.Locale;
 import java.util.Set;
 import org.bukkit.Bukkit;
+import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
@@ -55,10 +56,27 @@ public final class LobbyService {
                         + "' is not loaded. Create/load a dedicated lobby world and set lobby.world/x/y/z/yaw/pitch in config.yml");
             }
         }
+        applySafeRules(world);
         if (!Double.isFinite(coordinate("x", 0)) || !Double.isFinite(coordinate("y", 64))
                 || !Double.isFinite(coordinate("z", 0)) || !Double.isFinite(coordinate("yaw", 0))
                 || !Double.isFinite(coordinate("pitch", 0))) {
             throw new IllegalStateException("Lobby spawn coordinates in config.yml must be finite numbers");
+        }
+    }
+
+    /**
+     * The lobby is a safe staging area, so natural mob spawning and phantom/patrol/trader spawns
+     * are switched off. Player damage is cancelled by GameListener regardless; these rules stop
+     * the world itself populating. Operator customisations to other rules are left untouched.
+     */
+    private void applySafeRules(World world) {
+        try {
+            world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+            world.setGameRule(GameRule.DO_PATROL_SPAWNING, false);
+            world.setGameRule(GameRule.DO_TRADER_SPAWNING, false);
+            world.setGameRule(GameRule.DO_INSOMNIA, false);
+        } catch (RuntimeException ignored) {
+            // A gamerule write failure must not block lobby setup; damage protection still applies.
         }
     }
 

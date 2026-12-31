@@ -50,7 +50,7 @@ public final class ZombieSpawner implements Listener {
     /** Zombies that belong to the current assault group. Only their deaths count toward wave progress. */
     private final Set<UUID> waveOwned = new HashSet<>();
     private BukkitTask emergeTask;
-    private final int emergeTicks;
+    private int emergeTicks;
     private boolean warnedNoGround;
     private boolean sunburn;
     private double bossScale = 1.4;
@@ -82,6 +82,11 @@ public final class ZombieSpawner implements Listener {
     }
 
     public void bossScale(double scale) { this.bossScale = scale; }
+
+    /** Refreshes constructor-cached zombie tuning after a config reload (#118). */
+    public void reloadConfig(org.bukkit.configuration.Configuration cfg) {
+        this.emergeTicks = Math.max(0, cfg.getInt("zombies.spawn-animation-ticks", 20));
+    }
 
     /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
     public void sunburn(boolean sunburn) { this.sunburn = sunburn; }

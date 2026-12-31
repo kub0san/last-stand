@@ -25,7 +25,7 @@ final class Hud {
 
     private final BossBar bar;
     private final Notices notices = new Notices();
-    private final boolean barEnabled, sidebarEnabled, tabEnabled, noticesEnabled;
+    private boolean barEnabled, sidebarEnabled, tabEnabled, noticesEnabled;
     private final Scoreboard board;
     private final Objective objective;
     private final Map<UUID, Scoreboard> previousBoards = new HashMap<>();
@@ -37,7 +37,10 @@ final class Hud {
     private record Tab(Component header, Component footer) {}
 
     Hud(Plugin plugin) {
-        var cfg = plugin.getConfig();
+        this(plugin.getConfig());
+    }
+
+    Hud(org.bukkit.configuration.Configuration cfg) {
         barEnabled = !cfg.getString("hud.boss-bar", "shop").equalsIgnoreCase("off");
         sidebarEnabled = cfg.getBoolean("hud.sidebar", true);
         tabEnabled = cfg.getBoolean("hud.tab", true);
@@ -46,6 +49,14 @@ final class Hud {
         board = Bukkit.getScoreboardManager().getNewScoreboard();
         objective = board.registerNewObjective("laststand", Criteria.DUMMY, Component.text("Last Stand"));
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+    }
+
+    /** Re-reads the hud.* toggles after a config reload (#118). */
+    void reload(org.bukkit.configuration.Configuration cfg) {
+        barEnabled = !cfg.getString("hud.boss-bar", "shop").equalsIgnoreCase("off");
+        sidebarEnabled = cfg.getBoolean("hud.sidebar", true);
+        tabEnabled = cfg.getBoolean("hud.tab", true);
+        noticesEnabled = cfg.getBoolean("hud.notices", true);
     }
 
     void enter(Player player) {
@@ -68,8 +79,9 @@ final class Hud {
             Tab tab = previousTabs.remove(id);
             player.sendPlayerListHeaderAndFooter(tab == null ? Component.empty() : tab.header(),
                     tab == null ? Component.empty() : tab.footer());
-            Component name = previousNames.remove(id);
-            if (name != null) player.playerListName(name);
+            // Always call the setter: a null captured name is the common case and passing null
+            // is what resets the tab entry to the player's vanilla name (#125).
+            player.playerListName(previousNames.remove(id));
         }
         Scoreboard previous = previousBoards.remove(id);
         if (previous != null) player.setScoreboard(previous);

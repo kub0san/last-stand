@@ -78,4 +78,34 @@ class ShopServiceTest {
         assertEquals("Item unavailable", result.message());
         assertEquals(balanceBefore, wallet.balance(playerId));
     }
+
+    @Test
+    void ammoPurchaseUsesVariableRestockAndNeverChargesAFlatFee() {
+        var ammo = ShopCatalogue.byId("ammo").orElseThrow();
+        when(game.isShopItemAvailable(ammo)).thenReturn(true);
+        when(game.restockAmmo(player)).thenReturn(true);
+        int before = wallet.balance(playerId);
+
+        ShopService.Result result = ShopService.purchase(player, ammo, game);
+
+        assertTrue(result.success());
+        verify(game).restockAmmo(player);
+        // The variable per-unit charge happens inside the real Game.restockAmmo; ShopService must
+        // not also charge the generic shop.prices.ammo flat fee (#129).
+        verify(game, never()).shopPrice(anyString(), org.mockito.ArgumentMatchers.anyInt());
+        assertEquals(before, wallet.balance(playerId));
+    }
+
+    @Test
+    void failedAmmoRestockReturnsFailureSoGuiDoesNotPlaySuccess() {
+        var ammo = ShopCatalogue.byId("ammo").orElseThrow();
+        when(game.isShopItemAvailable(ammo)).thenReturn(true);
+        when(game.restockAmmo(player)).thenReturn(false);
+        int before = wallet.balance(playerId);
+
+        ShopService.Result result = ShopService.purchase(player, ammo, game);
+
+        assertFalse(result.success());
+        assertEquals(before, wallet.balance(playerId));
+    }
 }

@@ -16,12 +16,24 @@ import org.bukkit.inventory.ItemStack;
 public final class RecoveryCoordinator {
     public enum Result { OK, PENDING, FAILED }
 
+    /** Restores match-modified attributes after a backup is applied. No-op in pure unit tests. */
+    @FunctionalInterface
+    public interface AttributeReset {
+        void reset(Player player, double maxHealthBase, float walkSpeed);
+    }
+
     private final StateStore store;
     private final String bootId;
+    private final AttributeReset attributeReset;
 
     public RecoveryCoordinator(StateStore store, String bootId) {
+        this(store, bootId, (player, health, speed) -> { });
+    }
+
+    public RecoveryCoordinator(StateStore store, String bootId, AttributeReset attributeReset) {
         this.store = store;
         this.bootId = bootId;
+        this.attributeReset = attributeReset == null ? (p, h, s) -> { } : attributeReset;
     }
 
     public Result recover(Player player) {
@@ -74,6 +86,13 @@ public final class RecoveryCoordinator {
         if (!applied) {
             rollbackLive(player, snapshot, before, beforeMode);
             return Result.FAILED;
+        }
+        // Reset Reinforced bonus HP / Quickstep speed before saveData() so the clean baselines are
+        // what gets persisted to player.dat, breaking the crash-compounding path (#144).
+        try {
+            attributeReset.reset(player, saved.maxHealthBase(), saved.walkSpeed());
+        } catch (RuntimeException e) {
+            // Attribute reset is best-effort; inventory recovery and persistence still proceed.
         }
         try {
             player.saveData();

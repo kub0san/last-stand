@@ -25,6 +25,17 @@ import org.junit.jupiter.api.io.TempDir;
 class ParticipantTest {
     @TempDir File dataFolder;
 
+    /**
+     * Mirrors Game.start's production backup sequence exactly: capture every participant, write
+     * the batch atomically, and only then install the captured state on each Participant.
+     */
+    private static boolean backupForStart(Participant p, StateStore store) {
+        StateStore.PlayerSave save = p.capture();
+        if (!store.savePlayers(List.of(save))) return false;
+        p.installSaved(save);
+        return true;
+    }
+
     @Test
     void saveLeavesInventoryWhenBackupWriteFails() {
         StateStore failing = failingStore();
@@ -32,7 +43,7 @@ class ParticipantTest {
 
         Participant p = new Participant(player.player, failing);
 
-        assertFalse(p.save(), "a failed backup must be reported");
+        assertFalse(backupForStart(p, failing), "a failed backup must be reported");
         assertEquals(0, player.clears(), "the live inventory must not be cleared when the backup failed");
     }
 
@@ -40,13 +51,13 @@ class ParticipantTest {
     void failedSaveKeepsPreviousEntryAndLeavesLiveInventoryAlone() {
         StateStore live = store();
         FakePlayer first = fakePlayer();
-        assertTrue(new Participant(first.player, live).save());
+        assertTrue(backupForStart(new Participant(first.player, live), live));
 
         StateStore failing = failingStore();
         FakePlayer second = fakePlayer();
         Participant p = new Participant(second.player, failing);
 
-        assertFalse(p.save(), "the second backup must fail");
+        assertFalse(backupForStart(p, failing), "the second backup must fail");
         assertEquals(0, second.clears(), "the live inventory must not be cleared when the backup failed");
         assertNotNull(failing.player(first.id), "the previous backup must remain in memory");
         assertFalse(failing.removePlayer(first.id), "removal must also report failure");
@@ -59,19 +70,19 @@ class ParticipantTest {
         FakePlayer player = fakePlayer();
 
         Participant p = new Participant(player.player, store);
-        assertTrue(p.save(), "the first backup should succeed");
+        assertTrue(backupForStart(p, store), "the first backup should succeed");
         assertEquals(0, player.clears(), "saving must not clear the live inventory before it is confirmed");
         p.clearInventory();
         assertEquals(1, player.clears());
         assertNotNull(store.player(player.id), "a backup entry should exist after a successful save");
 
         player.teleportOk = false;
-        assertFalse(p.restore(), "a failed teleport must not remove the backup");
+        assertFalse(p.restoreTo(null), "a failed teleport must not remove the backup");
         assertNotNull(store.player(player.id), "the backup must survive a failed restore");
         assertEquals(2, player.clears(), "restore replaces the live inventory before the teleport attempt");
 
         player.teleportOk = true;
-        assertTrue(p.restore(), "the retry should restore and remove the backup");
+        assertTrue(p.restoreTo(null), "the retry should restore and remove the backup");
         assertNull(store.player(player.id), "the backup is removed only after a successful restore");
     }
 
@@ -80,7 +91,7 @@ class ParticipantTest {
         StateStore store = store();
         FakePlayer player = fakePlayer();
         Participant p = new Participant(player.player, store);
-        assertTrue(p.save());
+        assertTrue(backupForStart(p, store));
         p.clearInventory();
 
         World lobbyWorld = world("laststand_lobby");
@@ -117,9 +128,9 @@ class ParticipantTest {
         FakePlayer player = fakePlayer();
 
         Participant p = new Participant(player.player, store);
-        assertTrue(p.save());
+        assertTrue(backupForStart(p, store));
         p.clearInventory();
-        assertFalse(p.restore(), "an unloaded world must not count as a successful restore");
+        assertFalse(p.restoreTo(null), "an unloaded world must not count as a successful restore");
         assertNotNull(store.player(player.id), "the backup must survive an unloaded world");
     }
 

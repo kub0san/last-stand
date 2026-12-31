@@ -93,11 +93,14 @@ final class ShopMenu implements InventoryHolder {
             int price = priceResolver.apply(def.id(), def.defaultPrice());
             ItemStack icon = new ItemStack(def.icon());
             if (BandageRules.ITEM_ID.equals(def.id())) bandageModel(icon, packAvailable);
+            String priceLine = "ammo".equals(def.id())
+                    ? "Per ammo unit (see ammo.box.price-per-unit)"
+                    : "$" + price;
             icon.editMeta(meta -> {
                 meta.displayName(Component.text(def.displayName()));
                 meta.lore(List.of(
                     Component.text(def.description()),
-                    Component.text("$" + price)
+                    Component.text(priceLine)
                 ));
             });
             inventory.setItem(i, icon);
@@ -109,6 +112,10 @@ final class ShopMenu implements InventoryHolder {
     private void renderDetail(BiFunction<String, Integer, Integer> priceResolver) {
         if (item == null) return;
         int price = priceResolver.apply(item.id(), item.defaultPrice());
+        boolean variablePriced = "ammo".equals(item.id());
+        String priceLine = variablePriced
+                ? "Price: per ammo unit (ammo.box.price-per-unit)"
+                : "Price: $" + price;
 
         // Item icon at slot 0
         ItemStack icon = new ItemStack(item.icon());
@@ -117,7 +124,7 @@ final class ShopMenu implements InventoryHolder {
             meta.displayName(Component.text(item.displayName()));
             meta.lore(List.of(
                 Component.text(item.description()),
-                Component.text("Price: $" + price),
+                Component.text(priceLine),
                 Component.text("Ownership: " + item.ownership())
             ));
         });
@@ -149,8 +156,9 @@ final class ShopMenu implements InventoryHolder {
         // Action buttons (only for supported operations)
         int btn = 6;
         if (item.supports(ShopOperation.PURCHASE)) {
+            String label = variablePriced ? "Restock Ammo Box" : "Purchase - $" + price;
             inventory.setItem(btn++, actionButton(Material.LIME_WOOL, "purchase",
-                Component.text("Purchase - $" + price)));
+                Component.text(label)));
         }
         if (item.supports(ShopOperation.SELL)) {
             inventory.setItem(btn++, actionButton(Material.YELLOW_WOOL, "sell",

@@ -121,27 +121,6 @@ public final class Arsenal {
                 + rounds.reserve(), WeaponItems.MUTED));
     }
 
-    /** Ammo per gun id across the whole inventory, so leaving and rejoining cannot restock. */
-    public Map<String, Rounds> snapshot(Player player) {
-        Map<String, Rounds> saved = new HashMap<>();
-        for (ItemStack item : player.getInventory().getContents()) {
-            Gun gun = gun(item);
-            if (gun != null) saved.put(gun.id(), rounds(item));
-        }
-        return saved;
-    }
-
-    public void apply(Player player, Map<String, Rounds> saved) {
-        var inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            ItemStack item = inventory.getItem(slot);
-            Gun gun = gun(item);
-            if (gun == null || !saved.containsKey(gun.id())) continue;
-            write(gun, item, saved.get(gun.id()));
-            inventory.setItem(slot, item);
-        }
-    }
-
     public void cancel(UUID id) {
         BukkitTask task = reloads.remove(id);
         if (task != null) task.cancel();

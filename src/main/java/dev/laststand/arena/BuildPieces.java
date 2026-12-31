@@ -6,6 +6,7 @@ import dev.laststand.core.PieceRules;
 import dev.laststand.core.PieceRules.Facing;
 import dev.laststand.core.PieceRules.Piece;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -48,10 +49,7 @@ public final class BuildPieces implements Listener {
     private final Predicate<Player> mayEdit;
     private final NamespacedKey key;
     private final NamespacedKey pieceKey;
-    private final boolean enabled;
-    private final List<String> materialOrder;
-    /** The pieces this map allows; all pieces when the map declares none. */
-    private final Set<Piece> allowed;
+    private boolean enabled;
     /** Per player, the positions currently ghosted on their client. */
     private final Map<UUID, Set<BlockPos>> previews = new HashMap<>();
     private BukkitTask task;
@@ -63,17 +61,32 @@ public final class BuildPieces implements Listener {
         this.key = new NamespacedKey(plugin, "build-tool");
         this.pieceKey = new NamespacedKey(plugin, "build-piece");
         this.enabled = plugin.getConfig().getBoolean("building.pieces", true);
-        this.materialOrder = arena.rules().materials().stream().sorted().toList();
-        Set<Piece> allowed = new HashSet<>();
-        if (arena.definition() != null) {
-            allowed.addAll(arena.definition().buildPieces());
-        } else {
-            for (Piece p : Piece.values()) allowed.add(p);
-        }
-        this.allowed = allowed;
+    }
+
+    /**
+     * Material priority for the currently bound map. Derived on every use rather than cached, so a
+     * hot map switch ({@code Arena.bind}) changes the Build Tool's materials without a restart.
+     */
+    static List<String> materialOrder(Arena arena) {
+        return arena.rules().materials().stream().sorted().toList();
+    }
+
+    /**
+     * Pieces allowed by the currently bound map. Null/absent declaration means every piece; an
+     * explicit empty list means none. Derived live so the allow-list cannot survive a map switch.
+     */
+    static Set<Piece> allowedPieces(Arena arena) {
+        var def = arena.definition();
+        if (def == null || def.buildPieces() == null) return EnumSet.allOf(Piece.class);
+        return new HashSet<>(def.buildPieces());
     }
 
     public boolean enabled() { return enabled; }
+
+    /** Refreshes the building.pieces toggle after a config reload (#118). */
+    public void reloadConfig() {
+        this.enabled = plugin.getConfig().getBoolean("building.pieces", true);
+    }
 
     public void start() {
         if (!enabled) return;
@@ -173,7 +186,7 @@ public final class BuildPieces implements Listener {
     private Piece nextAllowed(Piece current) {
         for (int i = 1; i <= Piece.values().length; i++) {
             Piece next = Piece.values()[(current.ordinal() + i) % Piece.values().length];
-            if (allowed.contains(next)) return next;
+            if (allowedPieces(arena).contains(next)) return next;
         }
         return current;
     }
@@ -187,7 +200,7 @@ public final class BuildPieces implements Listener {
 
     private void place(Player player) {
         Piece piece = piece(player.getInventory().getItemInMainHand());
-        if (!allowed.contains(piece)) {
+        if (!allowedPieces(arena).contains(piece)) {
             refuse(player, "Piece not enabled for this map");
             return;
         }
@@ -271,7 +284,7 @@ public final class BuildPieces implements Listener {
             if (item == null || item.isEmpty()) continue;
             counts.merge(item.getType().name(), item.getAmount(), Integer::sum);
         }
-        return PieceRules.material(counts, materialOrder);
+        return PieceRules.material(counts, materialOrder(arena));
     }
 
     private static int count(PlayerInventory inv, Material type) {
@@ -315,7 +328,7 @@ public final class BuildPieces implements Listener {
         String material = material(player);
         Material type = material == null ? null : Material.matchMaterial(material);
         boolean affordable = type != null && count(player.getInventory(), type) >= positions.size();
-        boolean pieceAllowed = allowed.contains(piece);
+        boolean pieceAllowed = allowedPieces(arena).contains(piece);
 
         Set<BlockPos> old = previews.getOrDefault(player.getUniqueId(), Set.of());
         Set<BlockPos> now = Set.copyOf(positions);

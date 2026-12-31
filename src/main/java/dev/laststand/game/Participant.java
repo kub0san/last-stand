@@ -26,7 +26,9 @@ final class Participant {
     private PerkProfile perkLoadout;
     /** Original maximum-health attribute base value, captured before perk bonuses apply. */
     private double originalMaxHealth = 20.0;
-    private boolean originalCaptured;
+    /** Original walk speed, captured before Quickstep rewrites it. */
+    private float originalWalkSpeed = 0.2f;
+    private boolean baselinesCaptured;
     /** Adrenaline expiry millis, or 0 when not active. */
     private long adrenalineExpiry;
 
@@ -35,31 +37,18 @@ final class Participant {
         this.store = store;
     }
 
-    private void captureOriginalMaxHealth() {
-        if (originalCaptured) return;
+    /**
+     * Captures the pre-match attribute baselines (max-health base and walk speed) exactly once,
+     * before any perk writes into them. The health bonus is written into the attribute base value
+     * (not a modifier), and Quickstep overwrites walk speed, so both must be restored on exit.
+     */
+    /** Package-private so match start can snapshot baselines into the durable backup. */
+    void captureBaselines() {
+        if (baselinesCaptured) return;
         var attr = player.getAttribute(Attribute.MAX_HEALTH);
         if (attr != null) originalMaxHealth = attr.getBaseValue();
-        originalCaptured = true;
-    }
-
-    /**
-     * Persists the pre-match inventory. The caller clears the live inventory only after this
-     * returns true.
-     *
-     * @return false when the backup could not be written; the live inventory is then left
-     *         untouched so the player cannot lose it by entering the match.
-     */
-    boolean save() {
-        ItemStack[] contents = player.getInventory().getContents().clone();
-        Location location = player.getLocation();
-        GameMode mode = player.getGameMode();
-        if (!store.savePlayer(player.getUniqueId(), contents, location, mode)) {
-            return false;
-        }
-        inventory = contents;
-        this.location = location;
-        this.mode = mode;
-        return true;
+        originalWalkSpeed = player.getWalkSpeed();
+        baselinesCaptured = true;
     }
 
     /** Clears the live inventory after the backup has been confirmed on disk. */
@@ -68,8 +57,11 @@ final class Participant {
     }
 
     StateStore.PlayerSave capture() {
+        // Baselines are snapshotted by Game.start via captureBaselines() before perks apply;
+        // defaults keep this safe if capture runs without that step (and keep pure tests Bukkit-free).
         return new StateStore.PlayerSave(player.getUniqueId(),
-                player.getInventory().getContents().clone(), player.getLocation(), player.getGameMode());
+                player.getInventory().getContents().clone(), player.getLocation(), player.getGameMode(),
+                originalMaxHealth, originalWalkSpeed);
     }
 
     void installSaved(StateStore.PlayerSave save) {
@@ -94,10 +86,6 @@ final class Participant {
      * @return false when the backup had to be kept (unloaded world, failed teleport, or the
      *         removal write failed). The caller should keep retrying on the next join.
      */
-    boolean restore() {
-        return restoreTo(null);
-    }
-
     /**
      * Restores inventory/mode and teleports to {@code destination} when provided, otherwise to the
      * saved pre-match location.
@@ -120,12 +108,17 @@ final class Participant {
             ItemStack item = inventory[slot];
             if (item != null && !item.isEmpty()) items.put(slot, item);
         }
+        // Use baselines captured at match start (defaults if this Participant never entered one);
+        // do not read live Bukkit attributes here — this runs in headless recovery tests too.
         return new StateStore.SavedPlayer(items, location.getWorld().getName(), location.getX(), location.getY(),
-                location.getZ(), location.getYaw(), location.getPitch(), mode);
+                location.getZ(), location.getYaw(), location.getPitch(), mode,
+                originalMaxHealth, originalWalkSpeed);
     }
 
     void stand(Location at, double health) {
         state = State.STANDING;
+        // Capture before normal() applies the Quickstep walk-speed bonus.
+        captureBaselines();
         normal();
         player.setGameMode(GameMode.SURVIVAL);
         player.teleport(at);
@@ -161,22 +154,27 @@ final class Participant {
 
     /** Maximum health including Reinforced; also keeps the attribute in sync. */
     double maxHealth() {
-        captureOriginalMaxHealth();
+        captureBaselines();
         return PerkRules.maximumHealth(originalMaxHealth, perk("def_reinforced"));
     }
 
     private void applyMaxHealth() {
-        captureOriginalMaxHealth();
+        captureBaselines();
         var attr = player.getAttribute(Attribute.MAX_HEALTH);
         if (attr != null) attr.setBaseValue(maxHealth());
     }
 
-    /** Restores the player's original maximum-health attribute base value and clamps health. */
+    /**
+     * Restores the player's pre-match maximum-health base and walk speed and clamps health. This is
+     * the clean-exit counterpart to the perk base-value writes; crash recovery uses the baselines
+     * persisted in the backup (see StateStore/SavedPlayer).
+     */
     void restoreAttributes() {
-        captureOriginalMaxHealth();
+        captureBaselines();
         var attr = player.getAttribute(Attribute.MAX_HEALTH);
         if (attr != null) attr.setBaseValue(originalMaxHealth);
         if (player.getHealth() > originalMaxHealth) player.setHealth(originalMaxHealth);
+        player.setWalkSpeed(originalWalkSpeed);
     }
 
     /** Starts the Adrenaline damage-reduction window after a revive. */
