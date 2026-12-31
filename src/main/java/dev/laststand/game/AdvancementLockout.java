@@ -47,6 +47,21 @@ public final class AdvancementLockout implements Listener {
         install();
     }
 
+    /**
+     * The datapack directory the server scans: the <b>level root</b> {@code <level>/datapacks},
+     * not {@code <level>/dimensions/minecraft/<world>/datapacks}. On Paper 26.3 each Bukkit world
+     * is a dimension folder, and a pack written under the dimension folder is never loaded (#145).
+     */
+    static java.nio.file.Path packDir(java.nio.file.Path levelRoot) {
+        return levelRoot.resolve("datapacks").resolve(PACK_NAME);
+    }
+
+    private File packMeta() {
+        java.nio.file.Path level = Bukkit.getServer().getLevelDirectory();
+        if (level == null) return null;
+        return packDir(level).resolve("pack.mcmeta").toFile();
+    }
+
     /** Call once on enable: applies the gamerule and installs or removes the filter pack. */
     @SuppressWarnings("removal") // the gamerule is deprecated in 26.3; the filter pack is the real lockout
     public void install() {
@@ -58,23 +73,46 @@ public final class AdvancementLockout implements Listener {
         }
         // Chat line off even when the pack cannot load.
         world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, false);
-        File dir = new File(world.getWorldFolder(), "datapacks/" + PACK_NAME);
-        File meta = new File(dir, "pack.mcmeta");
+        File meta = packMeta();
+        if (meta == null) {
+            plugin.getLogger().severe("Could not locate the server level directory; advancement lockout pack not installed");
+            return;
+        }
         try {
             String current = meta.exists() ? Files.readString(meta.toPath()) : null;
             if (PACK_META.equals(current)) return;
-            Files.createDirectories(dir.toPath());
+            Files.createDirectories(meta.getParentFile().toPath());
             Files.writeString(meta.toPath(), PACK_META);
+            removeLegacyDimensionPack();
             reload();
         } catch (IOException e) {
             plugin.getLogger().severe("Could not install the advancement lockout: " + e.getMessage());
         }
     }
 
+    /** Best-effort cleanup of the pre-#145 pack written to the per-dimension datapacks folder. */
+    private void removeLegacyDimensionPack() {
+        try {
+            File legacyMeta = new File(world.getWorldFolder(), "datapacks/" + PACK_NAME + "/pack.mcmeta");
+            if (legacyMeta.exists() && legacyMeta.delete()) {
+                File packDir = legacyMeta.getParentFile();
+                File datapacks = packDir.getParentFile();
+                if (packDir != null) packDir.delete();
+                if (datapacks != null && datapacks.list() != null && datapacks.list().length == 0) datapacks.delete();
+            }
+        } catch (RuntimeException ignored) {
+            // Cleanup of an inert legacy folder must never break installation.
+        }
+    }
+
     private void removeLockout() {
-        File meta = new File(world.getWorldFolder(), "datapacks/" + PACK_NAME + "/pack.mcmeta");
-        if (!meta.exists()) return;
-        if (meta.delete()) reload();
+        File meta = packMeta();
+        if (meta == null || !meta.exists()) return;
+        if (meta.delete()) {
+            File dir = meta.getParentFile();
+            if (dir != null) dir.delete();
+            reload();
+        }
     }
 
     /** Data packs load with the world: reload once, but only when nobody is online to disturb. */

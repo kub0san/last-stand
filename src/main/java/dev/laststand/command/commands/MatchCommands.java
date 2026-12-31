@@ -25,7 +25,7 @@ public final class MatchCommands {
 
     private static CommandNode start(CommandDeps d) {
         return CommandNode.builder("start")
-                .description("Start a match; dry runs without players")
+                .description("Start a match; 'dry' is the zero-player console simulation (rejected while players are joined)")
                 .arg("dry", ArgumentTypes.literal("dry"), false)
                 .handler(ctx -> {
                     boolean dry = ctx.args().has("dry");

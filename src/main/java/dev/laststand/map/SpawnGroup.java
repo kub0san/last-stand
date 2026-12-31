@@ -23,6 +23,11 @@ public record SpawnGroup(
         int maxPlayers,
         int maxAlive
 ) {
+    /** Scatter radius cap: keeps randomization arithmetic and bounds checks overflow-safe (#133). */
+    public static final int MAX_RADIUS = 256;
+    /** Weight cap: weighted selection sums weights in an int and must not overflow (#139). */
+    public static final int MAX_WEIGHT = 10_000;
+
     public SpawnGroup {
         locations = List.copyOf(locations);
         zombieTypes = zombieTypes == null ? Set.of() : Set.copyOf(zombieTypes);
@@ -34,8 +39,12 @@ public record SpawnGroup(
             throw new IllegalArgumentException("spawn group " + id + " minPlayers exceeds maxPlayers");
         }
         if (locations.isEmpty()) throw new IllegalArgumentException("spawn group " + id + " needs locations");
-        if (radius < 0) throw new IllegalArgumentException("spawn group " + id + " radius must be >= 0");
-        if (weight <= 0) throw new IllegalArgumentException("spawn group " + id + " weight must be > 0");
+        if (radius < 0 || radius > MAX_RADIUS) {
+            throw new IllegalArgumentException("spawn group " + id + " radius must be between 0 and " + MAX_RADIUS);
+        }
+        if (weight <= 0 || weight > MAX_WEIGHT) {
+            throw new IllegalArgumentException("spawn group " + id + " weight must be between 1 and " + MAX_WEIGHT);
+        }
         if (fromNight < 1 || toNight < fromNight) {
             throw new IllegalArgumentException("spawn group " + id + " has invalid night range");
         }

@@ -233,6 +233,13 @@ public final class MapCommands {
                     int seconds = ctx.args().has("seconds") ? ctx.args().getInt("seconds") : 15;
                     try {
                         MapDefinition def = MapDefinition.load(new File(d.catalog().mapDir(id), "map.yml"));
+                        // The renderer draws into the loaded Bukkit world; without this check the
+                        // command reported success while MapPreview silently drew nothing (#140).
+                        if (d.plugin().getServer().getWorld(def.worldName()) == null) {
+                            ctx.error("World '" + def.worldName() + "' for map " + id
+                                    + " is not loaded; select/activate it first (or load the world), then preview.");
+                            return;
+                        }
                         d.catalog().preview().start(ctx.requirePlayer(), def, seconds);
                         ctx.success("Previewing " + id + " for " + seconds + " seconds");
                     } catch (Exception e) {

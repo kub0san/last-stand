@@ -38,6 +38,8 @@ class MapEditorTest {
               STONE: 1
             """;
 
+    private static final Cuboid BOUNDS = new Cuboid(new BlockPos(-50, 0, -50), new BlockPos(50, 128, 50));
+
     private static YamlConfiguration yaml(String text) {
         return YamlConfiguration.loadConfiguration(new StringReader(text));
     }
@@ -91,6 +93,48 @@ class MapEditorTest {
         String two = MapEditor.addSpawn(BASE, new BlockPos(4, 64, 8), 90f, 0f);
         assertEquals(1, spawns(MapEditor.removeSpawn(two, 0)).spawns().size());
         assertEquals(new BlockPos(4, 64, 8), spawns(MapEditor.removeSpawn(two, 0)).spawns().get(0).at());
+    }
+
+    @Test
+    void setCorePreservesListFormObjectives() {
+        // #131: set-core must edit element 0 of a list, not replace the list with a legacy section.
+        String listObjectives = """
+                objectives:
+                  - id: core
+                    at: [0, 64, 0]
+                  - id: generator
+                    at: [5, 64, 5]
+                    reach: 2.0
+                """;
+        String edited = MapEditor.setCore(listObjectives, new BlockPos(1, 70, 2));
+        var objectives = MapDefinition.readObjectives(yaml(edited), "testmap", BOUNDS);
+        assertEquals(2, objectives.size(), "the second objective must survive the edit");
+        assertEquals(new BlockPos(1, 70, 2), objectives.get(0).at());
+        assertEquals("generator", objectives.get(1).id());
+        assertEquals(new BlockPos(5, 64, 5), objectives.get(1).at());
+        assertEquals(2.0, objectives.get(1).reach());
+    }
+
+    @Test
+    void addSpawnPreservesSectionAtSpawn() {
+        // #131: player-spawns: { at: [...] } section form must be read, not dropped.
+        String sectionAt = """
+                player-spawns:
+                  strategy: spread
+                  at: [1, 64, 2]
+                  yaw: 90
+                """;
+        String edited = MapEditor.addSpawn(sectionAt, new BlockPos(3, 64, 4), 0f, 0f);
+        var loaded = MapDefinition.readPlayerSpawns(yaml(edited), "testmap", BOUNDS, new BlockPos(0, 64, 0));
+        assertEquals(2, loaded.spawns().size(), "the section-at spawn must be preserved");
+        assertEquals(new BlockPos(1, 64, 2), loaded.spawns().get(0).at());
+        assertEquals(90f, loaded.spawns().get(0).yaw());
+        assertEquals(new BlockPos(3, 64, 4), loaded.spawns().get(1).at());
+
+        String removed = MapEditor.removeSpawn(edited, 0);
+        var afterRemove = MapDefinition.readPlayerSpawns(yaml(removed), "testmap", BOUNDS, new BlockPos(0, 64, 0));
+        assertEquals(1, afterRemove.spawns().size());
+        assertEquals(new BlockPos(3, 64, 4), afterRemove.spawns().get(0).at());
     }
 
     @Test

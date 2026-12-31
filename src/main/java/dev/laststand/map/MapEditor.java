@@ -21,7 +21,21 @@ public final class MapEditor {
 
     public static String setCore(String yaml, BlockPos at) {
         YamlConfiguration cfg = load(yaml);
-        cfg.set("objectives.core.at", coords(at));
+        Object objectives = cfg.get("objectives");
+        if (objectives instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> firstRaw) {
+            // List-form objectives (multi-objective): dotted paths cannot mutate a list element and
+            // cfg.set("objectives.core.at", ...) would replace the whole list with a legacy section,
+            // deleting every objective except core. Rewrite element 0 in place and replace the list.
+            Map<String, Object> first = new LinkedHashMap<>();
+            firstRaw.forEach((k, v) -> first.put(String.valueOf(k), v));
+            first.put("at", coords(at));
+            List<Object> updated = new ArrayList<>(list);
+            updated.set(0, first);
+            cfg.set("objectives", updated);
+        } else {
+            // Legacy single-objective section form.
+            cfg.set("objectives.core.at", coords(at));
+        }
         return save(cfg);
     }
 
@@ -98,7 +112,14 @@ public final class MapEditor {
         List<Object> out = new ArrayList<>();
         Object raw = cfg.get("player-spawns");
         if (raw instanceof ConfigurationSection sec) {
-            for (Map<?, ?> m : sec.getMapList("locations")) out.add(normalize(m));
+            List<Map<?, ?>> locations = sec.getMapList("locations");
+            if (!locations.isEmpty()) {
+                for (Map<?, ?> m : locations) out.add(normalize(m));
+            } else if (sec.get("at") != null) {
+                // Section-level single spawn: player-spawns: { at: [...], yaw, pitch, ... } — the
+                // parser accepts this form, so the editor must not drop it (#131).
+                out.add(normalize(sec.getValues(false)));
+            }
         } else if (raw instanceof List<?> list) {
             for (Object o : list) if (o instanceof Map<?, ?> m) out.add(normalize(m));
         } else if (cfg.get("player-spawn") != null) {
