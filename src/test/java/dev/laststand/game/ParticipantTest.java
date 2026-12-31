@@ -122,6 +122,31 @@ class ParticipantTest {
     }
 
     @Test
+    void recoveryAppliesPersistedAttributeBaselinesBeforeSave() {
+        StateStore store = store();
+        FakePlayer player = fakePlayer();
+        // A backup taken after the pre-match baseline was captured (Reinforced/Quickstep values are
+        // the *original* baselines here; the crash-compounding fix persists and restores them).
+        StateStore.PlayerSave save = new StateStore.PlayerSave(player.id, new ItemStack[41],
+                player.location, GameMode.SURVIVAL, 26.0, 0.3f);
+        assertTrue(store.savePlayers(List.of(save)));
+
+        double[] restoredHealth = {Double.NaN};
+        float[] restoredSpeed = {Float.NaN};
+        RecoveryCoordinator.AttributeReset reset = (p, healthBase, walkSpeed) -> {
+            restoredHealth[0] = healthBase;
+            restoredSpeed[0] = walkSpeed;
+        };
+        RecoveryCoordinator coordinator = new RecoveryCoordinator(store,
+                "00000000-0000-0000-0000-00000000000a", reset);
+
+        Location lobby = new Location(world("laststand_lobby"), 0.5, 64, 0.5);
+        assertEquals(RecoveryCoordinator.Result.OK, coordinator.recover(player.player, lobby));
+        assertEquals(26.0, restoredHealth[0], 0.0001, "persisted max-health base must be restored");
+        assertEquals(0.3f, restoredSpeed[0], 0.0001f, "persisted walk speed must be restored");
+    }
+
+    @Test
     void keepsBackupWhenWorldIsUnloaded() {
         Parts parts = parts();
         StateStore store = new StateStore(parts.file(), parts.logger(), name -> null);
