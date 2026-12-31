@@ -217,6 +217,7 @@ public final class ZombieSpawner implements Listener {
             alive.remove(zombie.getUniqueId());
             idle.remove(zombie.getUniqueId());
             types.remove(zombie.getUniqueId());
+            groupOf.remove(zombie.getUniqueId());
             emerging.remove(zombie.getUniqueId());
             Bukkit.getLogger().warning("Skipped zombie spawn (no safe surface) for type=" + type.name() + " at " + at);
             return false;

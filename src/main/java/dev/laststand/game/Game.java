@@ -312,7 +312,10 @@ public final class Game implements ZombieHooks {
     /** Gives back state left by a crash and sends the player to the lobby.
      * @return OK only when the backup was applied and removed */
     public RecoveryCoordinator.Result restoreLeftover(Player player) {
-        return recovery.recover(player, lobby.spawn());
+        // Use the same safe destination guard as stop/leave: an unloaded lobby must not throw
+        // inside PlayerJoinEvent. Null makes the coordinator restore to the saved location
+        // instead (and still fails safely if that world is gone), retaining the backup (#148).
+        return recovery.recover(player, lobbyDestination());
     }
 
     /** The essentials, once per player. */

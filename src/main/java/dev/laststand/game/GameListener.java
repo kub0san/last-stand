@@ -253,9 +253,19 @@ public final class GameListener implements Listener {
         Player player = e.getPlayer();
         // Lobby presence and match participation are separate: only active participants
         // remain where they are; everyone else is routed to the dedicated lobby.
-        if (!game.inMatch(player.getUniqueId()) && !lobby.teleport(player)) {
-            player.sendMessage(Component.text("Could not send you to the lobby. Contact an admin.",
-                    NamedTextColor.RED));
+        if (!game.inMatch(player.getUniqueId())) {
+            boolean arrived;
+            try {
+                arrived = lobby.teleport(player);
+            } catch (RuntimeException ex) {
+                // Lobby world unavailable: do not let the join handler throw; recovery above
+                // already restored the player to their saved location.
+                arrived = false;
+            }
+            if (!arrived) {
+                player.sendMessage(Component.text("Could not send you to the lobby. Contact an admin.",
+                        NamedTextColor.RED));
+            }
         }
         game.welcome(player);
     }
