@@ -36,6 +36,11 @@ public final class ProfileStore {
     public ProfileStore(Plugin plugin) {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "profiles.yml");
+        // Crash or disk-full mid-save leaves a partial tmp file behind; clean it on boot (#201).
+        File staleTmp = new File(plugin.getDataFolder(), "profiles.yml.tmp");
+        if (staleTmp.exists() && !staleTmp.delete()) {
+            plugin.getLogger().warning("Could not delete stale profiles.yml.tmp");
+        }
         if (!file.exists()) return;
         YamlConfiguration loaded = new YamlConfiguration();
         try {
@@ -44,8 +49,10 @@ public final class ProfileStore {
         } catch (IOException | InvalidConfigurationException e) {
             plugin.getLogger().severe("Could not read profiles.yml: " + e.getMessage());
             // Keep the unreadable file instead of overwriting it with the next write; abort if
-            // quarantine itself fails so nothing can clobber the evidence.
-            File corrupt = new File(plugin.getDataFolder(), "profiles.yml.corrupt");
+            // quarantine itself fails so nothing can clobber the evidence. A unique suffix keeps
+            // prior quarantines intact across repeated corrupt boots (#158).
+            File corrupt = new File(plugin.getDataFolder(),
+                    "profiles.yml.corrupt." + System.currentTimeMillis());
             if (!file.renameTo(corrupt)) {
                 throw new IllegalStateException("Could not quarantine unreadable profiles.yml to "
                         + corrupt + "; refusing to start with a file we cannot protect");
@@ -172,10 +179,16 @@ public final class ProfileStore {
         return yaml.getBoolean("seen." + id + "." + key);
     }
 
-    /** Records a one-off flag so it is not shown again. */
-    public void markSeen(UUID id, String key) {
+    /**
+     * Records a one-off flag so it is not shown again.
+     *
+     * @return true when persisted; false on an IO failure (already logged) — the caller can log,
+     *         but the flag is intentionally not rolled back: unlike {@link StateStore}'s
+     *         snapshot-restore policy, the next successful write converges anyway.
+     */
+    public boolean markSeen(UUID id, String key) {
         yaml.set("seen." + id + "." + key, true);
-        write();
+        return write();
     }
 
     private boolean write() {

@@ -125,7 +125,17 @@ public final class MapDefinition {
     }
 
     public static MapDefinition load(File file) {
-        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration cfg = new YamlConfiguration();
+        try {
+            // loadFromString propagates InvalidConfigurationException with the real YAML error;
+            // YamlConfiguration.loadConfiguration(File) swallows it and returns an empty config,
+            // producing the misleading "bounds are required" secondary error (#189).
+            cfg.loadFromString(java.nio.file.Files.readString(file.toPath(), java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("Could not read map " + file + ": " + e.getMessage(), e);
+        } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+            throw new IllegalArgumentException("Invalid YAML in " + file + ": " + e.getMessage(), e);
+        }
         int schema = cfg.getInt("schema", 1);
         if (schema != 1) throw new IllegalArgumentException("Unsupported map schema: " + schema + " (expected 1)");
         String id = MapIds.requireValid(cfg.getString("id", file.getParentFile() == null ? "map" : file.getParentFile().getName()));
@@ -179,6 +189,11 @@ public final class MapDefinition {
         Map<Material, Integer> materials = readMaterials(cfg, id);
         List<PieceRules.Piece> buildPieces = readBuildPieces(cfg, id);
         int maxHeight = cfg.getInt("build.max-height", bounds.max().y());
+        if (maxHeight > bounds.max().y()) {
+            throw new IllegalArgumentException("map " + id + ": build.max-height " + maxHeight
+                    + " exceeds bounds.max().y " + bounds.max().y());
+        }
+        warnUnimplementedKeys(cfg, id);
         List<MapRegion> regions = readRegions(cfg, id, bounds);
         MapBase base = readBase(cfg, id, bounds, core);
         Cuboid basePad = base.noBuildPadAround(core);
@@ -389,7 +404,10 @@ public final class MapDefinition {
                 throw new IllegalArgumentException("map " + id + ": regions[" + i + "] must be a map");
             }
             String rid = str(m, "id", "regions[" + i + "].id");
-            if (!seen.add(rid)) throw new IllegalArgumentException("map " + id + ": duplicate region id '" + rid + "'");
+            // Case-insensitive to match MapEditor.removeRegion's equalsIgnoreCase lookup (#193).
+            if (!seen.add(rid.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("map " + id + ": duplicate region id '" + rid + "'");
+            }
             Cuboid regionBounds;
             if (m.get("bounds") instanceof Map<?, ?> b) regionBounds = cuboid(b, "regions[" + i + "].bounds", id);
             else if (m.get("min") != null) regionBounds = new Cuboid(pos(m.get("min"), "regions[" + i + "].min", id), pos(m.get("max"), "regions[" + i + "].max", id));
@@ -551,11 +569,32 @@ public final class MapDefinition {
         return base;
     }
 
+    /** Warns (instead of silently ignoring) map.yml keys whose gameplay systems are not shipped
+     *  yet: #50 (environment fog/ambience), #48 (objects), #51 (multiple objectives). */
+    private static void warnUnimplementedKeys(YamlConfiguration cfg, String id) {
+        java.util.logging.Logger log = java.util.logging.Logger.getLogger(MapDefinition.class.getName());
+        if (cfg.get("environment.fog") != null || cfg.get("environment.ambient-sounds") != null) {
+            log.warning("map " + id + ": environment.fog / ambient-sounds are parsed but not implemented yet (#50)");
+        }
+        if (cfg.get("base.repair-radius") != null) {
+            log.warning("map " + id + ": base.repair-radius is parsed but not implemented yet (#50)");
+        }
+        if (cfg.get("objectives") instanceof List<?> extra && extra.size() > 1) {
+            log.warning("map " + id + ": objectives beyond the core are parsed but not implemented yet (#51)");
+        }
+    }
+
     private static List<Cuboid> readNoBuild(YamlConfiguration cfg, String id, Cuboid bounds,
                                         List<SpawnGroup> groups, List<PlayerSpawn> playerSpawns, SpawnSurface playerSurface) {
         List<Cuboid> out = new ArrayList<>();
-        for (Map<?, ?> m : cfg.getMapList("no-build")) {
-            out.add(cuboid(m, "no-build", id));
+        List<?> raw = cfg.getList("no-build");
+        if (raw != null) {
+            for (int i = 0; i < raw.size(); i++) {
+                if (!(raw.get(i) instanceof Map<?, ?> m)) {
+                    throw new IllegalArgumentException("map " + id + ": no-build[" + i + "] must be a map");
+                }
+                out.add(cuboid(m, "no-build", id));
+            }
         }
         out.addAll(spawnProtection(bounds, playerSpawns, playerSurface, groups));
         return out;

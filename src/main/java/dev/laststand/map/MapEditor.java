@@ -146,8 +146,18 @@ public final class MapEditor {
                 out.put("surface", surface.getValues(true));
             }
         } else {
+            // Legacy list form: preserve a tuned spawn surface embedded in the first element
+            // instead of silently resetting it to defaults (#191).
+            Object raw = cfg.get("player-spawns");
+            Map<String, Object> surface = null;
+            if (raw instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> first
+                    && first.get("surface") instanceof Map<?, ?> s) {
+                surface = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : s.entrySet()) surface.put(String.valueOf(e.getKey()), e.getValue());
+            }
             out.put("strategy", "spread");
-            out.put("surface", Map.of("headroom", 2, "max-rise", 6, "max-drop", 6));
+            out.put("surface", surface == null
+                    ? Map.of("headroom", 2, "max-rise", 6, "max-drop", 6) : surface);
         }
         out.put("locations", spawns);
         return out;

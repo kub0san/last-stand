@@ -86,16 +86,32 @@ public final class GrenadeLauncher implements Gun {
         String path = "weapons." + launcher.configKey() + ".";
         enabled = cfg.getBoolean(path + "enabled", true);
         autoReload = cfg.getBoolean(path + "auto-reload", true);
-        projectileSpeed = cfg.getDouble(path + "projectile-speed", launcher.projectileSpeed());
-        damage = cfg.getDouble(path + "damage", launcher.damage());
-        radius = cfg.getDouble(path + "radius", launcher.radius());
-        knockback = cfg.getDouble(path + "knockback", launcher.knockback());
-        cooldownTicks = cfg.getInt(path + "cooldown-ticks", launcher.cooldownTicks());
-        spec = new AmmoSpec(cfg.getInt(path + "magazine", launcher.magazine()),
-                cfg.getInt(path + "reserve-ammo", launcher.reserve()),
-                (int) Math.round(cfg.getDouble(path + "supply-per-round", launcher.supplyPerRound()) * 100),
-                (int) Math.round(cfg.getDouble(path + "reload-seconds", launcher.reloadSeconds()) * 20));
+        // LauncherSpec carries the per-launcher catalogue values; raw config reads are clamped so
+        // a negative or NaN key cannot produce healing damage or inverted physics (#161).
+        projectileSpeed = positive(cfg.getDouble(path + "projectile-speed", launcher.projectileSpeed()),
+                launcher.projectileSpeed(), "projectile-speed");
+        damage = positive(cfg.getDouble(path + "damage", launcher.damage()),
+                launcher.damage(), "damage");
+        radius = positive(cfg.getDouble(path + "radius", launcher.radius()),
+                launcher.radius(), "radius");
+        knockback = Math.max(0, cfg.getDouble(path + "knockback", launcher.knockback()));
+        cooldownTicks = Math.max(1, cfg.getInt(path + "cooldown-ticks", launcher.cooldownTicks()));
+        spec = new AmmoSpec(
+                Math.max(1, cfg.getInt(path + "magazine", launcher.magazine())),
+                Math.max(0, cfg.getInt(path + "reserve-ammo", launcher.reserve())),
+                (int) Math.round(positive(cfg.getDouble(path + "supply-per-round", launcher.supplyPerRound()),
+                        launcher.supplyPerRound(), "supply-per-round") * 100),
+                (int) Math.round(positive(cfg.getDouble(path + "reload-seconds", launcher.reloadSeconds()),
+                        launcher.reloadSeconds(), "reload-seconds") * 20));
         arsenal.register(this);
+    }
+
+    /** Rejects non-finite/non-positive values with a warning, falling back to the catalogue (#161). */
+    private double positive(double value, double fallback, String key) {
+        if (Double.isFinite(value) && value > 0) return value;
+        plugin.getLogger().warning("weapons." + launcher.configKey() + "." + key + "='" + value
+                + "' is not a positive number; using catalogue default " + fallback);
+        return fallback;
     }
 
     @Override public String id() { return launcher.id(); }
@@ -198,8 +214,13 @@ public final class GrenadeLauncher implements Gun {
 
         List<Zombie> hit = new ArrayList<>();
         for (Zombie zombie : zombies.alive()) {
-            if (!zombies.isManaged(zombie) || zombie.getWorld() != world) continue;
-            if (zombie.getLocation().distance(at) <= radius) hit.add(zombie);
+            // isTargetable (not just isManaged): buried/emerging zombies must not be pushed,
+            // damaged or count toward hit confirmation (#176).
+            if (!zombies.isTargetable(zombie) || zombie.getWorld() != world) continue;
+            if (zombie.getLocation().distance(at) > radius) continue;
+            // Occlusion: a blast does not reach through walls, matching the hitscan rules (#177).
+            if (!zombie.hasLineOfSight(at)) continue;
+            hit.add(zombie);
         }
         double blastMultiplier = shooter == null ? 1
                 : PerkRules.multiplier(demolitionist.applyAsDouble(shooter));

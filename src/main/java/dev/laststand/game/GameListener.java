@@ -45,6 +45,21 @@ public final class GameListener implements Listener {
         this.lobby = lobby;
     }
 
+    /** An external unload of the arena world (Multiverse or an admin command) mid-match would
+     *  leave the loop ticking against a stale world: spawns throw, shop distance checks throw,
+     *  day-start revives fail silently (#160). The plugin's own lifecycle paths do not trip this
+     *  listener (they manage their own unloads), so any unload of the arena world here is external. */
+    @EventHandler
+    public void onWorldUnload(org.bukkit.event.world.WorldUnloadEvent event) {
+        if (event.isCancelled()) return;
+        if (!event.getWorld().equals(game.arena().world())) return;
+        if (game.match().running()) {
+            org.bukkit.Bukkit.getLogger().severe("Arena world '" + event.getWorld().getName()
+                    + "' was unloaded externally during a match; stopping the match safely (#160)");
+            game.stop();
+        }
+    }
+
     /** Blocks friendly fire, attacks by downed players, damage to hanging decorations and
      * damage to active players by non-participants. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)

@@ -433,7 +433,12 @@ public final class MultiverseMapWorldProvider implements MapWorldProvider {
         }
         Try<Void> saving = manager.saveWorldsConfig();
         if (saving == null || saving.isFailure()) {
-            throw new IllegalStateException("Could not persist Multiverse worlds.yml after disabling auto-load for '" + loaded.getName() + "': " + failure(saving == null ? null : saving.getCause()));
+            // auto-load=false was applied to the loaded world in memory; an unwritable
+            // worlds.yml must not block activation of a usable map (#194). Ownership markers
+            // remain the primary guard.
+            plugin.getLogger().warning("Could not persist Multiverse worlds.yml after disabling auto-load for '"
+                    + loaded.getName() + "': " + failure(saving == null ? null : saving.getCause())
+                    + "; continuing (auto-load=false may not survive a restart)");
         }
         if (loaded.isAutoLoad()) throw new IllegalStateException("Multiverse did not apply auto-load: false to '" + loaded.getName() + "'");
     }

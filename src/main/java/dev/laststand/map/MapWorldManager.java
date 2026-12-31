@@ -95,14 +95,32 @@ public final class MapWorldManager implements MapWorldProvider {
         if (world == null) throw new IllegalStateException("Could not load world " + name);
         Path actual = world.getWorldFolder().toPath().toAbsolutePath().normalize();
         if (fresh && !actual.equals(folder.toAbsolutePath().normalize())) {
+            // Unload the misplaced world we just created before throwing (#167).
+            try { Bukkit.unloadWorld(world, false); } catch (RuntimeException ignored) {}
             throw new IllegalStateException("Paper created world " + name + " at " + actual + " instead of " + folder);
         }
         if (fresh) {
-            MapStarter.build(world, def);
-            plugin.getLogger().info("Built bounded starter layout for map " + def.id() + " at y=" + MapStarter.floorY(def)
-                    + " inside " + def.bounds());
+            // Write generation/marker first, then build. If anything below fails, unload the
+            // world we just created so the plugin never leaves a loaded unmarked "zombie" world
+            // that it cannot own or unload (#167).
             MapWorldSupport.writeGeneration("LastStand", actual);
             MapWorldSupport.writeMarker(def.id(), actual);
+            try {
+                MapStarter.build(world, def);
+                plugin.getLogger().info("Built bounded starter layout for map " + def.id() + " at y=" + MapStarter.floorY(def)
+                        + " inside " + def.bounds());
+                lockDown(world);
+                applyEnvironment(world, def);
+            } catch (RuntimeException e) {
+                try {
+                    Bukkit.unloadWorld(world, false);
+                } catch (RuntimeException unloadErr) {
+                    plugin.getLogger().warning("Could not unload freshly created world " + name
+                            + " after failure: " + unloadErr.getMessage());
+                }
+                throw e;
+            }
+            return world;
         }
         lockDown(world);
         applyEnvironment(world, def);

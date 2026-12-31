@@ -107,14 +107,21 @@ public final class AmmoBox {
 
     public boolean isHitbox(Entity entity) { return hitbox != null && hitbox.equals(entity); }
 
-    /** In range and looking at the box. */
+    /** In range, looking at the box, and not through a wall (#177): a short block trace bounds
+     *  the aim cone so the refill path cannot be used through thin cover. */
     public boolean aimedAt(Player player) {
         if (spawnedAt == null || !player.getWorld().equals(spawnedAt.getWorld())) return false;
+        Location eye = player.getEyeLocation();
         Vector to = spawnedAt.clone().add(0, AmmoBoxLayout.HEIGHT / 2, 0).toVector()
-                .subtract(player.getEyeLocation().toVector());
+                .subtract(eye.toVector());
         double distance = to.length();
-        return distance <= range && distance > 0.01
-                && player.getEyeLocation().getDirection().dot(to.normalize()) > 0.82;
+        if (distance <= range && distance > 0.01
+                && eye.getDirection().dot(to.normalize()) > 0.82) {
+            var hit = player.getWorld().rayTraceBlocks(eye, to.normalize(), distance,
+                    org.bukkit.FluidCollisionMode.NEVER, true);
+            return hit == null;
+        }
+        return false;
     }
 
     // ---- refill ----

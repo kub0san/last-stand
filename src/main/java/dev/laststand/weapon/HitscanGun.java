@@ -42,6 +42,15 @@ public final class HitscanGun implements Gun {
         int age;
     }
 
+    /**
+     * Per-gun catalogue values, used whenever a config key is missing or mistyped (#162): the
+     * shared fallback previously gave every gun M9 stats silently. Mirrors config.yml.
+     */
+    public record Defaults(double damage, double range, double minDamage, double spread,
+                           double bloomPerShot, double maxSpread, int bloomResetTicks,
+                           int fireIntervalTicks, int magazine, int reserve,
+                           double supplyPerRound, double reloadSeconds) {}
+
     private final Plugin plugin;
     private final ZombieSpawner zombies;
     private final Predicate<Player> canFire;
@@ -70,7 +79,7 @@ public final class HitscanGun implements Gun {
     public HitscanGun(Plugin plugin, ZombieSpawner zombies, Predicate<Player> canFire,
                       BiConsumer<Player, Component> notice, Arsenal arsenal, WeaponVfx vfx,
                       WeaponStyle style, String label, Material material, boolean automatic,
-                       ToDoubleFunction<Player> marksman) {
+                      Defaults defaults, ToDoubleFunction<Player> marksman) {
         this.plugin = plugin;
         this.zombies = zombies;
         this.canFire = canFire;
@@ -89,18 +98,33 @@ public final class HitscanGun implements Gun {
         var cfg = plugin.getConfig();
         String path = "weapons." + id + ".";
         enabled = cfg.getBoolean(path + "enabled", true);
-        damage = cfg.getDouble(path + "damage", 6.0);
-        range = cfg.getDouble(path + "range", 30.0);
-        minDamage = cfg.getDouble(path + "min-damage", 0.6);
-        spread = cfg.getDouble(path + "spread", 1.0);
-        bloomPerShot = cfg.getDouble(path + "bloom-per-shot", 0.0);
-        bloomMax = automatic ? cfg.getDouble(path + "max-spread", 0.0) : 0.0;
-        bloomResetTicks = Math.max(1, cfg.getInt(path + "bloom-reset-ticks", 15));
-        interval = Math.max(1, cfg.getInt(path + "fire-interval-ticks", 5));
-        spec = new AmmoSpec(cfg.getInt(path + "magazine", 15), cfg.getInt(path + "reserve-ammo", 45),
-                (int) Math.round(cfg.getDouble(path + "supply-per-round", 0.5) * 100),
-                (int) Math.round(cfg.getDouble(path + "reload-seconds", 1.5) * 20));
+        damage = positive(cfg.getDouble(path + "damage", defaults.damage()), defaults.damage(), "damage");
+        range = positive(cfg.getDouble(path + "range", defaults.range()), defaults.range(), "range");
+        minDamage = positive(cfg.getDouble(path + "min-damage", defaults.minDamage()),
+                defaults.minDamage(), "min-damage");
+        spread = Math.max(0, cfg.getDouble(path + "spread", defaults.spread()));
+        bloomPerShot = Math.max(0, cfg.getDouble(path + "bloom-per-shot", defaults.bloomPerShot()));
+        bloomMax = automatic
+                ? Math.max(0, cfg.getDouble(path + "max-spread", defaults.maxSpread())) : 0.0;
+        bloomResetTicks = Math.max(1, cfg.getInt(path + "bloom-reset-ticks", defaults.bloomResetTicks()));
+        interval = Math.max(1, cfg.getInt(path + "fire-interval-ticks", defaults.fireIntervalTicks()));
+        int magazine = Math.max(1, cfg.getInt(path + "magazine", defaults.magazine()));
+        int reserve = Math.max(0, cfg.getInt(path + "reserve-ammo", defaults.reserve()));
+        double supply = positive(cfg.getDouble(path + "supply-per-round", defaults.supplyPerRound()),
+                defaults.supplyPerRound(), "supply-per-round");
+        double reload = positive(cfg.getDouble(path + "reload-seconds", defaults.reloadSeconds()),
+                defaults.reloadSeconds(), "reload-seconds");
+        spec = new AmmoSpec(magazine, reserve,
+                (int) Math.round(supply * 100), (int) Math.round(reload * 20));
         arsenal.register(this);
+    }
+
+    /** Rejects non-finite/non-positive values with a warning, falling back to the catalogue (#161). */
+    private double positive(double value, double fallback, String key) {
+        if (Double.isFinite(value) && value > 0) return value;
+        plugin.getLogger().warning("weapons." + id + "." + key + "='" + value
+                + "' is not a positive number; using catalogue default " + fallback);
+        return fallback;
     }
 
     @Override public String id() { return id; }
@@ -219,7 +243,7 @@ public final class HitscanGun implements Gun {
         RayTraceResult block = world.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);
         if (block != null) reach = Math.min(reach, block.getHitPosition().distance(eye.toVector()));
         RayTraceResult hit = world.rayTraceEntities(eye, dir, reach, 0.0,
-                entity -> entity instanceof Zombie z && zombies.isManaged(z) && !z.isDead());
+                entity -> entity instanceof Zombie z && zombies.isTargetable(z));
         Vector end = eye.toVector().add(dir.clone().multiply(reach));
         boolean struck = false;
         if (hit != null && hit.getHitEntity() instanceof Zombie zombie) {
@@ -237,17 +261,23 @@ public final class HitscanGun implements Gun {
         if (struck) vfx.confirm(player);
     }
 
-    /** Spread as a small yaw/pitch cone around the aim. */
+    /** Uniform sample in a spread cone around the aim. Built on an orthonormal basis with a
+     *  fallback axis: looking straight up/down makes the cross product with UP vanish, which
+     *  previously collapsed all spread and made vertical aim perfectly accurate (#178). */
     private Vector aimed(Vector base, double spreadDegrees) {
         Vector dir = base.clone().normalize();
         if (spreadDegrees <= 0) return dir;
-        double half = Math.toRadians(spreadDegrees);
-        dir.rotateAroundY((random.nextDouble() * 2 - 1) * half);
         Vector side = dir.clone().crossProduct(new Vector(0, 1, 0));
-        if (side.lengthSquared() > 1e-8) {
-            dir.rotateAroundAxis(side.normalize(), (random.nextDouble() * 2 - 1) * half);
-        }
-        return dir.normalize();
+        if (side.lengthSquared() < 1e-6) side = new Vector(1, 0, 0);
+        side.normalize();
+        Vector up = side.clone().crossProduct(dir).normalize();
+        double half = Math.toRadians(spreadDegrees);
+        double angle = random.nextDouble() * half;
+        double phase = random.nextDouble() * 2 * Math.PI;
+        return dir.clone()
+                .add(side.clone().multiply(Math.cos(phase) * Math.sin(angle)))
+                .add(up.clone().multiply(Math.sin(phase) * Math.sin(angle)))
+                .normalize();
     }
 
     private void dry(Player player, Rounds rounds) {

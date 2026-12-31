@@ -43,8 +43,24 @@ public final class AmmoSupply {
      * of capacity, at most what the buyer can pay for.
      */
     public int purchasable(int minLot, int cash, int pricePerUnit) {
+        return purchasable(minLot, cash, units -> units * pricePerUnit);
+    }
+
+    /**
+     * Same lot rule with a caller-supplied (monotone) cost function, e.g. a perk-discounted
+     * restock. Binary search avoids the O(min-lot) decrement loop that ran up to 500 times per
+     * purchase with the default config (#205). This is the single source of truth used by both
+     * the shop and the debug restock path.
+     */
+    public int purchasable(int minLot, int cash, java.util.function.IntUnaryOperator cost) {
         int lot = Math.min(capacity - units(), Math.max(minLot, capacity / 4));
-        if (pricePerUnit > 0) lot = Math.min(lot, cash / pricePerUnit);
-        return Math.max(0, lot);
+        if (lot <= 0 || cost.applyAsInt(lot) <= cash) return Math.max(0, lot);
+        int lo = 0, hi = lot;
+        while (lo < hi) {
+            int mid = (lo + hi + 1) >>> 1;
+            if (cost.applyAsInt(mid) <= cash) lo = mid;
+            else hi = mid - 1;
+        }
+        return lo;
     }
 }

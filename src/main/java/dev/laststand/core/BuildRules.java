@@ -4,6 +4,12 @@ import java.util.List;
 import java.util.Set;
 
 public record BuildRules(Cuboid arena, List<Cuboid> noBuild, Set<String> materials, int maxBuildY) {
+    public BuildRules {
+        // Defensive copies: callers must not be able to mutate the "pure" rules through the
+        // collections passed in or returned by accessors (#183).
+        noBuild = List.copyOf(noBuild);
+        materials = Set.copyOf(materials);
+    }
     public BuildRules(Cuboid arena, List<Cuboid> noBuild, Set<String> materials) {
         this(arena, noBuild, materials, arena.max().y());
     }

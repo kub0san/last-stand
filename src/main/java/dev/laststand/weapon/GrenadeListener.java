@@ -55,8 +55,11 @@ public final class GrenadeListener implements Listener {
         if (launcherFor(e.getBow()) != null || launcherFor(e.getConsumable()) != null) e.setCancelled(true);
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onHit(ProjectileHitEvent e) {
+        // ignoreCancelled: a protection/minigame plugin cancelling the hit must also stop the
+        // detonation; otherwise the blast resolved anyway while the projectile was already
+        // untracked, so a later uncancelled hit found nothing (#179).
         for (GrenadeLauncher launcher : launchers) launcher.onHit(e);
     }
 }

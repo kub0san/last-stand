@@ -81,12 +81,23 @@ public final class ZombieSpawner implements Listener {
         return last == null || last.getCause() == null ? null : last.getCause().name();
     }
 
+    /** Drops expired cause tags for zombies that survive; keeps the map bounded (#195). */
+    private void pruneExpiredCauses() {
+        long now = Bukkit.getCurrentTick();
+        recentCauses.values().removeIf(tag -> now > tag.expiresAt());
+    }
+
     public void bossScale(double scale) { this.bossScale = scale; }
 
     /** Refreshes constructor-cached zombie tuning after a config reload (#118). */
     public void reloadConfig(org.bukkit.configuration.Configuration cfg) {
         this.emergeTicks = Math.max(0, cfg.getInt("zombies.spawn-animation-ticks", 20));
         this.visuals.reloadConfig(cfg);
+    }
+
+    /** Plugin-disable cleanup: cancels the visuals ticker (match stops keep it running). */
+    public void shutdown() {
+        visuals.stop();
     }
 
     /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
@@ -173,33 +184,40 @@ public final class ZombieSpawner implements Listener {
         rx = Math.max(b.min().x(), Math.min(b.max().x(), rx));
         rz = Math.max(b.min().z(), Math.min(b.max().z(), rz));
         Location at = new Location(arena.world(), rx + 0.5, base.y(), rz + 0.5);
-        Zombie zombie = arena.world().spawn(at, Zombie.class, z -> {
-            z.setAdult();
-            z.setPersistent(false);
-            z.setRemoveWhenFarAway(false);
-            z.setShouldBurnInDay(false);
-            z.setCanPickupItems(false);
-            z.setCanBreakDoors(false);
-            z.addScoreboardTag("laststand");
-            if (z.getVehicle() != null) z.getVehicle().remove();
-            z.getEquipment().clear();
-            shape(z, type);
-            z.customName(Component.text(type.label));
-            if (type == ZombieType.BOSS) z.setCustomNameVisible(true); // HP lives on the nameplate
-            set(z, Attribute.MAX_HEALTH, health);
-            set(z, Attribute.MOVEMENT_SPEED, type.speed);
-            set(z, Attribute.FOLLOW_RANGE, 64);
-            set(z, Attribute.STEP_HEIGHT, plugin.getConfig().getDouble("zombies.step-height", 1.0));
-            set(z, Attribute.SPAWN_REINFORCEMENTS, 0);
-            z.setHealth(health);
-            z.setInvisible(true);
-            z.setSilent(true);
-            z.setInvulnerable(true);
-            z.setAI(false);
-            z.setGravity(false);
-            z.setCollidable(false);
-            z.setArmsRaised(true);
-        });
+        Zombie zombie;
+        try {
+            zombie = arena.world().spawn(at, Zombie.class, z -> {
+                z.setAdult();
+                z.setPersistent(false);
+                z.setRemoveWhenFarAway(false);
+                z.setShouldBurnInDay(false);
+                z.setCanPickupItems(false);
+                z.setCanBreakDoors(false);
+                z.addScoreboardTag("laststand");
+                z.getEquipment().clear();
+                shape(z, type);
+                z.customName(Component.text(type.label));
+                if (type == ZombieType.BOSS) z.setCustomNameVisible(true); // HP lives on the nameplate
+                set(z, Attribute.MAX_HEALTH, health);
+                set(z, Attribute.MOVEMENT_SPEED, type.speed);
+                set(z, Attribute.FOLLOW_RANGE, 64);
+                set(z, Attribute.STEP_HEIGHT, plugin.getConfig().getDouble("zombies.step-height", 1.0));
+                set(z, Attribute.SPAWN_REINFORCEMENTS, 0);
+                z.setHealth(health);
+                z.setInvisible(true);
+                z.setSilent(true);
+                z.setInvulnerable(true);
+                z.setAI(false);
+                z.setGravity(false);
+                z.setCollidable(false);
+                z.setArmsRaised(true);
+            });
+        } catch (RuntimeException e) {
+            // A throw inside the consumer (config-driven attributes, API drift) previously
+            // aborted the whole spawn tick; degrade to a skipped slot instead (#181).
+            Bukkit.getLogger().warning("Spawning " + type.name() + " at " + at + " failed: " + e);
+            return false;
+        }
         if (zombie == null) {
             Bukkit.getLogger().warning("Could not spawn zombie at " + at + " (world unloaded or peaceful?)");
             return false;
@@ -381,6 +399,7 @@ public final class ZombieSpawner implements Listener {
     }
 
     public Collection<Zombie> alive() {
+        pruneExpiredCauses();
         alive.values().removeIf(z -> {
             if (z.isValid()) return false;
             UUID id = z.getUniqueId();
@@ -486,10 +505,14 @@ public final class ZombieSpawner implements Listener {
             c.setReapplicationDelay(20);
             c.setColor(Color.LIME);
             c.addCustomEffect(new PotionEffect(PotionEffectType.POISON, 60, 1), true);
+            // Vanilla persists area_effect_cloud entities; without these a restart inside the
+            // cloud's short lifetime leaves an orphaned, untraceable poison cloud (#168).
+            c.setPersistent(false);
+            c.addScoreboardTag("laststand");
         }));
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onSpit(ProjectileHitEvent e) {
         if (!(e.getEntity() instanceof Snowball spit) || !(spit.getShooter() instanceof Zombie source)) return;
         if (!types.containsKey(source.getUniqueId()) && !source.getScoreboardTags().contains("laststand")) return;
@@ -589,6 +612,28 @@ public final class ZombieSpawner implements Listener {
         waveOwned.clear();
         visuals.clear();
         for (int i = 0; i < waveCount; i++) hooks.onZombieDeath();
+    }
+
+    /** Bookkeeping-only clear for an already-unloaded world: cancels tasks and drops all maps
+     *  without calling Entity#remove or BetterModel despawns against invalid entities (#169). */
+    public void clearMemoryOnly() {
+        if (emergeTask != null) {
+            emergeTask.cancel();
+            emergeTask = null;
+        }
+        for (BukkitTask t : pendingExplosions) {
+            if (t != null) t.cancel();
+        }
+        pendingExplosions.clear();
+        emerging.clear();
+        clouds.clear();
+        alive.clear();
+        idle.clear();
+        types.clear();
+        groupOf.clear();
+        recentCauses.clear();
+        waveOwned.clear();
+        visuals.clearMemoryOnly();
     }
 
     /** Turns daylight burning on/off for every living zombie. Zombies spawn with it off so they

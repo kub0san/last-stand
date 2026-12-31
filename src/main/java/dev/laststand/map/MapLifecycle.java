@@ -79,6 +79,9 @@ public final class MapLifecycle {
         // Destructive teardown only after evacuation succeeded.
         try {
             teardownRuntime(oldWorld);
+            // Sweep loot/entity debris before unloading with save=true: otherwise dropped items
+            // reappear (frozen until chunk load) the next time this map is activated (#192).
+            sweepEntities(oldWorld, oldDef);
             arena.bind(next, nextWorld);
             arena.holdChunks(plugin);
             store.rebind(plugin, nextWorld, arena.placed());
@@ -155,8 +158,7 @@ public final class MapLifecycle {
         try {
             persistConfig();
         } catch (IOException saveErr) {
-            return "Reloaded maps: " + registry.all().size()
-                    + " but active-map could not be persisted: " + saveErr.getMessage();
+            return "Reload failed: active-map could not be persisted: " + saveErr.getMessage();
         }
         return "Reloaded maps: " + registry.all().size()
                 + "; gameplay, HUD, perk, utility and spawn settings refreshed"
@@ -202,6 +204,9 @@ public final class MapLifecycle {
         }
 
         // World is unloaded: clear in-memory runtime only (no world block operations).
+        // Snapshot the placed-block record first: on a failed restore the old world still has
+        // those blocks, so we must rebind with them tracked rather than erasing the evidence (#165).
+        java.util.List<dev.laststand.core.BlockPos> placedBefore = arena.placed().all();
         clearRuntimeMemory();
 
         try {
@@ -224,7 +229,7 @@ public final class MapLifecycle {
         } catch (PristineRestore.RestoreRefusedException refused) {
             // Nothing on disk was modified: the old world is intact, so rebind runtime to it.
             try {
-                restoreOldRuntime(def);
+                restoreOldRuntime(def, placedBefore);
                 return "Regeneration refused: " + refused.getMessage()
                         + " Players were evacuated to " + lobbyWorld.getName()
                         + "; the old map is active again.";
@@ -244,7 +249,7 @@ public final class MapLifecycle {
                         + " / rollback: " + rb.getMessage() + " (backup kept at " + def.worldName() + ".restore_bak)";
             }
             try {
-                restoreOldRuntime(def);
+                restoreOldRuntime(def, placedBefore);
                 return "Regeneration failed, rolled back to previous world: " + detail;
             } catch (Exception restoreErr) {
                 plugin.getLogger().severe("Runtime restore failed after rollback for " + def.id() + ": " + restoreErr.getMessage());
@@ -264,11 +269,22 @@ public final class MapLifecycle {
     }
 
     private void clearRuntimeMemory() {
-        // World already unloaded: avoid any block/entity operations against it.
+        // World already unloaded: avoid any block/entity operations against it (#169).
         arena.discardPlaced(); // placed AND bypass-restore records: Game.stop()/removePlaced() must touch no world blocks
-        game.stop();
-        zombies.clear();
-        buildPieces.clearAll();
+        // Drop zombie bookkeeping and cancel tasks without calling Entity#remove or BetterModel
+        // despawns against the unloaded world.
+        zombies.clearMemoryOnly();
+        // Isolate each remaining stage: one BetterModel/service throw must not abort regeneration.
+        try {
+            game.stop();
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("Match runtime reset during world-unloaded regeneration failed: " + e);
+        }
+        try {
+            buildPieces.clearAll();
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("Build preview cleanup during world-unloaded regeneration failed: " + e);
+        }
     }
 
     private void rebindRuntime(MapDefinition def) {
@@ -279,8 +295,15 @@ public final class MapLifecycle {
         lockout.rebind(old);
     }
 
-    private void restoreOldRuntime(MapDefinition def) {
-        rebindRuntime(def);
+    private void restoreOldRuntime(MapDefinition def, java.util.List<dev.laststand.core.BlockPos> placedBefore) {
+        World old = worlds.ensureWorld(def);
+        arena.bind(def, old);
+        // The old world was unloaded with save=false, so its placed blocks are still physically
+        // there; re-track them so break/removePlaced and the periodic flush stay consistent (#165).
+        placedBefore.forEach(arena.placed()::add);
+        arena.holdChunks(plugin);
+        store.rebind(plugin, old, arena.placed());
+        lockout.rebind(old);
     }
 
     /** Checks every teleport and verifies destination world/position; rolls back all moved players on failure. */

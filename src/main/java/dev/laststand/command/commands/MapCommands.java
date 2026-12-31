@@ -150,6 +150,7 @@ public final class MapCommands {
         return CommandNode.builder("set-core")
                 .description("Set the core to your current position")
                 .playerOnly(true)
+                .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
                 .handler(ctx -> {
                     var p = ctx.requirePlayer();
@@ -164,6 +165,7 @@ public final class MapCommands {
         return CommandNode.builder("add-spawn")
                 .description("Add a player spawn at your position and facing")
                 .playerOnly(true)
+                .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
                 .handler(ctx -> {
                     var p = ctx.requirePlayer();
@@ -178,6 +180,7 @@ public final class MapCommands {
     private static CommandNode editRemoveSpawn(CommandDeps d) {
         return CommandNode.builder("remove-spawn")
                 .description("Remove a player spawn by 0-based index")
+                .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
                 .arg("index", ArgumentTypes.integer(0, 255))
                 .handler(ctx -> {
@@ -192,11 +195,12 @@ public final class MapCommands {
         return CommandNode.builder("add-region")
                 .description("Add a cube region centered on your position")
                 .playerOnly(true)
+                .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
                 .arg("region", ArgumentTypes.identifier())
-                .arg("radius", ArgumentTypes.integer(0, 128), true)
+                .arg("radius", ArgumentTypes.integer(0, 128))
                 .handler(ctx -> {
-                    int r = ctx.args().has("radius") ? ctx.args().getInt("radius") : 5;
+                    int r = ctx.args().getInt("radius");
                     var c = blockPos(ctx.requirePlayer().getLocation());
                     var bounds = new dev.laststand.core.Cuboid(
                             new dev.laststand.core.BlockPos(c.x() - r, c.y() - r, c.z() - r),
@@ -212,6 +216,7 @@ public final class MapCommands {
     private static CommandNode editRemoveRegion(CommandDeps d) {
         return CommandNode.builder("remove-region")
                 .description("Remove a region by id")
+                .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
                 .arg("region", ArgumentTypes.identifier())
                 .handler(ctx -> {
@@ -226,11 +231,12 @@ public final class MapCommands {
         return CommandNode.builder("preview")
                 .description("Show a particle wireframe of bounds, spawns and regions")
                 .playerOnly(true)
+                .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
-                .arg("seconds", ArgumentTypes.integer(1, 60), true)
+                .arg("seconds", ArgumentTypes.integer(1, 60))
                 .handler(ctx -> {
                     String id = ctx.args().getString("id");
-                    int seconds = ctx.args().has("seconds") ? ctx.args().getInt("seconds") : 15;
+                    int seconds = ctx.args().getInt("seconds");
                     try {
                         MapDefinition def = MapDefinition.load(new File(d.catalog().mapDir(id), "map.yml"));
                         // The renderer draws into the loaded Bukkit world; without this check the
@@ -275,6 +281,10 @@ public final class MapCommands {
             }
             java.nio.file.Files.writeString(file.toPath(), edited, java.nio.charset.StandardCharsets.UTF_8);
             String reload = d.lifecycle().reloadDefinitions();
+            if (!reload.startsWith("Reloaded maps:")) {
+                ctx.error("Edit applied to disk but could not be activated: " + reload);
+                return;
+            }
             ctx.success("Edited " + id + ": " + label + " (" + reload + ")");
         } catch (IllegalArgumentException | java.io.IOException e) {
             ctx.error("Edit failed: " + e.getMessage());

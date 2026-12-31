@@ -178,7 +178,7 @@ public final class CommandDispatcher implements CommandExecutor, TabCompleter {
                         CommandMessages.error("Missing required argument: <" + def.name() + ">"),
                         ctx.usage());
             }
-            break;
+            // Continue checking: a required argument may follow an optional gap (#186).
         }
         return parsed;
     }

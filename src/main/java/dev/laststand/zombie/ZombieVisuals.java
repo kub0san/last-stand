@@ -46,6 +46,7 @@ final class ZombieVisuals {
     private final Plugin plugin;
     private final ModelManager models;
     private boolean enabled;
+    private org.bukkit.scheduler.BukkitTask ticker;
     private final Map<UUID, Visual> live = new HashMap<>();
     /** Corpse models currently playing their death animation, with their scheduled close tasks. */
     private final Map<ModelInstance, org.bukkit.scheduler.BukkitTask> corpses = new java.util.LinkedHashMap<>();
@@ -58,7 +59,17 @@ final class ZombieVisuals {
     }
 
     void start() {
-        Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK_PERIOD, TICK_PERIOD);
+        // Keep the handle so the task can be cancelled on disable (#197): previously it ran
+        // forever, even with no match and no corpses, and could only be swept by Paper.
+        ticker = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK_PERIOD, TICK_PERIOD);
+    }
+
+    void stop() {
+        if (ticker != null) {
+            ticker.cancel();
+            ticker = null;
+        }
+        clear();
     }
 
     /** Refreshes the zombies.models toggle for future attachments after a config reload (#118). */
@@ -132,14 +143,28 @@ final class ZombieVisuals {
     }
 
     void clear() {
-        live.values().forEach(v -> v.model.close());
+        live.values().forEach(v -> {
+            try { v.model.close(); } catch (RuntimeException e) {
+                plugin.getLogger().fine("[models] close failed: " + e.getMessage());
+            }
+        });
         live.clear();
         // Corpse models close on their own timer; close them now and cancel the timers so
         // nothing is left behind after a stop or plugin disable.
         corpses.forEach((body, task) -> {
             task.cancel();
-            body.close();
+            try { body.close(); } catch (RuntimeException e) {
+                plugin.getLogger().fine("[models] corpse close failed: " + e.getMessage());
+            }
         });
+        corpses.clear();
+    }
+
+    /** Bookkeeping-only clear for an unloaded world: cancel timers and drop maps, but do not
+     *  call BetterModel despawns on display entities in the unloaded world (#169). */
+    void clearMemoryOnly() {
+        live.clear();
+        corpses.forEach((body, task) -> task.cancel());
         corpses.clear();
     }
 

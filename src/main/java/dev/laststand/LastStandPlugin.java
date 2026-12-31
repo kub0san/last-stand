@@ -24,12 +24,14 @@ import dev.laststand.map.MapWorldProvider;
 import dev.laststand.map.MapWorldProviders;
 import dev.laststand.map.VoidGenerator;
 import dev.laststand.model.ModelManager;
+import dev.laststand.model.bettermodel.BetterModelBootstrap;
 import dev.laststand.pack.PackBootstrap;
 import dev.laststand.pack.PackManager;
 import dev.laststand.packet.PacketManager;
 import dev.laststand.packet.listener.AdvancementCleanupListener;
 import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.store.StateStore;
+import org.bukkit.inventory.ItemStack;
 import dev.laststand.utility.UtilityListener;
 import dev.laststand.utility.UtilityService;
 import dev.laststand.weapon.Arsenal;
@@ -176,11 +178,17 @@ public final class LastStandPlugin extends JavaPlugin {
         Flamethrower flame = new Flamethrower(this, zombies, game::canFire, game::notify,
                 modelManager, arsenal, vfx);
         HitscanGun m9 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
-                WeaponStyles.M9, "M9", Material.PAPER, false, game.bonusOf("off_marksman"));
+                WeaponStyles.M9, "M9", Material.PAPER, false,
+                new HitscanGun.Defaults(6.0, 30.0, 0.6, 1.0, 0.0, 0.0, 15, 5, 15, 45, 0.5, 1.5),
+                game.bonusOf("off_marksman"));
         HitscanGun m1911 = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
-                WeaponStyles.M1911, "M1911", Material.PAPER, false, game.bonusOf("off_marksman"));
+                WeaponStyles.M1911, "M1911", Material.PAPER, false,
+                new HitscanGun.Defaults(9.0, 32.0, 0.6, 0.6, 0.0, 0.0, 15, 8, 7, 28, 1.0, 1.9),
+                game.bonusOf("off_marksman"));
         HitscanGun skorpion = new HitscanGun(this, zombies, game::canFire, game::notify, arsenal, vfx,
-                WeaponStyles.SKORPION, "Skorpion", Material.PAPER, true, game.bonusOf("off_marksman"));
+                WeaponStyles.SKORPION, "Skorpion", Material.PAPER, true,
+                new HitscanGun.Defaults(2.5, 20.0, 0.4, 1.8, 0.12, 1.2, 15, 2, 20, 60, 0.25, 2.2),
+                game.bonusOf("off_marksman"));
         game.weapons(grenade, m203, flame, m9, m1911, skorpion);
         ammoBox = new AmmoBox(this, arena, arsenal, game::canFire, game::notify,
                 game.bonusOf("util_resupply"));
@@ -212,8 +220,21 @@ public final class LastStandPlugin extends JavaPlugin {
                 new AdvancementCleanupListener(game::syncAdvancements, game::forgetAdvancements), this);
         packets = new PacketManager(getLogger(),
                 uuid -> {
-                    flame.sawUse(uuid);
-                    skorpion.sawUse(uuid);
+                    // Only the weapon actually held may have its hold timer refreshed (#180):
+                    // previously any right-click (placing blocks, using the box, the grenade
+                    // launcher) kept both automatic weapons' bursts alive through the grace
+                    // window. Bukkit state is not thread-safe, so hop to the main thread.
+                    try {
+                        Bukkit.getScheduler().runTask(this, () -> {
+                            Player player = Bukkit.getPlayer(uuid);
+                            if (player == null || !player.isOnline()) return;
+                            ItemStack held = player.getInventory().getItemInMainHand();
+                            if (flame.isFlamethrower(held)) flame.sawUse(uuid);
+                            if (arsenal.gun(held) == skorpion) skorpion.sawUse(uuid);
+                        });
+                    } catch (RuntimeException ignored) {
+                        // Plugin disabled between packet arrival and scheduling; nothing to refresh.
+                    }
                 },
                 game::inMatch);
         try {
@@ -261,7 +282,9 @@ public final class LastStandPlugin extends JavaPlugin {
         runDisableStage("game stop", () -> { if (game != null) game.stop(); });
         runDisableStage("ammo box", () -> { if (ammoBox != null) ammoBox.stop(); });
         runDisableStage("zombies clear", () -> { if (zombies != null) zombies.clear(); });
+        runDisableStage("zombies visuals", () -> { if (zombies != null) zombies.shutdown(); });
         runDisableStage("models", () -> { if (modelManager != null) modelManager.shutdown(); });
+        runDisableStage("bettermodel asset listener", BetterModelBootstrap::uninstallModelAssets);
         runDisableStage("arena cleanup", () -> {
             if (arena != null) {
                 arena.removePlaced();
@@ -276,7 +299,10 @@ public final class LastStandPlugin extends JavaPlugin {
     private void runDisableStage(String name, Runnable stage) {
         try {
             stage.run();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
+            // LinkageError matters exactly like a RuntimeException here: compileOnly deps
+            // (PacketEvents, BetterModel) can be class-unloaded before their touchpoints run,
+            // and the later stages (final state flush, pack shutdown) must still execute (#159).
             getLogger().log(Level.SEVERE,
                     "Disable stage '" + name + "' failed; continuing with remaining cleanup", e);
         }

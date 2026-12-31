@@ -71,6 +71,7 @@ public class StateStore {
         this.file = file;
         this.logger = logger;
         this.worlds = worlds;
+        deleteStaleTmp();
         if (!file.exists()) return;
         YamlConfiguration loaded = new YamlConfiguration();
         try {
@@ -79,12 +80,24 @@ public class StateStore {
         } catch (IOException | InvalidConfigurationException e) {
             logger.severe("Could not read state.yml: " + e.getMessage());
             // Keep the unreadable file instead of overwriting it with the next write; abort if
-            // quarantine itself fails so nothing can clobber the crash evidence.
-            File corrupt = new File(file.getParentFile(), "state.yml.corrupt");
+            // quarantine itself fails so nothing can clobber the crash evidence. A unique suffix
+            // keeps prior quarantines intact across repeated corrupt boots (#158): on Windows a
+            // rename onto an existing file fails (bricking enable) and on Linux it silently
+            // replaces the previous evidence.
+            File corrupt = new File(file.getParentFile(),
+                    file.getName() + ".corrupt." + System.currentTimeMillis());
             if (!file.renameTo(corrupt)) {
                 throw new IllegalStateException("Could not quarantine unreadable state.yml to "
                         + corrupt + "; refusing to start with a file we cannot protect");
             }
+        }
+    }
+
+    /** Removes a partial write left behind by a crash or disk-full mid-save (#201). */
+    private void deleteStaleTmp() {
+        File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+        if (tmp.exists() && !tmp.delete()) {
+            logger.warning("Could not delete stale " + tmp.getName());
         }
     }
 

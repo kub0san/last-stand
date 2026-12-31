@@ -88,8 +88,11 @@ public final class MapRegistry {
         if (configured == null || configured.isBlank()) configured = cfg.getString("map", MapIds.DEFAULT);
         activeId = MapIds.normalize(configured);
         if (activeId == null || !maps.containsKey(activeId)) {
-            if (maps.containsKey(MapIds.DEFAULT)) activeId = MapIds.DEFAULT;
-            else if (!maps.isEmpty()) activeId = maps.keySet().iterator().next();
+            String fallback = maps.containsKey(MapIds.DEFAULT) ? MapIds.DEFAULT
+                    : (!maps.isEmpty() ? maps.keySet().iterator().next() : null);
+            plugin.getLogger().warning("Configured active-map '" + configured
+                    + "' was not found among loaded maps" + (fallback == null ? "" : "; falling back to '" + fallback + "'"));
+            activeId = fallback;
         }
     }
 

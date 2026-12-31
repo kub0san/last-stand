@@ -902,8 +902,10 @@ public final class Game implements ZombieHooks {
                 if (ammoBox == null) return "Ammo box is unavailable";
                 if (ammoBox.supply().used() == 0) return "The ammo box is already full";
                 var cfg = plugin.getConfig();
-                int lot = Math.max(cfg.getInt("ammo.box.min-lot", 500), ammoBox.supply().capacity() / 4);
-                int restocked = ammoBox.restock(Math.min(ammoBox.supply().used(), lot));
+                int minLot = cfg.getInt("ammo.box.min-lot", 500);
+                // Debug restock is free, but uses the same lot cap as the paid shop (#205).
+                int restocked = ammoBox.restock(
+                        ammoBox.supply().purchasable(minLot, Integer.MAX_VALUE, units -> units));
                 return "Simulated purchase: restocked " + restocked + " ammo units";
             }
             default -> {
@@ -993,9 +995,8 @@ public final class Game implements ZombieHooks {
 
     private int purchasableAmmoUnits(UUID id, int cash) {
         int minLot = plugin.getConfig().getInt("ammo.box.min-lot", 500);
-        int units = Math.min(ammoBox.supply().used(), Math.max(minLot, ammoBox.supply().capacity() / 4));
-        while (units > 0 && ammoCost(id, units) > cash) units--;
-        return units;
+        // Single source of truth for the lot rule, with the player's perk-discounted cost (#205).
+        return ammoBox.supply().purchasable(minLot, cash, units -> ammoCost(id, units));
     }
 
     /** @return why this player cannot shop now, or null */
@@ -1204,7 +1205,9 @@ public final class Game implements ZombieHooks {
     private void nameBosses() {
         for (Zombie z : zombies.alive()) {
             if (zombies.type(z) != ZombieType.BOSS) continue;
-            z.customName(Component.text("Brute " + (int) Math.ceil(z.getHealth()) + " HP"));
+            // Skip the metadata packet when the nameplate is already current (#196).
+            Component wanted = Component.text("Brute " + (int) Math.ceil(z.getHealth()) + " HP");
+            if (!wanted.equals(z.customName())) z.customName(wanted);
         }
     }
 

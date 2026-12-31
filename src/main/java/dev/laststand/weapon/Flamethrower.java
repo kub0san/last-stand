@@ -100,19 +100,33 @@ public final class Flamethrower implements Gun {
         modelKey = new NamespacedKey(plugin, "flamethrower");
         usePack = WeaponItems.usesPack(plugin);
         enabled = cfg.getBoolean("weapons.flamethrower.enabled", true);
-        range = cfg.getDouble("weapons.flamethrower.range", 7.0);
-        spread = cfg.getDouble("weapons.flamethrower.spread", 0.65);
-        damagePerSecond = cfg.getDouble("weapons.flamethrower.damage-per-second", 12.0);
-        burnDurationTicks = cfg.getInt("weapons.flamethrower.burn-duration-ticks", 40);
-        burnDamagePerSecond = cfg.getDouble("weapons.flamethrower.burn-damage-per-second", 6.0);
-        consumptionPerSecond = cfg.getInt("weapons.flamethrower.fuel-consumption-per-second", 20);
-        knockback = cfg.getDouble("weapons.flamethrower.knockback", 0.15);
+        // Raw config values are clamped: a negative fuel-consumption previously refuelled the
+        // tank forever and negative damage healed targets (#161).
+        range = positive(cfg.getDouble("weapons.flamethrower.range", 7.0), 7.0, "range");
+        spread = Math.max(0, cfg.getDouble("weapons.flamethrower.spread", 0.65));
+        damagePerSecond = positive(cfg.getDouble("weapons.flamethrower.damage-per-second", 12.0),
+                12.0, "damage-per-second");
+        burnDurationTicks = Math.max(0, cfg.getInt("weapons.flamethrower.burn-duration-ticks", 40));
+        burnDamagePerSecond = Math.max(0, cfg.getDouble("weapons.flamethrower.burn-damage-per-second", 6.0));
+        consumptionPerSecond = Math.max(0, cfg.getInt("weapons.flamethrower.fuel-consumption-per-second", 20));
+        knockback = Math.max(0, cfg.getDouble("weapons.flamethrower.knockback", 0.15));
         interval = Math.max(1, cfg.getInt("weapons.flamethrower.damage-interval-ticks", 5));
         String path = "weapons.flamethrower.";
-        spec = new AmmoSpec(cfg.getInt(path + "magazine", 100), cfg.getInt(path + "reserve-ammo", 300),
-                (int) Math.round(cfg.getDouble(path + "supply-per-round", 0.25) * 100),
-                (int) Math.round(cfg.getDouble(path + "reload-seconds", 2.0) * 20));
+        spec = new AmmoSpec(Math.max(1, cfg.getInt(path + "magazine", 100)),
+                Math.max(0, cfg.getInt(path + "reserve-ammo", 300)),
+                (int) Math.round(positive(cfg.getDouble(path + "supply-per-round", 0.25), 0.25,
+                        "supply-per-round") * 100),
+                (int) Math.round(positive(cfg.getDouble(path + "reload-seconds", 2.0), 2.0,
+                        "reload-seconds") * 20));
         arsenal.register(this);
+    }
+
+    /** Rejects non-finite/non-positive values with a warning, falling back to the default (#161). */
+    private double positive(double value, double fallback, String key) {
+        if (Double.isFinite(value) && value > 0) return value;
+        plugin.getLogger().warning("weapons.flamethrower." + key + "='" + value
+                + "' is not a positive number; using default " + fallback);
+        return fallback;
     }
 
     @Override public String id() { return "flamethrower"; }
@@ -275,7 +289,9 @@ public final class Flamethrower implements Gun {
         double wallReach = FlameFx.reach(player, range);
         // Snapshot: a kill removes from the spawner's live collection during the loop.
         for (Zombie zombie : List.copyOf(zombies.alive())) {
-            if (!zombies.isManaged(zombie) || !zombie.getWorld().equals(world)) continue;
+            // isTargetable (not just isManaged): emerging/invulnerable zombies must not take
+            // damage, burn or knockback while buried (#176).
+            if (!zombies.isTargetable(zombie) || !zombie.getWorld().equals(world)) continue;
             Vector delta = zombie.getBoundingBox().getCenter().subtract(eye.toVector());
             double along = delta.dot(dir);
             double offAxis = delta.clone().subtract(dir.clone().multiply(along)).length();

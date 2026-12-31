@@ -402,11 +402,17 @@ public final class PackManager implements Listener {
                 .replace(false)
                 .callback((id, status, audience) -> {
                     // Adventure does not guarantee the callback thread; hop back to
-                    // the main thread before touching game state.
-                    if (!plugin.isEnabled()) return;
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        if (player.isOnline()) onStatus(player, status);
-                    });
+                    // the main thread before touching game state. The plugin can be disabled
+                    // between the check and the schedule on that thread, so swallow the
+                    // scheduler's rejection — a pack status arriving during shutdown is
+                    // irrelevant (#202).
+                    try {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (player.isOnline()) onStatus(player, status);
+                        });
+                    } catch (RuntimeException ignored) {
+                        // scheduler rejects tasks of a disabled plugin; nothing to do
+                    }
                 })
                 .build();
         player.sendResourcePacks(request);
