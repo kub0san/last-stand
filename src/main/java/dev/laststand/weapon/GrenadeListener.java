@@ -30,11 +30,13 @@ public final class GrenadeListener implements Listener {
         if (e.getHand() != EquipmentSlot.HAND) return;
         GrenadeLauncher launcher = launcherFor(e.getItem());
         if (launcher == null) return;
-        // Cancel both so the crossbow never starts charging an arrow.
+        // Cancel both right-click actions so the crossbow never starts charging an arrow, and
+        // fire on both too: launchers are aimed at ground/walls within block-reach, where the
+        // event arrives as RIGHT_CLICK_BLOCK. Firing only on AIR silently dropped those shots.
         if (e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK) {
             e.setCancelled(true);
+            launcher.fire(e.getPlayer());
         }
-        if (e.getAction() == Action.RIGHT_CLICK_AIR) launcher.fire(e.getPlayer());
     }
 
     @EventHandler(ignoreCancelled = true)

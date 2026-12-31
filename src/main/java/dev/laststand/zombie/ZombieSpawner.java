@@ -150,10 +150,10 @@ public final class ZombieSpawner implements Listener {
                     + " modifier=" + spawnModifier + " type=" + type.name());
             return false;
         }
-        int groupAlive = 0;
-        for (String g : groupOf.values()) {
-            if (group.id().equals(g)) groupAlive++;
-        }
+        // Count only zombies still in the live map: groupOf also retains associations for
+        // zombies removed by death until their event runs, and counting every historical spawn
+        // permanently filled a max-alive group after its cap had once been reached (#123).
+        int groupAlive = countGroupAlive(alive.keySet(), groupOf, group.id());
         if (!group.eligible(players, groupAlive)) {
             Bukkit.getLogger().warning("Spawn group " + group.id() + " not eligible for players=" + players
                     + " groupAlive=" + groupAlive + " night=" + spawnNight + " type=" + type.name());
@@ -358,6 +358,19 @@ public final class ZombieSpawner implements Listener {
     private static void set(Zombie z, Attribute attribute, double value) {
         var instance = z.getAttribute(attribute);
         if (instance != null) instance.setBaseValue(value);
+    }
+
+    /**
+     * Counts live zombies belonging to one spawn group. The count is derived from the live
+     * entity id set joined to the group association map so it can never drift from lifecycle
+     * removals the way a raw count of {@code groupOf.values()} did.
+     */
+    static int countGroupAlive(Set<UUID> liveIds, Map<UUID, String> groupOf, String groupId) {
+        int count = 0;
+        for (UUID id : liveIds) {
+            if (groupId.equals(groupOf.get(id))) count++;
+        }
+        return count;
     }
 
     public Collection<Zombie> alive() {
@@ -622,6 +635,8 @@ public final class ZombieSpawner implements Listener {
         UUID id = e.getEntity().getUniqueId();
         if (alive.remove(id) == null) return;
         boolean wasWaveOwned = waveOwned.remove(id);
+        // Release the group association too, otherwise max-alive caps count this kill forever.
+        groupOf.remove(id);
         ZombieType type = types.remove(id);
         boolean modelled = visuals.isModelled(id);
         String deathAnimation = dev.laststand.core.ZombieAnim.deathAnimation(
