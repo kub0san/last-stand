@@ -107,7 +107,7 @@ public final class ShopService {
         if (game.wallet().balance(player.getUniqueId()) < price) return new Result(false, "Not enough cash");
         game.wallet().spend(player.getUniqueId(), price);
         game.setUpgradeLevel(track, nextLevel);
-        game.applyBaseReinforceUpgrade(nextLevel);
+        game.applyBaseReinforceUpgrade();
         return new Result(true, "Upgraded " + def.displayName() + " to level " + nextLevel);
     }
 
@@ -147,7 +147,7 @@ public final class ShopService {
                 // First purchase activates level 1
                 if (game.upgradeLevel("base_reinforce") == 0) {
                     game.setUpgradeLevel("base_reinforce", 1);
-                    game.applyBaseReinforceUpgrade(1);
+                    game.applyBaseReinforceUpgrade();
                 }
             }
         }

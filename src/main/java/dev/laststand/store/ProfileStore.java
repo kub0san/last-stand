@@ -51,8 +51,8 @@ public final class ProfileStore {
             // Keep the unreadable file instead of overwriting it with the next write; abort if
             // quarantine itself fails so nothing can clobber the evidence. A unique suffix keeps
             // prior quarantines intact across repeated corrupt boots (#158).
-            File corrupt = new File(plugin.getDataFolder(),
-                    "profiles.yml.corrupt." + System.currentTimeMillis());
+            File corrupt = new File(plugin.getDataFolder(), "profiles.yml.corrupt."
+                    + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8));
             if (!file.renameTo(corrupt)) {
                 throw new IllegalStateException("Could not quarantine unreadable profiles.yml to "
                         + corrupt + "; refusing to start with a file we cannot protect");

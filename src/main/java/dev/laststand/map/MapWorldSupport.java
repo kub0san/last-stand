@@ -29,7 +29,7 @@ import org.bukkit.block.Biome;
  * These helpers never decide whether an external world manager should unload or create a world;
  * loaded worlds always use their reported folder and provider-owned world operations.
  */
-final class MapWorldSupport {
+public final class MapWorldSupport {
     static final String MARKER = "laststand-map.id";
     /** Written only for worlds generated as void maps (not prebuilt imports); value is the plugin generator name. */
     static final String GENERATION_MARKER = "laststand-map.generator";
@@ -191,7 +191,8 @@ final class MapWorldSupport {
         return true;
     }
 
-    static int surfaceY(World world, int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
+    /** Single surface-resolution rule shared by map validation, player spawns and zombie spawns. */
+    public static int surfaceY(World world, int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
         java.util.function.IntPredicate solid = yy -> {
             Block b = world.getBlockAt(x, yy, z);
             return b.getType().isSolid() && !b.isLiquid();

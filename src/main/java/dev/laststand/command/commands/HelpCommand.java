@@ -49,7 +49,11 @@ public final class HelpCommand {
         if (path != null && !path.isEmpty()) {
             CommandNode node = path.get(path.size() - 1);
             if (visible(sender, path)) {
-                return CommandHelp.command(node, "/laststand " + query);
+                String parentEffective = null;
+                for (int i = 0; i + 1 < path.size(); i++) {
+                    parentEffective = CommandHelp.effectivePermission(path.get(i), parentEffective);
+                }
+                return CommandHelp.command(sender, node, "/laststand " + query, parentEffective);
             }
         }
         List<Component> out = new ArrayList<>();

@@ -15,14 +15,15 @@ public final class ZombieCommands {
         return CommandNode.builder("zombies")
                 .description("Manage the zombie horde")
                 .permission(CommandPermission.ADMIN)
-                .child(spawn(d))
+                .child(spawn(d, "spawn", "Spawn zombies"))
                 .child(clear(d))
                 .build();
     }
 
-    private static CommandNode spawn(CommandDeps d) {
-        return CommandNode.builder("spawn")
-                .description("Spawn zombies")
+    /** Shared with /laststand debug zombie so partial spawn reporting stays consistent. */
+    static CommandNode spawn(CommandDeps d, String name, String description) {
+        return CommandNode.builder(name)
+                .description(description)
                 .arg("type", ArgumentTypes.enumType(ZombieType.class))
                 .arg("count", ArgumentTypes.integer(1, 50, List.of("1", "5", "10", "25", "50")), false)
                 .handler(ctx -> {

@@ -62,14 +62,6 @@ public final class CommandNode {
         return false;
     }
 
-    /** The first required argument index after which every argument is optional, or arguments().size(). */
-    public int firstOptional() {
-        for (int i = 0; i < arguments.size(); i++) {
-            if (!arguments.get(i).required()) return i;
-        }
-        return arguments.size();
-    }
-
     public static Builder builder(String name) { return new Builder(name); }
 
     public static final class Builder {

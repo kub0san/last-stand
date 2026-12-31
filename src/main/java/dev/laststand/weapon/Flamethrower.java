@@ -10,7 +10,6 @@ import dev.laststand.model.ModelManager;
 import dev.laststand.weapon.effect.WeaponStyles;
 import dev.laststand.zombie.ZombieSpawner;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -282,7 +281,6 @@ public final class Flamethrower implements Gun {
         World world = player.getWorld();
         UUID applier = player.getUniqueId();
         long now = Bukkit.getCurrentTick();
-        Set<UUID> hit = new HashSet<>();
         double damage = FlameRules.damagePerInterval(damagePerSecond, interval);
         // One wall trace per burst step: the jet stops at the first block, so nothing beyond
         // that distance may take damage either (#154 — previously cone-only, wall-piercing).
@@ -297,7 +295,6 @@ public final class Flamethrower implements Gun {
             double offAxis = delta.clone().subtract(dir.clone().multiply(along)).length();
             if (!FlameRules.coneHit(along, offAxis, range, spread)) continue;
             if (along > wallReach) continue;
-            if (!hit.add(zombie.getUniqueId())) continue;
             double dealt = damage;
             zombies.noteDamageCause(zombie, ZombieSpawner.CAUSE_BURN);
             zombie.damage(dealt, player);

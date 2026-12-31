@@ -27,7 +27,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 - **Weapons** — the kit supplies an M9 pistol, bow/arrows, a Grenade Launcher (4 + 12), an M203 (single-shot, 1 + 12) and a Flamethrower; the shop sells the M1911 and Skorpion. The launchers share one explosion VFX design, guns use a carried reserve, and one shared ammo box restocks the team. Tune everything under `weapons` and `ammo` in `config.yml`.
 - **Advancement toasts and tab** — unlocking an achievement shows a genuine Minecraft advancement toast and fills one persistent `laststand:root` tab in the vanilla advancements screen (press L), with all seven catalog nodes laid out in three lanes and lifetime progress. `/laststand advancements` remains the have/goal counter view. Vanilla advancements stay locked; synthetic definitions are client-only and refreshed on rejoin or cleared when advancements are disabled.
 - **Bind key (F)** — during a match the offhand is locked and F becomes a context action: it refills at the ammo box when aimed at it, otherwise reloads a held gun, otherwise opens the shop when standing in range by day. The action bar says what F would do.
-- **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does.
+- **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does. Bleeding out marks a player `OUT` for the rest of that night; they are revived at sunrise (it is not permanent elimination). Disconnecting mid-match removes the participant from the running match — they return to the lobby on reconnect; mid-match rejoin is not supported, though their kills and XP from the match are still credited when it ends.
 - **Build rules and building pieces** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist; the build tool can place wall/ramp/floor pieces as one piece when `building.pieces` is enabled.
 - **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones and build materials. `active-map` selects the map; a bundled `testmap` is installed on clean setups. `/laststand maps` lists, inspects, selects, reloads and validates maps, and `/laststand maps regenerate` restores from pristine or performs a soft reset.
 - **Admin/dev commands** — start (optionally dry), stop, skip, spawn zombies, status, ammobox, clear, reset, regenerate, map management and help. Map-preset/wall/setup commands were removed when maps became data-driven.
@@ -37,6 +37,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 - **Required: [BetterModel](https://github.com/Toxicity188/BetterModel) (plugin id `BetterModel`) and [PacketEvents 2.15.1](https://www.spigotmc.org/resources/packetevents-api.80279/) (plugin id `packetevents`).** Last Stand declares both as hard dependencies (`depend` in `plugin.yml`) and does not shade them; install both before the server.
 - **Paper 26.3** (`api-version: '26.3'` in `plugin.yml`).
 - **Java 25** (the Gradle build uses a Java 25 toolchain).
+- **Folia is not supported** — the plugin uses the global Bukkit scheduler and assumes a single server thread.
 
 ## Installation
 

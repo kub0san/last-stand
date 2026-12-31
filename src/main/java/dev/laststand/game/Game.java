@@ -332,6 +332,9 @@ public final class Game implements ZombieHooks {
         player.sendMessage(Component.text("- /laststand help lists every topic"));
     }
 
+    /** Names of participants who left mid-match, so they still receive XP and appear in results (#199). */
+    private final java.util.Map<UUID, String> departedNames = new java.util.HashMap<>();
+
     public boolean leave(Player player) {
         closeShop(player);
         advancements.saveAndEvict(player.getUniqueId());
@@ -341,6 +344,7 @@ public final class Game implements ZombieHooks {
         spawns.remove(player.getUniqueId());
         ready.remove(player.getUniqueId());
         if (p == null) return false;
+        if (match.running()) departedNames.put(player.getUniqueId(), player.getName());
         try {
             hud.leave(player);
         } catch (RuntimeException e) {
@@ -488,6 +492,7 @@ public final class Game implements ZombieHooks {
         ready.clear();
         sessionKills.clear();
         sessionRevives.clear();
+        departedNames.clear();
         arsenal.clear();
         ammoBox.reset();
         upgradeLevels.clear();
@@ -546,6 +551,7 @@ public final class Game implements ZombieHooks {
             players.clear();
             participantIds.clear();
             spawns.clear();
+            departedNames.clear();
             try {
                 arena.removePlaced();
             } catch (RuntimeException e) {
@@ -620,13 +626,8 @@ public final class Game implements ZombieHooks {
         int standing = dryRun ? 1
                 : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
 
-        switch (baseCheck) {
-            case NIGHT_STARTED -> startNight();
-            case DAY_STARTED -> {} // handled above
-            case WON -> {} // handled above
-            case LOST -> end();
-            case NONE -> {}
-        }
+        // match.second() only returns NONE, NIGHT_STARTED or LOST; LOST already returned above.
+        if (baseCheck == Match.Event.NIGHT_STARTED) startNight();
         nameBosses();
         hud.update(state());
     }
@@ -675,7 +676,13 @@ public final class Game implements ZombieHooks {
             plugin.getLogger().warning("Could not save advancement progress at dawn");
         }
         for (Participant p : players.values()) {
-            if (p.state != Participant.State.STANDING) p.stand(spawnFor(p.player), p.maxHealth());
+            if (p.state != Participant.State.STANDING) {
+                boolean wasOut = p.state == Participant.State.OUT;
+                p.stand(spawnFor(p.player), p.maxHealth());
+                // Make the dawn revival explicit so OUT does not read as permanent elimination (#203).
+                if (wasOut) p.player.sendMessage(Component.text(
+                        "You bled out, but are revived at sunrise", NamedTextColor.GRAY));
+            }
             p.heal();
             int bonus = PerkRules.nightReward(nightBonus, p.perk("econ_payday"));
             wallet.add(p.player.getUniqueId(), bonus);
@@ -757,11 +764,12 @@ public final class Game implements ZombieHooks {
 
         int totalKills = sessionKills.values().stream().mapToInt(Integer::intValue).sum();
         int totalRevives = sessionRevives.values().stream().mapToInt(Integer::intValue).sum();
-        List<ResultsLines.PlayerStat> stats = players.values().stream()
-                .map(p -> new ResultsLines.PlayerStat(p.player.getName(),
-                        sessionKills.getOrDefault(p.player.getUniqueId(), 0),
-                        sessionRevives.getOrDefault(p.player.getUniqueId(), 0)))
-                .toList();
+        List<ResultsLines.PlayerStat> stats = new java.util.ArrayList<>();
+        players.values().forEach(p -> stats.add(new ResultsLines.PlayerStat(p.player.getName(),
+                sessionKills.getOrDefault(p.player.getUniqueId(), 0),
+                sessionRevives.getOrDefault(p.player.getUniqueId(), 0))));
+        departedNames.forEach((id, name) -> stats.add(new ResultsLines.PlayerStat(name,
+                sessionKills.getOrDefault(id, 0), sessionRevives.getOrDefault(id, 0))));
         List<String> lines = ResultsLines.lines(new ResultsLines.Summary(victory, match.night(), match.nights(),
                 match.shop(), match.shopMax(), totalKills, totalRevives, stats));
         for (int i = 0; i < lines.size(); i++) {
@@ -895,7 +903,7 @@ public final class Game implements ZombieHooks {
             case "base_reinforce" -> {
                 if (upgradeLevel("base_reinforce") >= 1) return "Already reinforced";
                 setUpgradeLevel("base_reinforce", 1);
-                applyBaseReinforceUpgrade(1);
+                applyBaseReinforceUpgrade();
                 return "Simulated purchase: " + def.displayName() + " ($" + price + ") applied";
             }
             case "ammo" -> {
@@ -968,22 +976,33 @@ public final class Game implements ZombieHooks {
 
     private void grantProgression(boolean victory) {
         int nightsSurvived = victory ? match.nights() : Math.max(0, match.night() - 1);
-        for (Participant p : players.values()) {
-            UUID id = p.player.getUniqueId();
+        // Include mid-match leavers: they played part of the round and their kills are already
+        // counted in the results totals, so dropping their XP was inconsistent (#199).
+        java.util.Set<UUID> everyone = new java.util.HashSet<>(departedNames.keySet());
+        players.values().forEach(p -> everyone.add(p.player.getUniqueId()));
+        for (UUID id : everyone) {
+            boolean present = players.containsKey(id);
             int kills = Math.min(sessionKills.getOrDefault(id, 0), xpKillCap);
             int revives = sessionRevives.getOrDefault(id, 0);
-            long earned = PerkProgression.matchXp(xpRates, victory, nightsSurvived, kills, revives);
+            long earned = PerkProgression.matchXp(xpRates, victory && present,
+                    victory && present ? nightsSurvived : Math.max(0, match.night() - 1), kills, revives);
             PerkProfile profile = profiles.loadPerks(id);
             int before = profile.playerLevel();
             profile.addXp(earned);
             if (!profiles.savePerks(id, profile)) {
-                p.player.sendMessage(Component.text("Could not save your perk XP", NamedTextColor.RED));
+                Player online = Bukkit.getPlayer(id);
+                if (online != null && online.isOnline()) {
+                    online.sendMessage(Component.text("Could not save your perk XP", NamedTextColor.RED));
+                }
                 continue;
             }
-            int gained = profile.playerLevel() - before;
-            String levelUp = gained > 0
-                    ? " - level " + profile.playerLevel() + "! (+" + gained + " perk point(s))" : "";
-            p.player.sendMessage(Component.text("+" + earned + " perk XP" + levelUp, NamedTextColor.AQUA));
+            Player online = Bukkit.getPlayer(id);
+            if (online != null && online.isOnline()) {
+                int gained = profile.playerLevel() - before;
+                String levelUp = gained > 0
+                        ? " - level " + profile.playerLevel() + "! (+" + gained + " perk point(s))" : "";
+                online.sendMessage(Component.text("+" + earned + " perk XP" + levelUp, NamedTextColor.AQUA));
+            }
         }
     }
 
@@ -1119,7 +1138,9 @@ public final class Game implements ZombieHooks {
         upgradeLevels.put(trackId, level);
     }
 
-    void applyBaseReinforceUpgrade(int level) {
+    void applyBaseReinforceUpgrade() {
+        // Each reinforcement level adds +50 max HP and repairs the shop to its new max.
+        // The level parameter was removed: it was unused and misleading (#198).
         int newMax = match.shopMax() + 50;
         match.setShopMax(newMax);
         match.repairShop(newMax); // heal to new max
@@ -1195,7 +1216,7 @@ public final class Game implements ZombieHooks {
             }
         }
         return new HudLines.HudState(match.phase(), match.night(), match.nights(), match.dayLeft(),
-                match.nightLeft(), readyCount(), standingCount(),
+                readyCount(), standingCount(),
                 modifier == Modifier.NONE ? "" : modifier.title,
                 zombies.alive().size(), match.shop(), match.shopMax(),
                 night.currentAssault(), night.totalAssaults(), downed);

@@ -69,12 +69,14 @@ public final class MatchCommands {
         return CommandNode.builder("modifier")
                 .description("Force tonight's night modifier")
                 .arg("type", ArgumentTypes.enumType(Modifier.class))
-                .handler(ctx -> {
-                    Modifier forced = ctx.args().getEnum("type");
-                    String result = d.game().forceModifier(forced);
-                    if (result.startsWith("Tonight:")) ctx.success(result);
-                    else ctx.error(result);
-                })
+                .handler(ctx -> applyModifier(ctx, d, ctx.args().getEnum("type")))
                 .build();
+    }
+
+    /** Shared with /laststand debug modifier so forced modifiers behave identically. */
+    static void applyModifier(dev.laststand.command.CommandContext ctx, CommandDeps d, Modifier forced) {
+        String result = d.game().forceModifier(forced);
+        if (result.startsWith("Tonight:")) ctx.success(result);
+        else ctx.error(result);
     }
 }

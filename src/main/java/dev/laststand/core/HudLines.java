@@ -15,7 +15,7 @@ public final class HudLines {
         public Downed(String name, int seconds) { this(name, seconds, false); }
     }
 
-    public record HudState(Match.Phase phase, int night, int nights, int dayLeft, int nightLeft,
+    public record HudState(Match.Phase phase, int night, int nights, int dayLeft,
                            int ready, int standing, String modifier,
                            int zombiesLeft, int shop, int shopMax,
                            int currentAssault, int totalAssaults,

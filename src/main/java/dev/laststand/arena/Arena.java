@@ -104,7 +104,6 @@ public final class Arena {
     }
 
     /** Number of remembered bypass-restore states (test/diagnostic helper). */
-    public int bypassRestoreCount() { return bypassRestore.size(); }
 
     /**
      * Clears player-placed blocks and restores every block changed by creative bypass:

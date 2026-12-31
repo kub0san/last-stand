@@ -197,6 +197,15 @@ class MatchTest {
     }
 
     @Test
+    void negativeShopDamageCannotHealAboveMax() {
+        Match m = match(15, 1, 100);
+        m.start();
+        m.second(); // NIGHT
+        m.damageShop(-50);
+        assertEquals(100, m.shop(), "negative damage must not push the shop above shopMax (#182)");
+    }
+
+    @Test
     void repairShopCapsAtMaximum() {
         Match m = match(15, 1, 100);
         m.start();

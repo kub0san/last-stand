@@ -40,6 +40,7 @@ class HudTest {
         // Criteria.DUMMY resolves to null with Bukkit statically mocked; nullable matches that.
         when(board.registerNewObjective(anyString(), nullable(Criteria.class), any(Component.class)))
                 .thenReturn(objective);
+        when(objective.getScore(anyString())).thenReturn(mock(org.bukkit.scoreboard.Score.class));
 
         plugin = mock(Plugin.class);
         when(plugin.getConfig()).thenReturn(new YamlConfiguration());
@@ -93,9 +94,33 @@ class HudTest {
         hud.reload(reloaded);
 
         hud.enter(player);
+        hud.update(new dev.laststand.core.HudLines.HudState(
+                dev.laststand.core.Match.Phase.NIGHT, 1, 15, 0, 1, 1, "", 3, 100, 100, 1, 1,
+                java.util.List.of()));
+
+        // With tab disabled after reload, update must not paint the tab list.
+        // (leave still restores whatever was captured on enter — see #200.)
+        verify(player, never()).sendPlayerListHeaderAndFooter(any(), any());
+        hud.leave(player);
+    }
+
+    @Test
+    void tabToggleBetweenEnterAndLeaveStillRestoresCapturedState() {
+        Component originalName = Component.text("Original");
+        Component originalHeader = Component.text("Old header");
+        Component originalFooter = Component.text("Old footer");
+        when(player.playerListName()).thenReturn(originalName);
+        when(player.playerListHeader()).thenReturn(originalHeader);
+        when(player.playerListFooter()).thenReturn(originalFooter);
+
+        Hud hud = new Hud(new YamlConfiguration()); // hud.tab = true on enter
+        hud.enter(player);
+        YamlConfiguration reloaded = new YamlConfiguration();
+        reloaded.set("hud.tab", false);
+        hud.reload(reloaded); // admin toggles tab off while a match is running
         hud.leave(player);
 
-        // With tab disabled after reload, leave must skip all tab name/header restoration.
-        verify(player, never()).playerListName(any(Component.class));
+        verify(player).playerListName(originalName);
+        verify(player).sendPlayerListHeaderAndFooter(originalHeader, originalFooter);
     }
 }

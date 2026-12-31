@@ -59,7 +59,8 @@ public final class CommandHelp {
 
     // ---- command help ----
 
-    public static List<Component> command(CommandNode node, String path) {
+    public static List<Component> command(CommandSender sender, CommandNode node, String path,
+                                          String parentEffective) {
         List<Component> out = new ArrayList<>();
         out.add(commandSummary(node, path));
         if (!node.arguments().isEmpty()) {
@@ -69,8 +70,11 @@ public final class CommandHelp {
             }
             out.add(CommandMessages.info("Arguments: " + String.join(" ", parts)));
         }
+        String effective = effectivePermission(node, parentEffective);
         for (CommandNode child : node.children()) {
-            out.add(commandSummary(child, path + " " + child.name()));
+            if (visible(sender, child, effective)) {
+                out.add(commandSummary(child, path + " " + child.name()));
+            }
         }
         return out;
     }

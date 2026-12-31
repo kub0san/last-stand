@@ -59,4 +59,21 @@ class UtilitySettingsTest {
         assertEquals(1.0, settings.tripmine.edgeDamage());
         assertEquals(4, settings.floodlight.slowAmplifier());
     }
+
+    @Test
+    void nanAndInfinityFallBackInsteadOfPoisoningTripmineBlasts() {
+        YamlConfiguration cfg = new YamlConfiguration();
+        cfg.set("utilities.tripmine.edge-damage", Double.NaN);
+        cfg.set("utilities.tripmine.knockback", Double.POSITIVE_INFINITY);
+
+        UtilitySettings settings = UtilitySettings.load(cfg);
+        assertEquals(0.4, settings.tripmine.edgeDamage());
+        assertEquals(0.7, settings.tripmine.knockback());
+
+        cfg.set("utilities.tripmine.edge-damage", Double.NEGATIVE_INFINITY);
+        cfg.set("utilities.tripmine.knockback", Double.NaN);
+        settings = UtilitySettings.load(cfg);
+        assertEquals(0.4, settings.tripmine.edgeDamage());
+        assertEquals(0.7, settings.tripmine.knockback());
+    }
 }

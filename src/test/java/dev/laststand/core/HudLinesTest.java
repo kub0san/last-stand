@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 class HudLinesTest {
     private static HudState state(Match.Phase phase, String modifier, List<Downed> downed) {
-        return new HudState(phase, 3, 15, 42, 30, 1, 2, modifier, 12, 750, 1000, 1, 4, downed);
+        return new HudState(phase, 3, 15, 42, 1, 2, modifier, 12, 750, 1000, 1, 4, downed);
     }
 
     @Test

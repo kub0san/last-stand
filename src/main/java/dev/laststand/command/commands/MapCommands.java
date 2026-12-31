@@ -344,13 +344,14 @@ public final class MapCommands {
             SpawnSurface surface = def.playerSurface();
             for (int i = 0; i < def.playerSpawns().size(); i++) {
                 var spawn = def.playerSpawns().get(i).at();
-                int py = surfaceY(world, spawn.x(), spawn.z(), spawn.y(),
+                int py = dev.laststand.map.MapWorldSupport.surfaceY(world, spawn.x(), spawn.z(), spawn.y(),
                         surface.maxDrop(), surface.maxRise(), surface.headroom());
                 if (py == Integer.MIN_VALUE) problems.add("player spawn " + i + " has no safe surface near " + spawn);
             }
             for (var g : def.spawnGroups()) {
                 for (var loc : g.locations()) {
-                    int y = surfaceY(world, loc.x(), loc.z(), loc.y(), g.maxDrop(), g.maxRise(), g.headroom());
+                    int y = dev.laststand.map.MapWorldSupport.surfaceY(world, loc.x(), loc.z(), loc.y(),
+                            g.maxDrop(), g.maxRise(), g.headroom());
                     if (y == Integer.MIN_VALUE) problems.add("spawn " + g.id() + " has no safe surface at " + loc);
                     else if (Math.abs(y - loc.y()) > g.tolerance()) problems.add("spawn " + g.id() + " surface Y " + y + " differs from configured Y " + loc.y() + " by more than tolerance " + g.tolerance());
                 }
@@ -359,18 +360,6 @@ public final class MapCommands {
             problems.add("warning: world '" + def.worldName() + "' is not loaded; surface checks skipped");
         }
         return problems;
-    }
-
-    private static int surfaceY(org.bukkit.World world, int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
-        java.util.function.IntPredicate solid = yy -> {
-            var b = world.getBlockAt(x, yy, z);
-            return b.getType().isSolid() && !b.isLiquid();
-        };
-        java.util.function.IntPredicate clear = yy -> {
-            var b = world.getBlockAt(x, yy, z);
-            return b.isPassable() && !b.isLiquid();
-        };
-        return dev.laststand.core.SpawnAnimation.ground(startY, Math.max(0, maxDrop), Math.max(0, maxRise), Math.max(1, headroom), solid, clear);
     }
 
     private static Component field(String label, String value) {

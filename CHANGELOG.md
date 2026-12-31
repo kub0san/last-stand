@@ -6,6 +6,7 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Added
 
+- Real Paper integration test harness (`integrationTest` source set, `PluginBootIT`): boots a temporary Paper `26.3` server with the built plugin jar plus PacketEvents and BetterModel, asserts clean plugin enable/disable, verifies the `/laststand` command registration, and stores server logs under `build/it-logs/`. The integration test task is explicit (never part of `build`/`check`), caches downloaded server jars in `build/it-cache`, and pins the Paper build with a SHA-256 checksum.
 - Perk System v2 (Final Stand 2 style): 12 tiered perks (3 per colour: Offense red, Defense blue, Utility green, Monetary yellow), each with 3 levels (costs 1, 2 and 3 perk points; maxed costs 6 points in total) and linear per-level strength; 4 colour-locked equip slots that unlock at player levels 1, 5, 15 and 30; matches grant perk XP (`perks.xp.*` config, new in `config.yml`) and each player level gives one perk point; perks, levels and slots persist between matches, survive defeat, and old `perks.<CATEGORY>` profiles migrate to the new layout. `/laststand perk` opens the lobby perk menu (left-click buys/upgrades, right-click equips/unequips).
 - Cause-based zombie death animations (#57): every zombie model now ships `death` (generic topple for gunshots and other causes), `death_burn` (flail and collapse) and `death_explode` (thrown ragdoll that shrinks away). Flamethrower hits/burn ticks, launcher blasts and tripmines tag their lethal damage, while Bukkit fire/explosion damage causes are detected as a fallback; corpse models still close after 24 ticks and are now also closed (with their timers cancelled) on match stop/plugin disable so no model is left behind.
 - World-provider boundary for the map lifecycle (#64): `MapLifecycle` and command wiring depend on a new `MapWorldProvider` interface (world create/load/unload, spawn resolution, ownership reporting and pristine restore), implemented by `MapWorldManager`, so alternative world backends can be swapped in without touching lifecycle logic.
@@ -43,6 +44,8 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Changed
 
+- Match orchestration split: `ReviveService` and `NightRunner` were extracted from `Game` (#150, #152), giving revive/bleed-out handling and the per-second night director their own units and unit tests while `Game` coordinates the lifecycle.
+- Build and CI: JUnit 6 and JDK 25, Mockito upgraded for JDK 25, JaCoCo coverage reporting wired into the build, and CI retains test and coverage reports as artifacts.
 - `/laststand maps reload` now propagates reloaded values to the gameplay services: Game tuning, HUD toggles, Match timings/health, perk XP rates, zombie spawn-animation ticks, utility settings and the Build Tool toggle (#118). Resource-pack/model hosting settings still require a restart.
 - Weapon reload ticks, Marksman damage, Demolitionist blast damage, ammo box refill ticks and bandage healing now read the matching perk's effect strength via `ToDoubleFunction` look-ups (`game.bonusOf("off_quickdraw")`, `off_marksman`, `off_demolitionist`, `util_resupply`, `util_field_dressing`) instead of the old flat boolean perks.
 - Replaced the Medicine shop entry `bread` (4 Bread, $20) with `bandage` (2 Bandages, $40, sell $20) and its 3D model/texture assets; prices are still config-overridable via `shop.prices.bandage`.
@@ -68,6 +71,8 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 
 ### Fixed
 
+- Audit batch (#153–#212): failed zombie spawns now retry before dropping a slot so nights cannot silently shrink; flamethrower cone damage is capped by wall occlusion and rods are single-stack, main-hand only; `Game.stop()` cancels its repeating tasks even if teardown throws and `start()` cancels stale tasks; externally unloading the arena world stops the match safely; failed pristine regeneration restores tracked placed blocks and fresh-world creation failures unload half-created worlds; map edit commands are lobby-gated and reload reports persistence failures; corrupt-file quarantine and stale `.tmp` cleanup are collision-safe; BetterModel, visuals, HUD and packet listeners/tasks are cleaned up on disable; hitscan, grenade, utility and ammo targeting respect emerging-state and block occlusion; weapon/map config values are validated and clamped (including NaN/infinite values), unimplemented `map.yml` keys warn at load, and dead duplicate/vestigial APIs were removed.
+- Changelog consolidated into a single `[Unreleased]` section: the contradictory `[0.1.0] - Unreleased` section describing map presets and wall-placing commands that never shipped has been removed (#211).
 - Audit batch (#122–#149): Grenade Launcher/M203 now fire on `RIGHT_CLICK_BLOCK` as well as air (#122); spawn-group `max-alive` counts only live zombies and releases the group on death (#123); the advancement toast filter only hides `minecraft:` toasts and passes third-party namespaces through (#149); the tab-list name is reset to vanilla when the original was null (#125).
 - Crash recovery now restores match-modified attributes from baselines persisted in the backup, so Reinforced bonus health and Quickstep walk speed can no longer leak/compound across crashes; clean match exit also restores walk speed (#144).
 - Match-stop/leave inventory restoration is isolated per player and `onDisable` runs every shutdown stage independently, so one lobby/player failure can no longer skip the remaining restores or teardown (#148); the stop path again performs HUD/scoreboard teardown for every player. Join-time crash recovery and the post-recovery lobby teleport use the same safe destination guard, so an unloaded lobby world can no longer throw inside the join event.
@@ -121,19 +126,3 @@ This file tracks notable changes to **Last Stand**. The project follows [Keep a 
 - Weapons: Grenade Launcher/M203 auto-reload is configurable (`auto-reload`, default true); a failed reload reports out-of-ammo instead of failing silently, and the progress text is cancelled when the reload actually ends (switch, down, disconnect).
 - Weapons: the flamethrower burn now shows body-level flame particles (in addition to the head indicator) and a stronger impact flare, so burning zombies read clearly while taking burn damage.
 - Match cap: the Brute now waits for a free slot under `match.max-alive` rather than spawning above the cap.
-
-
-## [0.1.0] - Unreleased
-
-Initial version.
-
-### Added
-
-- Day/night match loop with configurable night count and day length, plus a ready vote to skip the day.
-- Zombie waves with Walkers and Climbers, scaling by night and player count, and increasing health per night.
-- Shop core with its own health pool that zombies attack.
-- Down, revive and bleed-out states for players.
-- Build rules: arena bounds, height limit, no-build zones and a material whitelist.
-- Map presets: `testmap`, `firstmap` and `subwaymap`.
-- `/laststand` (alias `/lstand`) commands for joining, leaving, readying, starting, stopping, skipping, spawning zombies, placing walls, showing status, clearing zombies and resetting.
-- `laststand.admin` and `laststand.bypass` permissions and a configurable `config.yml`.

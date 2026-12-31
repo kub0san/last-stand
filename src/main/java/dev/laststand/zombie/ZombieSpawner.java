@@ -550,19 +550,6 @@ public final class ZombieSpawner implements Listener {
                 && zombie.isValid() && !zombie.isDead() && !zombie.isInvulnerable();
     }
 
-    private int surfaceY(int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
-        World world = arena.world();
-        java.util.function.IntPredicate solid = yy -> {
-            Block b = world.getBlockAt(x, yy, z);
-            return b.getType().isSolid() && !b.isLiquid();
-        };
-        java.util.function.IntPredicate clear = yy -> {
-            Block b = world.getBlockAt(x, yy, z);
-            return b.isPassable() && !b.isLiquid();
-        };
-        return SpawnAnimation.ground(startY, Math.max(0, maxDrop), Math.max(0, maxRise), Math.max(1, headroom), solid, clear);
-    }
-
     /** Sends a stuck boss back to a spawn instead of deleting it. */
     public void relocate(Zombie zombie) {
         dev.laststand.map.SpawnGroup g = dev.laststand.map.SpawnSelector.groupFor(
@@ -573,7 +560,8 @@ public final class ZombieSpawner implements Listener {
             return;
         }
         dev.laststand.core.BlockPos base = dev.laststand.map.SpawnSelector.location(g);
-        int y = surfaceY(base.x(), base.z(), base.y(), g.maxDrop(), g.maxRise(), Math.max(g.headroom(), 3));
+        int y = dev.laststand.map.MapWorldSupport.surfaceY(arena.world(), base.x(), base.z(), base.y(),
+                g.maxDrop(), g.maxRise(), Math.max(g.headroom(), 3));
         if (y == Integer.MIN_VALUE) {
             Bukkit.getLogger().warning("No safe surface for boss relocation at " + base + "; keeping boss in place");
             idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());

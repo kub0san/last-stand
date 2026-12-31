@@ -109,24 +109,7 @@ public final class DebugCommands {
     }
 
     private static CommandNode zombie(CommandDeps d) {
-        return CommandNode.builder("zombie")
-                .description("Spawn zombies of a chosen type")
-                .arg("type", ArgumentTypes.enumType(ZombieType.class))
-                .arg("count", ArgumentTypes.integer(1, 50, List.of("1", "5", "10", "25", "50")), false)
-                .handler(ctx -> {
-                    ZombieType type = ctx.args().getEnum("type");
-                    int count = ctx.args().has("count") ? ctx.args().getInt("count") : 1;
-                    int spawned = 0;
-                    for (int i = 0; i < count; i++) {
-                        if (d.zombies().spawn(type, 1)) spawned++;
-                    }
-                    if (spawned == 0) {
-                        ctx.error("No " + type + " spawned (no eligible spawn group or surface)");
-                    } else {
-                        ctx.success("Spawned " + spawned + " " + type);
-                    }
-                })
-                .build();
+        return ZombieCommands.spawn(d, "zombie", "Spawn zombies of a chosen type");
     }
 
     private static CommandNode map(CommandDeps d) {
@@ -185,11 +168,13 @@ public final class DebugCommands {
                 .arg("type", ArgumentTypes.choices(MODIFIERS))
                 .handler(ctx -> {
                     String choice = ctx.args().getString("type");
-                    String result = "roll".equals(choice)
-                            ? d.game().debugRollModifier()
-                            : d.game().forceModifier(Modifier.valueOf(choice.toUpperCase(Locale.ROOT)));
-                    if (result.startsWith("Tonight:")) ctx.success(result);
-                    else ctx.error(result);
+                    if ("roll".equals(choice)) {
+                        String result = d.game().debugRollModifier();
+                        if (result.startsWith("Tonight:")) ctx.success(result);
+                        else ctx.error(result);
+                    } else {
+                        MatchCommands.applyModifier(ctx, d, Modifier.valueOf(choice.toUpperCase(Locale.ROOT)));
+                    }
                 })
                 .build();
     }

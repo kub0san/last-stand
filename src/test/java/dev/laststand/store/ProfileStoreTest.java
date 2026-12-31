@@ -185,4 +185,25 @@ class ProfileStoreTest {
         assertEquals("off_marksman", loadedPerks.slot(0));
         assertNull(loadedPerks.slot(1)); // defense missing
     }
+
+    @Test
+    void corruptProfileIsQuarantinedWithUniqueNamesAcrossRepeatedBoots() throws Exception {
+        File profiles = new File(dataFolder, "profiles.yml");
+        for (int i = 0; i < 2; i++) {
+            Files.writeString(profiles.toPath(), "players:\n  - [unclosed");
+            new ProfileStore(plugin(dataFolder));
+            assertFalse(profiles.exists(), "corrupt profiles.yml must be moved aside");
+        }
+        String[] quarantined = dataFolder.list((d, name) -> name.startsWith("profiles.yml.corrupt."));
+        assertNotNull(quarantined);
+        assertEquals(2, quarantined.length, "each corrupt boot must preserve its own evidence (#158)");
+    }
+
+    @Test
+    void staleTmpIsCleanedOnBoot() throws Exception {
+        File tmp = new File(dataFolder, "profiles.yml.tmp");
+        Files.writeString(tmp.toPath(), "half-written");
+        new ProfileStore(plugin(dataFolder));
+        assertFalse(tmp.exists(), "a crash-left .tmp must be removed on boot (#201)");
+    }
 }

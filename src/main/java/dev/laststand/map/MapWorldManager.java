@@ -34,15 +34,6 @@ public final class MapWorldManager implements MapWorldProvider {
     @Override
     public String name() { return "paper"; }
 
-    @Override
-    public boolean ownsWorld(String worldName) {
-        if (isProtected(worldName)) return false;
-        return MapWorldSupport.hasMarker(resolveWorldFolder(worldName).toPath());
-    }
-
-    @Override
-    public boolean supportsPristineRestore() { return true; }
-
     /** Ensures the world for this map is loaded. Installs pristine source or creates a void world only when absent. */
     @Override
     public World ensureWorld(MapDefinition def) {
@@ -217,7 +208,4 @@ public final class MapWorldManager implements MapWorldProvider {
         return MapWorldSupport.hasSafePlayerSpawn(def, world);
     }
 
-    public int surfaceY(World world, int x, int z, int startY, int maxDrop, int maxRise, int headroom) {
-        return MapWorldSupport.surfaceY(world, x, z, startY, maxDrop, maxRise, headroom);
-    }
 }

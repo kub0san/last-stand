@@ -120,6 +120,24 @@ class DispatcherTest {
     }
 
     @Test
+    void requiredArgumentAfterAnOptionalGapIsStillValidated() {
+        CommandNode node = CommandNode.builder("probe")
+                .arg("optional", dev.laststand.command.argument.ArgumentTypes.choices(java.util.List.of("a", "b")), false)
+                .arg("required", dev.laststand.command.argument.ArgumentTypes.integer(1, 10))
+                .handler(ctx -> {})
+                .build();
+        CommandContext ctx = dispatcher.context(sender, node, java.util.List.of(node), java.util.List.of());
+        dev.laststand.command.argument.ArgumentParseException ex = assertThrows(
+                dev.laststand.command.argument.ArgumentParseException.class,
+                () -> CommandDispatcher.parse(node, java.util.List.of(), ctx));
+        String error = PlainTextComponentSerializer.plainText().serialize(ex.component());
+        assertTrue(error.contains("Missing required argument: <required>"), error);
+
+        var parsed = CommandDispatcher.parse(node, java.util.List.of("a", "7"), ctx);
+        assertEquals(7, parsed.getInt("required"));
+    }
+
+    @Test
     void dryFlagIsCaseInsensitiveLiteral() {
         // parse-only: executing start would need services; the literal gate rejects others first
         assertTrue(dispatcher.onCommand(sender, bukkit, "laststand", new String[]{"match", "start", "maybe"}));

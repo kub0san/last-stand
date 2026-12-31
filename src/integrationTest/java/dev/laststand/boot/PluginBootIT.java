@@ -41,7 +41,14 @@ import org.junit.jupiter.api.io.TempDir;
 class PluginBootIT {
     private static final String PAPER_VERSION = "26.3";
     private static final Path CACHE = Path.of("build", "it-cache");
-    private static final String LAST_STAND_JAR = Path.of("build", "libs", "LastStand-0.1.0.jar").toString();
+    /** Pinned Paper build (2026-12-23): upstream "latest" must not break CI without a repo
+     *  change (#210). Override LASTSTAND_PAPER_BUILD to refresh deliberately. */
+    private static final int PAPER_BUILD = Integer.parseInt(
+            System.getenv().getOrDefault("LASTSTAND_PAPER_BUILD", "278"));
+    private static final String PAPER_URL =
+            "https://fill-data.papermc.io/v1/objects/4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80/paper-26.3-278.jar";
+    private static final String PAPER_SHA256 =
+            "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80";
 
     private static final String MARKER_ENABLING = "[LastStand] Enabling LastStand";
     private static final String MARKER_ACTIVE_MAP = "Active map: ";
@@ -125,10 +132,11 @@ class PluginBootIT {
         Files.copy(resolvePacketEvents(), plugins.resolve("packetevents.jar"), StandardCopyOption.REPLACE_EXISTING);
         Files.copy(resolveBetterModel(), plugins.resolve("BetterModel.jar"), StandardCopyOption.REPLACE_EXISTING);
 
-        if (!Files.exists(Path.of(LAST_STAND_JAR))) {
-            fail("LastStand jar missing at " + LAST_STAND_JAR + " — run './gradlew integrationTest', which builds it");
+        Path lastStandJar = resolveLastStandJar();
+        if (lastStandJar == null) {
+            fail("LastStand jar missing in build/libs — run './gradlew integrationTest', which builds it");
         }
-        Files.copy(Path.of(LAST_STAND_JAR), plugins.resolve("LastStand-0.1.0.jar"), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(lastStandJar, plugins.resolve(lastStandJar.getFileName().toString()), StandardCopyOption.REPLACE_EXISTING);
 
         try (InputStream in = PluginBootIT.class.getResourceAsStream("/laststand/maps/testmap/map.yml")) {
             assertNotNull(in, "testmap fixture missing from integrationTest resources");
@@ -230,20 +238,38 @@ class PluginBootIT {
 
     // ---------------------------------------------------------------- artifact resolution
 
+    /** Resolves the built plugin jar by pattern instead of hardcoding the version (#209). */
+    private static Path resolveLastStandJar() throws IOException {
+        Path libs = Path.of("build", "libs");
+        if (!Files.isDirectory(libs)) return null;
+        try (var stream = Files.list(libs)) {
+            return stream.filter(p -> {
+                String name = p.getFileName().toString();
+                return name.startsWith("LastStand-") && name.endsWith(".jar")
+                        && !name.endsWith("-sources.jar") && !name.endsWith("-javadoc.jar");
+            }).findFirst().orElse(null);
+        }
+    }
+
     private static Path resolvePaper() throws Exception {
         // Must be the paperclip bootstrap jar (self-patching), not the patched server jar that
         // run-paper leaves in run/versions/ — the latter needs run/libraries and cannot boot
         // standalone in a temp directory.
-        Path cached = CACHE.resolve("paper-" + PAPER_VERSION + ".jar");
+        Path cached = CACHE.resolve("paper-" + PAPER_VERSION + "-" + PAPER_BUILD + ".jar");
         if (Files.exists(cached)) return cached;
 
-        HttpClient http = HttpClient.newHttpClient();
-        HttpResponse<String> meta = http.send(
-                HttpRequest.newBuilder(URI.create(
-                        "https://fill.papermc.io/v3/projects/paper/versions/" + PAPER_VERSION + "/builds/latest")).build(),
-                HttpResponse.BodyHandlers.ofString());
-        String url = extractJsonString(meta.body(), "url");
-        String sha256 = extractJsonString(meta.body(), "sha256");
+        String url = PAPER_URL;
+        String sha256 = PAPER_SHA256;
+        if (PAPER_BUILD != 278) {
+            HttpClient http = HttpClient.newHttpClient();
+            HttpResponse<String> meta = http.send(
+                    HttpRequest.newBuilder(URI.create(
+                            "https://fill.papermc.io/v3/projects/paper/versions/" + PAPER_VERSION
+                                    + "/builds/" + PAPER_BUILD)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            url = extractJsonString(meta.body(), "url");
+            sha256 = extractJsonString(meta.body(), "sha256");
+        }
         return downloadVerified(null, url, sha256, cached);
     }
 

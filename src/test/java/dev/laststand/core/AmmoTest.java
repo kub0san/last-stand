@@ -43,6 +43,21 @@ class AmmoTest {
     }
 
     @Test
+    void discountedCostFunctionUsesTheSameBinarySearchLotRule() {
+        AmmoSupply supply = new AmmoSupply(4000);
+        supply.draw(3000, 100);
+        java.util.function.IntUnaryOperator discounted = units -> (int) Math.ceil(units * 0.8);
+        for (int cash = 0; cash <= 1000; cash += 25) {
+            int expected = 0;
+            int lot = Math.min(4000 - supply.units(), Math.max(500, 4000 / 4));
+            for (int u = lot; u >= 0; u--) {
+                if (discounted.applyAsInt(u) <= cash) { expected = u; break; }
+            }
+            assertEquals(expected, supply.purchasable(500, cash, discounted), "cash=" + cash);
+        }
+    }
+
+    @Test
     void signAndCrateTrackTheStock() {
         assertEquals(0, AmmoText.lit(0));
         assertEquals(1, AmmoText.lit(0.001));

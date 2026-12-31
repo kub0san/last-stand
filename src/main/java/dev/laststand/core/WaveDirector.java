@@ -28,7 +28,6 @@ public final class WaveDirector {
         pendingBombers = group.bombers();
         pendingBosses = group.bosses();
         aliveInGroup = 0;
-
     }
 
     /** Number of assault groups this night. */
@@ -55,9 +54,6 @@ public final class WaveDirector {
                 || pendingBombers > 0 || pendingBosses > 0;
     }
 
-    /** Number of living members of the current group. */
-    public int aliveCount() { return aliveInGroup; }
-
     /** Returns the next zombie type to spawn, or null if queue is empty.
      *  Does NOT consume — caller must call confirmSpawn() after successful creation. */
     public SpawnType peekNext() {
@@ -81,7 +77,6 @@ public final class WaveDirector {
             case BOSS -> pendingBosses--;
         }
         aliveInGroup++;
-
     }
 
     /** Called when a zombie dies or is removed (including culling). */
@@ -126,15 +121,6 @@ public final class WaveDirector {
         }
         // counted as resolved
     }
-    public void forceComplete() {
-        pendingWalkers = 0;
-        pendingClimbers = 0;
-        pendingRunners = 0;
-        pendingBombers = 0;
-        pendingBosses = 0;
-        aliveInGroup = 0;
-    }
-
     /** Create a director for a given night. */
     public static WaveDirector forNight(int night, int players) {
         return forNight(night, players, Modifier.NONE);

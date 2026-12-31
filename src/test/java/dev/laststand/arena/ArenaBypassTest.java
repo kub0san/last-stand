@@ -50,7 +50,6 @@ class ArenaBypassTest {
 
         verify(block).setBlockData(grass, false);
         assertEquals(0, arena.placed().size());
-        assertEquals(0, arena.bypassRestoreCount());
     }
 
     @Test
@@ -62,7 +61,6 @@ class ArenaBypassTest {
         arena.removePlaced();
 
         verify(block).setBlockData(stone, false);
-        assertEquals(0, arena.bypassRestoreCount());
     }
 
     @Test
@@ -87,9 +85,10 @@ class ArenaBypassTest {
         arena.recordBypassRestore(pos, dirt);
         arena.recordBypassRestore(new BlockPos(5, 64, 4), air);
 
-        assertEquals(1, arena.bypassRestoreCount());
         arena.removePlaced();
-        verify(block).setBlockData(stone, false);
+        verify(block, times(1)).setBlockData(stone, false);
+        verify(block, never()).setBlockData(dirt, false);
+        verify(block, never()).setBlockData(air, false);
     }
 
     @Test
@@ -103,7 +102,6 @@ class ArenaBypassTest {
         arena.discardPlaced();
 
         assertEquals(0, arena.placed().size());
-        assertEquals(0, arena.bypassRestoreCount());
         verify(block, never()).setType(any(), anyBoolean());
         verify(block, never()).setBlockData(any(), anyBoolean());
         // A later removePlaced() (e.g. from Game.stop()) must also be a no-op.

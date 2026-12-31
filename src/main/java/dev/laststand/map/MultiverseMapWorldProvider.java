@@ -49,27 +49,12 @@ public final class MultiverseMapWorldProvider implements MapWorldProvider {
     }
 
     @Override public String name() { return MapWorldProviders.MULTIVERSE; }
-    @Override public boolean supportsPristineRestore() { return true; }
     @Override public boolean hasPristine(MapDefinition def) { return MapWorldSupport.hasPristine(catalog, def); }
     @Override public Location resolvePlayerSpawn(MapDefinition def, World world) {
         return MapWorldSupport.resolvePlayerSpawn(def, world);
     }
     @Override public boolean hasSafePlayerSpawn(MapDefinition def, World world) {
         return MapWorldSupport.hasSafePlayerSpawn(def, world);
-    }
-
-    @Override
-    public boolean ownsWorld(String worldName) {
-        if (isProtected(worldName)) return false;
-        World loaded = Bukkit.getWorld(worldName);
-        if (loaded != null) return MapWorldSupport.hasMarker(actual(loaded));
-        if (!MultiverseCoreApi.isLoaded()) return false;
-        try {
-            MultiverseWorld wrapper = api().getWorldManager().getUnloadedWorld(worldName).getOrNull();
-            return wrapper != null && MapWorldSupport.hasMarker(path(wrapper.getOfflineWorldFolder()));
-        } catch (RuntimeException | LinkageError e) {
-            return false;
-        }
     }
 
     @Override

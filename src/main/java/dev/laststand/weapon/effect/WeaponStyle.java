@@ -9,7 +9,7 @@ public final class WeaponStyle {
     private final int coreRgb, midRgb, edgeRgb, smokeRgb;
     private final String tracerModel, muzzleModel, impactModel;
     private final float tracerScale, muzzleScale, impactScale;
-    private final double tracerSpeed, particleStep;
+    private final double particleStep;
     private final String fireSound, reloadSound, ambientSound;
     private final String fireFallback, reloadFallback;
     private final float fireVolume, firePitch, reloadVolume, reloadPitch;
@@ -23,7 +23,6 @@ public final class WeaponStyle {
         this.smokeRgb = b.smokeRgb;
         this.tracerModel = b.tracerModel;
         this.tracerScale = b.tracerScale;
-        this.tracerSpeed = b.tracerSpeed;
         this.particleStep = b.particleStep;
         this.muzzleModel = b.muzzleModel;
         this.muzzleScale = b.muzzleScale;
@@ -47,7 +46,6 @@ public final class WeaponStyle {
     public int midRgb() { return midRgb; }
     public int edgeRgb() { return edgeRgb; }
     public int smokeRgb() { return smokeRgb; }
-    public int accentRgb() { return midRgb; }
     public Color core() { return Color.fromRGB(coreRgb); }
     public Color mid() { return Color.fromRGB(midRgb); }
     public Color edge() { return Color.fromRGB(edgeRgb); }
@@ -55,7 +53,6 @@ public final class WeaponStyle {
     public Particle.DustTransition dust() { return new Particle.DustTransition(core(), edge(), 0.95f); }
     public String tracerModel() { return tracerModel; }
     public float tracerScale() { return tracerScale; }
-    public double tracerSpeed() { return tracerSpeed; }
     public double particleStep() { return particleStep; }
     public String muzzleModel() { return muzzleModel; }
     public float muzzleScale() { return muzzleScale; }
@@ -79,7 +76,6 @@ public final class WeaponStyle {
         private int coreRgb = 0xFFF0AF, midRgb = 0xFFB446, edgeRgb = 0xD2641E, smokeRgb = 0x5A321E;
         private String tracerModel;
         private float tracerScale = 0.85f;
-        private double tracerSpeed = 8.0;
         private double particleStep = 1.2;
         private String muzzleModel = "muzzle_flash";
         private float muzzleScale = 0.45f;
@@ -109,10 +105,9 @@ public final class WeaponStyle {
             return this;
         }
 
-        public Builder tracer(String model, float scale, double speed, double particleStep) {
+        public Builder tracer(String model, float scale, double particleStep) {
             this.tracerModel = model;
             this.tracerScale = scale;
-            this.tracerSpeed = speed;
             this.particleStep = particleStep;
             return this;
         }

@@ -72,12 +72,13 @@ public final class BuildPieces implements Listener {
     }
 
     /**
-     * Pieces allowed by the currently bound map. Null/absent declaration means every piece; an
-     * explicit empty list means none. Derived live so the allow-list cannot survive a map switch.
+     * Pieces allowed by the currently bound map. An absent declaration means every piece
+     * (already resolved by MapDefinition.buildPieces()); an explicit empty list means none.
+     * Derived live so the allow-list cannot survive a map switch.
      */
     static Set<Piece> allowedPieces(Arena arena) {
         var def = arena.definition();
-        if (def == null || def.buildPieces() == null) return EnumSet.allOf(Piece.class);
+        if (def == null) return EnumSet.allOf(Piece.class);
         return new HashSet<>(def.buildPieces());
     }
 

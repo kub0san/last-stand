@@ -63,10 +63,10 @@ final class Hud {
         UUID id = player.getUniqueId();
         if (!viewers.add(player)) return;
         previousBoards.put(id, player.getScoreboard());
-        if (tabEnabled) {
-            previousNames.put(id, player.playerListName());
-            previousTabs.put(id, new Tab(player.playerListHeader(), player.playerListFooter()));
-        }
+        // Always capture the tab surfaces so a toggle of hud.tab between enter and leave
+        // cannot leak these maps or leave the match-styled tab list applied (#200).
+        previousNames.put(id, player.playerListName());
+        previousTabs.put(id, new Tab(player.playerListHeader(), player.playerListFooter()));
         if (barEnabled) player.showBossBar(bar);
         if (sidebarEnabled) player.setScoreboard(board);
     }
@@ -75,8 +75,9 @@ final class Hud {
         if (!viewers.remove(player)) return;
         UUID id = player.getUniqueId();
         player.hideBossBar(bar);
-        if (tabEnabled) {
-            Tab tab = previousTabs.remove(id);
+        // Restore whatever was captured on enter, regardless of the current tabEnabled flag (#200).
+        Tab tab = previousTabs.remove(id);
+        if (tab != null || previousNames.containsKey(id)) {
             player.sendPlayerListHeaderAndFooter(tab == null ? Component.empty() : tab.header(),
                     tab == null ? Component.empty() : tab.footer());
             // Always call the setter: a null captured name is the common case and passing null

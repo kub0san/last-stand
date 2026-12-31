@@ -92,6 +92,11 @@ jobs:
           cache: gradle
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
+      - name: Cache integration test server jars
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/it-cache
+          key: it-cache-${{ hashFiles('src/integrationTest/java/dev/laststand/boot/PluginBootIT.java') }}
       - name: Boot-test the plugin on a real Paper server
         run: ./gradlew integrationTest
       - name: Upload integration artifacts

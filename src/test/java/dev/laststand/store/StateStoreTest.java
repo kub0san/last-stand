@@ -2,6 +2,7 @@ package dev.laststand.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -106,6 +107,27 @@ class StateStoreTest {
         placed.add(new BlockPos(2, 64, 2));
         store.flush(world, placed);
         assertEquals(2, store.writes, "a new block bumps the version and writes again");
+    }
+
+    @Test
+    void corruptStateIsQuarantinedWithUniqueNamesAcrossRepeatedBoots() throws Exception {
+        World world = worldNamed("world");
+        for (int i = 0; i < 2; i++) {
+            java.nio.file.Files.writeString(stateFile().toPath(), ":::not: valid: yaml: [");
+            new StateStore(stateFile(), LOG, name -> world);
+            assertFalse(stateFile().exists(), "corrupt state.yml must be moved aside");
+        }
+        String[] quarantined = dir.list((d, name) -> name.startsWith("state.yml.corrupt."));
+        assertNotNull(quarantined);
+        assertEquals(2, quarantined.length, "each corrupt boot must preserve its own evidence (#158)");
+    }
+
+    @Test
+    void staleTmpFileIsCleanedOnBoot() throws Exception {
+        File tmp = new File(dir, "state.yml.tmp");
+        java.nio.file.Files.writeString(tmp.toPath(), "half-written");
+        new StateStore(stateFile(), LOG, name -> worldNamed("world"));
+        assertFalse(tmp.exists(), "a crash-left .tmp must be removed on boot (#201)");
     }
 
     /** StateStore whose writes always fail (mirrors the production IO failure path). */

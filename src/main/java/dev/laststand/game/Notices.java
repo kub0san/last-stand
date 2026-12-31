@@ -8,23 +8,19 @@ import org.bukkit.entity.Player;
 
 /** Action-bar notice queue: priority, TTL, coalescing identical messages. Main thread only. */
 final class Notices {
-    enum Priority { LOW, NORMAL, HIGH, CRITICAL }
+    enum Priority { LOW, NORMAL, HIGH }
 
-    private record Notice(Player player, Priority priority, Component message, long expiresAt, boolean sticky) {
-        boolean expired(long now) { return !sticky && now >= expiresAt; }
+    private record Notice(Player player, Priority priority, Component message, long expiresAt) {
+        boolean expired(long now) { return now >= expiresAt; }
     }
 
     private final Map<UUID, Notice> live = new HashMap<>();
     private final Map<UUID, Notice> pending = new HashMap<>();
 
     void show(Player player, Priority priority, Component message, long ttlMillis) {
-        show(player, priority, message, ttlMillis, false);
-    }
-
-    void show(Player player, Priority priority, Component message, long ttlMillis, boolean sticky) {
         UUID id = player.getUniqueId();
         long now = System.currentTimeMillis();
-        Notice next = new Notice(player, priority, message, now + ttlMillis, sticky);
+        Notice next = new Notice(player, priority, message, now + ttlMillis);
         Notice current = live.get(id);
         if (current != null && !current.expired(now) && current.message().equals(message)) {
             live.put(id, next); // coalesce: the same text only refreshes

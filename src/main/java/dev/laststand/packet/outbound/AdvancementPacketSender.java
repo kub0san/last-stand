@@ -212,12 +212,6 @@ public final class AdvancementPacketSender {
         syncedPlayers.remove(playerId);
     }
 
-    /** Removes one synthetic definition from a client. Does not touch server-side progress. */
-    public boolean remove(Player player, ResourceLocation id) {
-        if (player == null || !player.isOnline()) return false;
-        return send(player, removal(Set.of(id)));
-    }
-
     /** Clears synthetic definitions from a client (used when advancements are disabled). */
     public void cleanup(Player player) {
         if (player == null || !player.isOnline()) return;

@@ -46,8 +46,8 @@ final class UtilitySettings {
                         positive(cfg.getDouble("utilities.tripmine.trigger-radius", 1.8), 1.8),
                         positive(cfg.getDouble("utilities.tripmine.blast-radius", 4.5), 4.5),
                         positive(cfg.getDouble("utilities.tripmine.damage", 45.0), 45.0),
-                        Math.clamp(cfg.getDouble("utilities.tripmine.edge-damage", 0.4), 0.0, 1.0),
-                        Math.max(0, cfg.getDouble("utilities.tripmine.knockback", 0.7))),
+                        bounded(cfg.getDouble("utilities.tripmine.edge-damage", 0.4), 0.4, 0.0, 1.0),
+                        nonNegative(cfg.getDouble("utilities.tripmine.knockback", 0.7), 0.7)),
                 new Floodlight(
                         cfg.getBoolean("utilities.floodlight.enabled", true),
                         cfg.getInt("utilities.floodlight.max-active", 3),
@@ -65,5 +65,13 @@ final class UtilitySettings {
 
     private static double positive(double value, double fallback) {
         return Double.isFinite(value) && value > 0 ? value : fallback;
+    }
+
+    private static double nonNegative(double value, double fallback) {
+        return Double.isFinite(value) && value >= 0 ? value : fallback;
+    }
+
+    private static double bounded(double value, double fallback, double min, double max) {
+        return Double.isFinite(value) ? Math.clamp(value, min, max) : fallback;
     }
 }

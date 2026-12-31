@@ -24,6 +24,23 @@ class CoreTest {
     }
 
     @Test
+    void buildRulesDefensivelyCopiesItsCollections() {
+        List<Cuboid> zones = new java.util.ArrayList<>();
+        Set<String> materials = new java.util.HashSet<>(Set.of("OAK_PLANKS"));
+        BuildRules copy = new BuildRules(
+                new Cuboid(new BlockPos(-10, 100, -10), new BlockPos(10, 105, 10)),
+                zones, materials, 105);
+        zones.add(new Cuboid(new BlockPos(0, 100, 0), new BlockPos(5, 105, 5)));
+        materials.add("TNT");
+        assertEquals(Verdict.OK, copy.check(new BlockPos(2, 100, 2), "OAK_PLANKS"),
+                "mutating the caller's zone list must not change the rules (#183)");
+        assertEquals(Verdict.MATERIAL_NOT_ALLOWED, copy.check(new BlockPos(5, 100, 5), "TNT"),
+                "mutating the caller's material set must not change the rules (#183)");
+        assertThrows(UnsupportedOperationException.class, () -> copy.noBuild().add(null));
+        assertThrows(UnsupportedOperationException.class, () -> copy.materials().add("STONE"));
+    }
+
+    @Test
     void cuboidNormalizesSwappedCorners() {
         Cuboid c = new Cuboid(new BlockPos(10, 105, 10), new BlockPos(-10, 100, -10));
         assertEquals(new BlockPos(-10, 100, -10), c.min());

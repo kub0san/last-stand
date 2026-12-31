@@ -84,8 +84,8 @@ public class StateStore {
             // keeps prior quarantines intact across repeated corrupt boots (#158): on Windows a
             // rename onto an existing file fails (bricking enable) and on Linux it silently
             // replaces the previous evidence.
-            File corrupt = new File(file.getParentFile(),
-                    file.getName() + ".corrupt." + System.currentTimeMillis());
+            File corrupt = new File(file.getParentFile(), file.getName() + ".corrupt."
+                    + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8));
             if (!file.renameTo(corrupt)) {
                 throw new IllegalStateException("Could not quarantine unreadable state.yml to "
                         + corrupt + "; refusing to start with a file we cannot protect");

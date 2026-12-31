@@ -1,6 +1,7 @@
 package dev.laststand.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,5 +20,15 @@ class MatchConfigureTest {
 
         match.start(); // LOBBY -> DAY copies the configured shop max into current health
         assertEquals(500, match.shop());
+    }
+
+    @Test
+    void configureIsRefusedOutsideLobby() {
+        Match match = new Match(15, 300, 1000, 60, 24, 400);
+        match.start();
+        assertThrows(IllegalStateException.class,
+                () -> match.configure(20, 240, 500, 40, 10, 300),
+                "mid-match configure would desync the night curve from the live HUD (#171)");
+        assertEquals(60, match.nightSeconds(1));
     }
 }

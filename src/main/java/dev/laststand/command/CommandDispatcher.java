@@ -118,7 +118,11 @@ public final class CommandDispatcher implements CommandExecutor, TabCompleter {
         if (!rest.isEmpty()) {
             sender.sendMessage(CommandMessages.error("Unknown command: " + rest.get(0)));
         }
-        for (net.kyori.adventure.text.Component line : CommandHelp.command(group, pathText)) {
+        String parentEffective = null;
+        for (int i = 0; i + 1 < path.size(); i++) {
+            parentEffective = CommandHelp.effectivePermission(path.get(i), parentEffective);
+        }
+        for (net.kyori.adventure.text.Component line : CommandHelp.command(sender, group, pathText, parentEffective)) {
             sender.sendMessage(line);
         }
     }
@@ -131,7 +135,7 @@ public final class CommandDispatcher implements CommandExecutor, TabCompleter {
 
     // ---- context and arguments ----
 
-    private CommandContext context(CommandSender sender, CommandNode node, List<CommandNode> path, List<String> rest) {
+    CommandContext context(CommandSender sender, CommandNode node, List<CommandNode> path, List<String> rest) {
         return context(sender, node, path, rest, new CommandArgs(new ArrayList<>()));
     }
 
@@ -154,7 +158,7 @@ public final class CommandDispatcher implements CommandExecutor, TabCompleter {
         return sb.toString();
     }
 
-    private CommandArgs parse(CommandNode node, List<String> rest, CommandContext ctx) {
+    static CommandArgs parse(CommandNode node, List<String> rest, CommandContext ctx) {
         List<String> order = new ArrayList<>();
         CommandArgs parsed = new CommandArgs(order);
         List<CommandNode.Argument> defs = node.arguments();

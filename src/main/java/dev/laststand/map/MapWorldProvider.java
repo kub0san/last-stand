@@ -18,9 +18,6 @@ public interface MapWorldProvider {
     /** Resolves the spawn location for players in this world. */
     Location resolvePlayerSpawn(MapDefinition def, World world);
 
-    /** Whether this provider owns the named world (safe to unload/restore). */
-    boolean ownsWorld(String worldName);
-
     /** Whether the world name is protected (server worlds, never unload). */
     boolean isProtected(String worldName);
 
@@ -45,6 +42,4 @@ public interface MapWorldProvider {
     /** Rolls back a failed pristine restore. */
     void rollbackRestore(MapDefinition def) throws Exception;
 
-    /** Whether this provider supports pristine-world filesystem restoration. */
-    boolean supportsPristineRestore();
 }

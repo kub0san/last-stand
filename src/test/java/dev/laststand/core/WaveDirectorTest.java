@@ -19,10 +19,10 @@ class WaveDirectorTest {
                 new AssaultGroup(walkers, 0, 0, 0, 0, 1.5)));
     }
 
-    /** Confirms every pending spawn, then kills every confirmed member. */
+    /** Confirms every pending spawn, then reports every confirmed death. */
     private static void resolveGroup(WaveDirector d) {
         while (d.hasPending()) d.confirmSpawn();
-        while (d.aliveCount() > 0) d.onDeath();
+        while (!d.groupComplete()) d.onDeath();
     }
 
     @Test
@@ -77,9 +77,7 @@ class WaveDirectorTest {
         WaveDirector d = director(2, 0);
         // Deaths of zombies that were never confirmSpawn()ed (e.g. admin test spawns)
         // decrement nothing in the fixed Game/ZombieSpawner; simulate the director side:
-        assertEquals(0, d.aliveCount());
         d.onDeath(); // clamped: no effect
-        assertEquals(0, d.aliveCount());
         assertFalse(d.groupComplete()); // still has pending walkers
     }
 
@@ -87,19 +85,17 @@ class WaveDirectorTest {
     void bulkClearResolvesTheGroup() {
         WaveDirector d = director(2, 0);
         while (d.hasPending()) d.confirmSpawn();
-        assertEquals(2, d.aliveCount());
-        d.forceComplete(); // what a wave-aware bulk clear amounts to
+        assertFalse(d.groupComplete());
+        // Mirrors ZombieSpawner.clear(): report each wave-owned removal to the director.
+        d.onDeath();
+        d.onDeath();
         assertTrue(d.groupComplete());
-        assertEquals(0, d.aliveCount());
     }
-
 
     @Test
     void nightCompleteDirectorsRejectFurtherSpawning() {
         WaveDirector d = new WaveDirector(List.of(new AssaultGroup(1, 0, 0, 0, 0, 1.0)));
-        while (d.hasPending()) d.confirmSpawn();
-        while (d.aliveCount() > 0) d.onDeath();
-        d.forceComplete();
+        resolveGroup(d);
         assertTrue(d.groupComplete());
         // advance() past the last group fails and night stays complete; currentAssault reports total.
         assertFalse(d.advance());
@@ -115,7 +111,7 @@ class WaveDirectorTest {
         resolveGroup(d);
         assertTrue(d.advance()); // group 1 -> 2
         while (d.hasPending()) d.confirmSpawn();
-        while (d.aliveCount() > 0) d.onDeath();
+        while (!d.groupComplete()) d.onDeath();
         // Game's endNight path: group complete, last group => end night once, do not advance.
         assertTrue(d.groupComplete());
         assertEquals(2, d.currentAssault());
@@ -136,7 +132,6 @@ class WaveDirectorTest {
 
         WaveDirector fresh = new WaveDirector(List.of(new AssaultGroup(1, 0, 0, 0, 0, 1.0)));
         assertTrue(fresh.hasPending());
-        assertEquals(0, fresh.aliveCount());
         assertEquals(1, fresh.currentGroup().total());
         assertFalse(fresh.groupComplete());
         assertNotSame(stale, fresh);
@@ -150,7 +145,6 @@ class WaveDirectorTest {
         d.confirmSpawn();
         d.confirmSpawn();
         d.confirmSpawn();
-        assertEquals(3, d.aliveCount());
         // Mirrors ZombieSpawner.clear(): report each wave-owned removal to director.
         for (int i = 0; i < 3; i++) d.onDeath();
         assertTrue(d.groupComplete());
@@ -165,7 +159,6 @@ class WaveDirectorTest {
         d.confirmSpawn(); // wave-owned
         d.confirmSpawn(); // wave-owned
         // Two admin/debug spawns happen in world but are not owned and not confirmed/reported.
-        assertEquals(2, d.aliveCount());
         // Only the real wave-owned deaths are reported.
         d.onDeath();
         assertFalse(d.groupComplete());
