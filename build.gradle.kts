@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
     id("xyz.jpenilla.run-paper") version "3.2.0"
 }
 
@@ -29,12 +30,15 @@ dependencies {
     testImplementation("com.github.retrooper:packetevents-spigot:$packetEventsVersion")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("org.mockito:mockito-core:5.25.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testRuntimeOnly("io.github.toxicity188:bettermodel-bukkit-api:3.9.0")
 }
 
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
+
+// Report-only coverage: no thresholds enforced. 0.8.16 officially supports Java 25+ class files.
+jacoco { toolVersion = "0.8.16" }
 
 val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
     from("resourcepack")
@@ -47,7 +51,13 @@ tasks {
     withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
     test {
         useJUnitPlatform()
-        jvmArgs("-Dnet.bytebuddy.experimental=true")
+        finalizedBy("jacocoTestReport")
+    }
+    jacocoTestReport {
+        reports {
+            html.required.set(true)
+            xml.required.set(true) // machine-readable output for future diff-coverage/PR tooling
+        }
     }
     processResources {
         from(resourcePackZip)
