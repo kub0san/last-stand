@@ -86,6 +86,7 @@ public final class ZombieSpawner implements Listener {
     /** Refreshes constructor-cached zombie tuning after a config reload (#118). */
     public void reloadConfig(org.bukkit.configuration.Configuration cfg) {
         this.emergeTicks = Math.max(0, cfg.getInt("zombies.spawn-animation-ticks", 20));
+        this.visuals.reloadConfig(cfg);
     }
 
     /** During sunrise the horde is meant to burn: stop cancelling daylight combustion. */
