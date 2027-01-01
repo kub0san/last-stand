@@ -197,6 +197,10 @@ git commit -m "feat: add pure PathRoute waypoint logic"
 
 **Step 1: Write the failing test**
 
+> Implementation note: plain JUnit has no Bukkit server registry, so `MapDefinition.load` cannot run end-to-end
+> (`Material.isSolid()` needs `Registry`). The test parses YAML through the package-private `readPaths`,
+> `readSpawnGroups`, `readStructure` and `validatePathBindings` helpers instead of `MapDefinition.load`.
+
 ```java
 package dev.laststand.map;
 

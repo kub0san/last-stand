@@ -21,7 +21,8 @@ public record SpawnGroup(
         int tolerance,
         int minPlayers,
         int maxPlayers,
-        int maxAlive
+        int maxAlive,
+        String path
 ) {
     /** Scatter radius cap: keeps randomization arithmetic and bounds checks overflow-safe (#133). */
     public static final int MAX_RADIUS = 256;
@@ -32,6 +33,7 @@ public record SpawnGroup(
         locations = List.copyOf(locations);
         zombieTypes = zombieTypes == null ? Set.of() : Set.copyOf(zombieTypes);
         modifiers = modifiers == null ? Set.of() : Set.copyOf(modifiers);
+        path = path == null ? "" : path.trim();
         minPlayers = minPlayers < 0 ? 0 : minPlayers;
         maxPlayers = maxPlayers < 0 ? Integer.MAX_VALUE : maxPlayers;
         maxAlive = maxAlive < 0 ? Integer.MAX_VALUE : maxAlive;
@@ -54,12 +56,21 @@ public record SpawnGroup(
         }
     }
 
-    /** Convenience constructor with no player-count or per-group cap restrictions. */
+    /** Convenience constructor without a path binding. */
+    public SpawnGroup(String id, List<BlockPos> locations, int radius, int weight, boolean noBuildPad,
+                      int fromNight, int toNight, Set<String> zombieTypes, Set<String> modifiers,
+                      int headroom, int maxRise, int maxDrop, int tolerance,
+                      int minPlayers, int maxPlayers, int maxAlive) {
+        this(id, locations, radius, weight, noBuildPad, fromNight, toNight, zombieTypes, modifiers,
+                headroom, maxRise, maxDrop, tolerance, minPlayers, maxPlayers, maxAlive, "");
+    }
+
+    /** Convenience constructor with no player-count, cap or path restrictions. */
     public SpawnGroup(String id, List<BlockPos> locations, int radius, int weight, boolean noBuildPad,
                      int fromNight, int toNight, Set<String> zombieTypes, Set<String> modifiers,
                      int headroom, int maxRise, int maxDrop, int tolerance) {
         this(id, locations, radius, weight, noBuildPad, fromNight, toNight, zombieTypes, modifiers,
-                headroom, maxRise, maxDrop, tolerance, 0, Integer.MAX_VALUE, Integer.MAX_VALUE);
+                headroom, maxRise, maxDrop, tolerance, 0, Integer.MAX_VALUE, Integer.MAX_VALUE, "");
     }
 
     /** @return true when this group may spawn given the current player count and live-group zombies. */
