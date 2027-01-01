@@ -209,7 +209,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
                 new BuildListener(arena, game::mayEdit, w -> lobby.isLobbyWorld(w.getName())), this);
         getServer().getPluginManager().registerEvents(new GameListener(game, lobby), this);
-        getServer().getPluginManager().registerEvents(new ShopListener(game), this);
+        getServer().getPluginManager().registerEvents(new ShopListener(game.shop()), this);
         bandages = new BandageHandler(this, game, modelManager,
                 game::canFire, p -> !game.canFire(p), game.bonusOf("util_field_dressing"));
         game.bandages(bandages);
