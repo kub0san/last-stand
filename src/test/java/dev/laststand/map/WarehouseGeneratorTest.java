@@ -4,96 +4,37 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
-import dev.laststand.core.PlayerSpawnStrategy;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.bukkit.Material;
-import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
 class WarehouseGeneratorTest {
-    private static final class Recorder implements MapStarter.BlockWriter {
-        final Map<String, Material> blocks = new HashMap<>();
-        final Map<String, BlockFace> stairs = new HashMap<>();
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
-        int minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
-
-        @Override
-        public void set(int x, int y, int z, Material material) {
-            blocks.put(key(x, y, z), material);
-            track(x, y, z);
-        }
-
-        @Override
-        public void stairs(int x, int y, int z, Material material, BlockFace facing) {
-            blocks.put(key(x, y, z), material);
-            stairs.put(key(x, y, z), facing);
-            track(x, y, z);
-        }
-
-        private void track(int x, int y, int z) {
-            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
-        }
-
-        private static String key(int x, int y, int z) { return x + "," + y + "," + z; }
-
-        Material at(int x, int y, int z) { return blocks.get(key(x, y, z)); }
-    }
-
-    private static MapDefinition warehouseDef() {
-        BlockPos core = new BlockPos(0, 102, -68);
-        List<MapDefinition.PlayerSpawn> spawns = List.of(
-                new MapDefinition.PlayerSpawn(new BlockPos(-3, 102, -65), 0f, 0f),
-                new MapDefinition.PlayerSpawn(new BlockPos(-1, 102, -65), 0f, 0f),
-                new MapDefinition.PlayerSpawn(new BlockPos(1, 102, -65), 0f, 0f),
-                new MapDefinition.PlayerSpawn(new BlockPos(3, 102, -65), 0f, 0f),
-                new MapDefinition.PlayerSpawn(new BlockPos(-2, 102, -66), 0f, 0f),
-                new MapDefinition.PlayerSpawn(new BlockPos(2, 102, -66), 0f, 0f));
-        MapPath main = new MapPath("main", List.of(
-                new BlockPos(0, 100, 72), new BlockPos(0, 100, 20), new BlockPos(0, 100, -30),
-                new BlockPos(0, 100, -58), new BlockPos(0, 102, -66)), 2.5);
-        SpawnGroup gate = new SpawnGroup("gate", List.of(new BlockPos(0, 100, 76)), 2, 1, true,
-                1, 99, Set.of(), Set.of("NONE", "FOG", "SWARM", "CLIMBERS"), 3, 4, 4, 8,
-                0, Integer.MAX_VALUE, Integer.MAX_VALUE, "main");
-        return new MapDefinition("warehouse", "Warehouse", "laststand_warehouse",
-                new Cuboid(new BlockPos(-50, 96, -82), new BlockPos(50, 122, 82)),
-                core, 1.8, spawns.get(0).at(), 0f,
-                List.of(gate), List.of(), Map.of(Material.OAK_PLANKS, 10), 118, null,
-                new BlockPos(3, 102, -68), 180f, new MapDefinition.SpawnSurface(2, 4, 6),
-                spawns, PlayerSpawnStrategy.SPREAD, List.of(), MapBase.defaults(), List.of(),
-                MapEnvironment.defaults(), null, List.of(new Objective("core", core, 1.8)),
-                List.of(main), MapStructures.WAREHOUSE);
-    }
-
-    private static MapDefinition genericDef() {
-        SpawnGroup main = new SpawnGroup("main", List.of(new BlockPos(0, 100, -15)), 4, 1, true,
-                1, 99, Set.of(), Set.of("NONE"), 3, 4, 4, 4);
-        return new MapDefinition("generic", "Generic", "laststand_generic",
-                new Cuboid(new BlockPos(-10, 95, -20), new BlockPos(10, 115, 20)),
-                new BlockPos(0, 100, 10), 1.8, new BlockPos(0, 100, 5), 0f,
-                List.of(main), List.of(), Map.of(Material.STONE, 10), 110, null,
-                new BlockPos(3, 100, 10), 0f);
-    }
-
-    private static Recorder build(MapDefinition def) {
-        Recorder recorder = new Recorder();
-        MapStarter.build(def, recorder);
-        return recorder;
-    }
-
-    private static YamlConfiguration bundledYaml() throws Exception {
+    /** Fixture cross-checked against the bundled map.yml (MapDefinition.load needs a live server registry). */
+    private static MapDefinition bundled() throws Exception {
         try (InputStream in = WarehouseGeneratorTest.class.getResourceAsStream("/maps/warehouse/map.yml")) {
             assertNotNull(in, "bundled warehouse map.yml is missing from resources");
-            return YamlConfiguration.loadConfiguration(new StringReader(new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+            YamlConfiguration cfg = YamlConfiguration.loadConfiguration(
+                    new StringReader(new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+            MapDefinition fixture = WarehouseFixture.def();
+            assertEquals("warehouse", cfg.getString("id"));
+            assertEquals(fixture.structure(), MapDefinition.readStructure(cfg, "warehouse"));
+            Map<?, ?> boundsMap = (Map<?, ?>) cfg.getList("bounds").get(0);
+            Cuboid bounds = new Cuboid(pos(boundsMap.get("min")), pos(boundsMap.get("max")));
+            assertEquals(fixture.bounds(), bounds);
+            assertEquals(fixture.core(), pos(cfg.get("objectives.core.at")));
+            assertEquals(fixture.ammoBox(), pos(cfg.get("objectives.ammo-box.at")));
+            assertEquals(fixture.paths(), MapDefinition.readPaths(cfg, "warehouse", bounds));
+            assertEquals(fixture.spawnGroups(), MapDefinition.readSpawnGroups(cfg, "warehouse", bounds));
+            assertEquals(6, ((List<?>) cfg.getList("player-spawns.locations")).size());
+            assertEquals(6, cfg.getInt("base.no-build-pad"));
+            assertEquals(112, cfg.getInt("build.max-height"));
+            return fixture;
         }
     }
 
@@ -103,118 +44,194 @@ class WarehouseGeneratorTest {
                 ((Number) l.get(2)).intValue());
     }
 
-    @Test
-    void bundledYamlMatchesTheWarehouseFixture() throws Exception {
-        YamlConfiguration cfg = bundledYaml();
-        MapDefinition fixture = warehouseDef();
-        assertEquals("warehouse", cfg.getString("id"));
-        assertEquals(fixture.structure(), MapDefinition.readStructure(cfg, "warehouse"));
-        Map<?, ?> boundsMap = (Map<?, ?>) cfg.getList("bounds").get(0);
-        Cuboid bounds = new Cuboid(pos(boundsMap.get("min")), pos(boundsMap.get("max")));
-        assertEquals(fixture.bounds(), bounds);
-        assertEquals(fixture.core(), pos(cfg.get("objectives.core.at")));
-        assertEquals(fixture.ammoBox(), pos(cfg.get("objectives.ammo-box.at")));
-        assertEquals(List.of(fixture.path("main")), MapDefinition.readPaths(cfg, "warehouse", bounds));
-        List<SpawnGroup> groups = MapDefinition.readSpawnGroups(cfg, "warehouse", bounds);
-        assertEquals(1, groups.size());
-        assertEquals("gate", groups.get(0).id());
-        assertEquals("main", groups.get(0).path());
-        assertEquals(List.of(new BlockPos(0, 100, 76)), groups.get(0).locations());
-        assertEquals(2, groups.get(0).radius());
-        List<?> spawns = cfg.getList("player-spawns.locations");
-        assertEquals(6, spawns.size());
-        assertEquals(fixture.playerSpawns().get(0).at(), pos(((Map<?, ?>) spawns.get(0)).get("at")));
-        assertEquals(5, cfg.getInt("base.no-build-pad"));
+    private static Blueprint build(MapDefinition def) {
+        return MapStarter.blueprint(def);
+    }
+
+    private static BlockSpec spec(Blueprint bp, int x, int y, int z) {
+        return bp.specAt(x, y, z);
+    }
+
+    private static Material at(Blueprint bp, int x, int y, int z) {
+        return bp.materialAt(x, y, z);
+    }
+
+    private static MapDefinition genericDef() {
+        return WarehouseFixture.genericDef();
     }
 
     @Test
-    void floorIsLaidAcrossTheBounds() {
-        Recorder r = build(warehouseDef());
-        assertEquals(Material.LIGHT_GRAY_CONCRETE, r.at(0, 99, 0));
-        assertEquals(Material.LIGHT_GRAY_CONCRETE, r.at(-50, 99, -82));
-        assertEquals(Material.LIGHT_GRAY_CONCRETE, r.at(50, 99, 82));
+    void bundledYamlDeclaresTheRedesignedWarehouse() throws Exception {
+        MapDefinition def = bundled();
+        assertEquals("warehouse", def.id());
+        assertEquals("warehouse", def.structure());
+        assertEquals(new Cuboid(new BlockPos(-42, 96, -66), new BlockPos(42, 129, 66)), def.bounds());
+        assertEquals(new BlockPos(0, 102, -58), def.core());
+        assertEquals(new BlockPos(3, 102, -57), def.ammoBox());
+        assertEquals(6, def.playerSpawns().size());
+        assertEquals(6, def.base().noBuildPad());
+        assertEquals(112, def.maxHeight());
+
+        // Three approach lanes, each bound to its own spawn group.
+        assertEquals(3, def.paths().size());
+        assertEquals(3, def.spawnGroups().size());
+        assertEquals(List.of("gate", "west-dock", "east-dock"),
+                def.spawnGroups().stream().map(SpawnGroup::id).toList());
+        for (SpawnGroup g : def.spawnGroups()) {
+            assertNotNull(def.path(g.path()), "spawn group " + g.id() + " must bind a declared path");
+        }
+        assertEquals("south", def.spawnGroups().get(0).path());
+        assertEquals("west", def.spawnGroups().get(1).path());
+        assertEquals("east", def.spawnGroups().get(2).path());
+
+        // All three lanes converge at (0, 100, -20) and share the same main corridor to the base.
+        List<BlockPos> south = def.path("south").waypoints();
+        List<BlockPos> west = def.path("west").waypoints();
+        List<BlockPos> east = def.path("east").waypoints();
+        int merge = south.indexOf(new BlockPos(0, 100, -20));
+        assertTrue(merge > 0, "south path must pass the merge point");
+        List<BlockPos> shared = south.subList(merge, south.size());
+        assertTrue(shared.size() >= 6, "shared main corridor should span merge -> kill zone -> stairs -> platform");
+        assertTrue(west.subList(west.indexOf(new BlockPos(0, 100, -20)), west.size()).equals(shared),
+                "west lane must merge into the same main corridor");
+        assertTrue(east.subList(east.indexOf(new BlockPos(0, 100, -20)), east.size()).equals(shared),
+                "east lane must merge into the same main corridor");
+        assertEquals(new BlockPos(0, 102, -56), shared.get(shared.size() - 1));
     }
 
     @Test
-    void wallsAndRoofEncloseTheHall() {
-        Recorder r = build(warehouseDef());
-        assertEquals(Material.GRAY_CONCRETE, r.at(-49, 100, 0));  // west wall bottom
-        assertEquals(Material.GRAY_CONCRETE, r.at(49, 119, 0));   // east wall top
-        assertEquals(Material.SMOOTH_STONE, r.at(0, 120, 0));     // roof
-        assertNull(r.at(0, 119, 0));                              // interior is air
+    void floorIsLaidAcrossTheBounds() throws Exception {
+        Blueprint bp = build(bundled());
+        assertNotNull(at(bp, 0, 99, 0));
+        assertNotNull(at(bp, -42, 99, -66));
+        assertNotNull(at(bp, 42, 99, 66));
     }
 
     @Test
-    void gateIsAnOpeningInTheSouthWall() {
-        Recorder r = build(warehouseDef());
-        assertNull(r.at(0, 100, 81));
-        assertNull(r.at(2, 103, 81));
-        assertEquals(Material.GRAY_CONCRETE, r.at(3, 100, 81));   // wall beside the gate
-        assertEquals(Material.GRAY_CONCRETE, r.at(0, 104, 81));   // wall above the gate
+    void wallsAndPitchedRoofEncloseTheHall() throws Exception {
+        Blueprint bp = build(bundled());
+        assertNotNull(at(bp, -41, 100, 0));          // west wall plinth
+        assertNotNull(at(bp, 41, 115, 0));           // east wall top
+        assertNotNull(at(bp, 0, 126, 0));            // ridge of the pitched roof
+        assertNotNull(at(bp, 41, 116, 0));           // eave line
+        assertNull(at(bp, 0, 110, 0));               // interior is air
+        assertNull(at(bp, 3, 121, 0));               // open space under the ridge beside the king post
+        // Trusses every 12 blocks carry tie beams at wall-top height and a king post under the ridge.
+        assertEquals(Material.SPRUCE_PLANKS, at(bp, 10, 115, 0));
+        assertEquals(Material.SPRUCE_LOG, at(bp, 0, 121, 0));
     }
 
     @Test
-    void centralAisleIsClearOfShelves() {
-        Recorder r = build(warehouseDef());
-        for (int z = 70; z >= -60; z -= 5) {
-            assertNull(r.at(0, 100, z), "aisle blocked at z=" + z);
-            assertNull(r.at(3, 100, z), "aisle edge blocked at z=" + z);
-            assertNull(r.at(-3, 100, z), "aisle edge blocked at z=" + z);
+    void threeEntrancesOpenInTheHallWalls() throws Exception {
+        Blueprint bp = build(bundled());
+        // South gate.
+        assertNull(at(bp, 0, 100, 65));
+        assertNull(at(bp, 2, 103, 65));
+        assertEquals(Material.IRON_BARS, at(bp, 0, 104, 65)); // half-lowered shutter
+        assertNotNull(at(bp, 4, 100, 65));                    // iron jamb beside the gate
+        // West loading dock.
+        assertNull(at(bp, -41, 100, 31));
+        assertNull(at(bp, -41, 103, 29));
+        assertNotNull(at(bp, -41, 100, 27));                  // wall beside the breach
+        // East service dock.
+        assertNull(at(bp, 41, 100, 11));
+        assertNull(at(bp, 41, 103, 13));
+        assertNotNull(at(bp, 41, 100, 15));
+    }
+
+    @Test
+    void racksStandOnBothSidesOfTheCentralAisle() throws Exception {
+        Blueprint bp = build(bundled());
+        long westRack = countRackBlocks(bp, -9, -6, -16, 26);
+        long eastRack = countRackBlocks(bp, 6, 9, 16, 62);
+        assertTrue(westRack > 40, "west rack strip should be stocked, found " + westRack);
+        assertTrue(eastRack > 40, "east rack strip should be stocked, found " + eastRack);
+        for (int z = 60; z >= -40; z -= 4) {
+            assertNull(at(bp, 0, 100, z), "central lane blocked at z=" + z);
+            assertNull(at(bp, 0, 101, z), "central lane headroom blocked at z=" + z);
         }
     }
 
-    @Test
-    void shelvesStandOnBothSidesOfTheAisle() {
-        Recorder r = build(warehouseDef());
-        assertEquals(Material.BARREL, r.at(8, 100, -79));
-        assertEquals(Material.OAK_PLANKS, r.at(9, 101, -79));
-        assertEquals(Material.BARREL, r.at(-8, 100, -79));
-        assertEquals(Material.OAK_PLANKS, r.at(-9, 102, -79));
+    private static long countRackBlocks(Blueprint bp, int x0, int x1, int z0, int z1) {
+        long n = 0;
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int y = 100; y <= 104; y++) {
+                    Material m = at(bp, x, y, z);
+                    if (m == Material.ANDESITE_WALL || m == Material.SPRUCE_TRAPDOOR
+                            || m == Material.BARREL || m == Material.NOTE_BLOCK) n++;
+                }
+            }
+        }
+        return n;
     }
 
     @Test
-    void basePlatformIsRaisedAroundTheCore() {
-        Recorder r = build(warehouseDef());
-        assertEquals(Material.POLISHED_ANDESITE, r.at(0, 101, -68));
-        assertEquals(Material.POLISHED_ANDESITE, r.at(4, 101, -64));
-        assertEquals(Material.GLOWSTONE, r.at(0, 102, -68));      // core marker block
-        assertNull(r.at(5, 100, -68));                            // outside the platform
-        assertNull(r.at(0, 101, -63));                            // above the stairs
-    }
+    void basePlatformStairsAndFiringLine() throws Exception {
+        Blueprint bp = build(bundled());
+        assertNotNull(at(bp, 0, 100, -55));          // platform body
+        assertNotNull(at(bp, 0, 101, -55));          // platform top surface
+        assertEquals(Material.GLOWSTONE, at(bp, 0, 102, -58)); // core marker block
+        assertNull(at(bp, 0, 102, -48));             // platform edge in front of the stairs is clear
+        assertNull(at(bp, 0, 102, -56));             // path waypoint in front of the core is clear
 
-    @Test
-    void stairsLeadUpTheSouthEdgeOfThePlatform() {
-        Recorder r = build(warehouseDef());
+        // Two-step stair up the middle of the south edge.
         for (int x = -4; x <= 4; x++) {
-            String key = x + ",100,-63";
-            assertEquals(Material.POLISHED_ANDESITE_STAIRS, r.blocks.get(key), "missing stair at x=" + x);
-            assertEquals(BlockFace.NORTH, r.stairs.get(key), "wrong stair facing at x=" + x);
+            BlockSpec top = spec(bp, x, 101, -47);
+            assertEquals(Material.POLISHED_ANDESITE_STAIRS, top.material(), "missing upper stair at x=" + x);
+            assertEquals("north", top.propertyMap().get("facing"));
+            BlockSpec low = spec(bp, x, 100, -46);
+            assertEquals(Material.POLISHED_ANDESITE_STAIRS, low.material(), "missing lower stair at x=" + x);
+            assertEquals("north", low.propertyMap().get("facing"));
         }
+        // Sandbag firing line on both sides of the stair opening.
+        assertEquals(Material.SMOOTH_SANDSTONE, at(bp, -10, 102, -48));
+        assertEquals(Material.SMOOTH_SANDSTONE, at(bp, 10, 102, -48));
+        assertNull(at(bp, 0, 102, -48));
     }
 
     @Test
-    void ceilingLightsAreEmbeddedInTheRoof() {
-        Recorder r = build(warehouseDef());
-        assertEquals(Material.SEA_LANTERN, r.at(0, 120, -8));
-        assertEquals(Material.SEA_LANTERN, r.at(36, 120, 72));
-        assertEquals(Material.SEA_LANTERN, r.at(-36, 120, -72));
+    void baseHasGuardTowersTentsAndBulkhead() throws Exception {
+        Blueprint bp = build(bundled());
+        assertNotNull(at(bp, -21, 106, -44));        // west guard tower deck
+        assertNotNull(at(bp, 21, 106, -44));         // east guard tower deck
+        assertEquals(Material.SEA_LANTERN, at(bp, 0, 107, -64)); // bulkhead floodlight
+        assertEquals(Material.DEEPSLATE_TILES, at(bp, 0, 106, -64)); // bulkhead frame column
+        assertNotNull(at(bp, -14, 106, -57));        // command tent canopy
+        assertEquals(Material.RED_WOOL, at(bp, 14, 106, -57));  // red cross on the medical tent
+        // Flanking chain-link partition spans the hall outside the platform.
+        assertNotNull(at(bp, -30, 100, -48));
+        assertNotNull(at(bp, 30, 100, -48));
     }
 
     @Test
-    void everyWriteStaysInsideTheMapBounds() {
-        Recorder r = build(warehouseDef());
-        var b = warehouseDef().bounds();
-        assertTrue(r.minX >= b.min().x() && r.maxX <= b.max().x());
-        assertTrue(r.minY >= b.min().y() && r.maxY <= b.max().y());
-        assertTrue(r.minZ >= b.min().z() && r.maxZ <= b.max().z());
+    void everyWriteStaysInsideTheMapBounds() throws Exception {
+        MapDefinition def = bundled();
+        Blueprint bp = build(def);
+        Cuboid b = def.bounds();
+        Cuboid used = bp.bounds();
+        assertNotNull(used);
+        assertTrue(used.min().x() >= b.min().x() && used.max().x() <= b.max().x());
+        assertTrue(used.min().y() >= b.min().y() && used.max().y() <= b.max().y());
+        assertTrue(used.min().z() >= b.min().z() && used.max().z() <= b.max().z());
+    }
+
+    @Test
+    void generationIsDeterministic() throws Exception {
+        MapDefinition def = bundled();
+        Blueprint a = build(def);
+        Blueprint b = build(def);
+        assertEquals(a.size(), b.size());
+        for (var e : a.blocks().entrySet()) assertEquals(e.getValue(), b.specAt(e.getKey().x(), e.getKey().y(), e.getKey().z()));
     }
 
     @Test
     void genericStarterLaysAFloorAndABasePlatform() {
-        Recorder r = build(genericDef());
-        assertEquals(Material.STONE, r.at(0, 99, 0));             // flat floor at spawnY - 1
-        assertEquals(Material.STONE_BRICKS, r.at(0, 100, 10));    // platform around the core
-        assertEquals(Material.GLOWSTONE, r.at(0, 101, 10));       // core marker on the platform top
-        assertTrue(r.stairs.isEmpty());
+        Blueprint bp = build(genericDef());
+        assertEquals(Material.STONE, at(bp, 0, 99, 0));             // flat floor at spawnY - 1
+        assertEquals(Material.STONE_BRICKS, at(bp, 0, 100, 10));    // platform around the core
+        assertEquals(Material.GLOWSTONE, at(bp, 0, 101, 10));       // core marker on the platform top
+        assertEquals(Set.of(Material.STONE, Material.STONE_BRICKS, Material.GLOWSTONE),
+                BuildQuality.palette(bp).keySet());                 // no structure blocks leak into the generic starter
     }
 }

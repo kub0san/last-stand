@@ -1,28 +1,18 @@
 package dev.laststand.map;
 
 import dev.laststand.core.BlockPos;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.BlockData;
 
 /**
- * Writes the built-in layout into a freshly generated void map world. Every material write is
- * clipped to {@link MapDefinition#bounds()}; the void generator owns everything else.
- * Maps declaring {@code structure:} get that structure; every other map gets the minimal generic
- * starter (flat floor across the bounds plus a raised base platform at the core).
+ * Turns a map definition into a {@link Blueprint} and flushes that blueprint into a freshly
+ * generated void map world. Every material write is clipped to {@link MapDefinition#bounds()};
+ * the void generator owns everything else. Maps declaring {@code structure:} get that structure;
+ * every other map gets the minimal generic starter (flat floor plus a raised base platform).
  */
 public final class MapStarter {
-    @FunctionalInterface
-    public interface BlockWriter {
-        void set(int x, int y, int z, Material material);
-
-        /** Places a stair block with its high side facing the given direction; plain block by default. */
-        default void stairs(int x, int y, int z, Material material, BlockFace facing) {
-            set(x, y, z, material);
-        }
-    }
-
     private MapStarter() {}
 
     /** Floor height used for a fresh generic map: inside bounds and directly below the lowest spawn if possible. */
@@ -33,44 +23,47 @@ public final class MapStarter {
     }
 
     public static void build(World world, MapDefinition def) {
-        int minY = world.getMinHeight();
-        int maxY = world.getMaxHeight() - 1;
-        build(def, new BlockWriter() {
-            @Override
-            public void set(int x, int y, int z, Material material) {
-                if (y >= minY && y <= maxY) world.getBlockAt(x, y, z).setType(material, false);
-            }
-
-            @Override
-            public void stairs(int x, int y, int z, Material material, BlockFace facing) {
-                if (y < minY || y > maxY) return;
-                Block block = world.getBlockAt(x, y, z);
-                block.setType(material, false);
-                if (block.getBlockData() instanceof org.bukkit.block.data.type.Stairs stairs) {
-                    stairs.setFacing(facing);
-                    block.setBlockData(stairs, false);
-                }
-            }
-        });
+        placeInto(world, blueprint(def));
     }
 
-    /** Enumerates the layout for this map; out-of-bounds cells are never passed to the writer. */
-    public static void build(MapDefinition def, BlockWriter writer) {
+    /** Builds the pure-Java layout for this map, with shape connections already resolved. */
+    public static Blueprint blueprint(MapDefinition def) {
+        Blueprint out = new Blueprint();
         if (MapStructures.WAREHOUSE.equals(def.structure())) {
-            WarehouseGenerator.build(def, writer);
-            return;
+            WarehouseGenerator.build(def, out);
+        } else {
+            buildGeneric(def, out);
         }
-        buildGeneric(def, writer);
+        out.connectShapes();
+        return out;
+    }
+
+    /** Writes every block of the blueprint into the world without physics updates. */
+    public static void placeInto(World world, Blueprint blueprint) {
+        int minY = world.getMinHeight();
+        int maxY = world.getMaxHeight() - 1;
+        for (var entry : blueprint.blocks().entrySet()) {
+            BlockPos p = entry.getKey();
+            if (p.y() < minY || p.y() > maxY) continue;
+            BlockSpec spec = entry.getValue();
+            BlockData data;
+            try {
+                data = Bukkit.createBlockData(spec.dataString());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalStateException("Invalid block state " + spec.dataString() + " at " + p, e);
+            }
+            world.getBlockAt(p.x(), p.y(), p.z()).setBlockData(data, false);
+        }
     }
 
     /** Minimal, direct starter: a flat floor across the bounds and a raised 9x9 base platform at the core. */
-    static void buildGeneric(MapDefinition def, BlockWriter writer) {
+    static void buildGeneric(MapDefinition def, Blueprint out) {
         BlockPos min = def.bounds().min();
         BlockPos max = def.bounds().max();
         int floorY = floorY(def);
         for (int x = min.x(); x <= max.x(); x++) {
             for (int z = min.z(); z <= max.z(); z++) {
-                putIfInside(writer, def, x, floorY, z, Material.STONE);
+                putIfInside(out, def, x, floorY, z, Material.STONE);
             }
         }
         int cx = def.core().x();
@@ -78,14 +71,14 @@ public final class MapStarter {
         for (int x = cx - 4; x <= cx + 4; x++) {
             for (int z = cz - 4; z <= cz + 4; z++) {
                 for (int y = floorY + 1; y <= floorY + 2; y++) {
-                    putIfInside(writer, def, x, y, z, Material.STONE_BRICKS);
+                    putIfInside(out, def, x, y, z, Material.STONE_BRICKS);
                 }
             }
         }
-        putIfInside(writer, def, cx, floorY + 2, cz, Material.GLOWSTONE);
+        putIfInside(out, def, cx, floorY + 2, cz, Material.GLOWSTONE);
     }
 
-    private static void putIfInside(BlockWriter writer, MapDefinition def, int x, int y, int z, Material material) {
-        if (def.bounds().contains(new BlockPos(x, y, z))) writer.set(x, y, z, material);
+    private static void putIfInside(Blueprint out, MapDefinition def, int x, int y, int z, Material material) {
+        if (def.bounds().contains(new BlockPos(x, y, z))) out.set(x, y, z, material);
     }
 }

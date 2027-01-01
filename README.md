@@ -30,8 +30,9 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 - **Down / revive / bleed-out** — players who fall are downed, can be revived by teammates, and bleed out if nobody does. Bleeding out marks a player `OUT` for the rest of that night; they are revived at sunrise (it is not permanent elimination). Disconnecting mid-match removes the participant from the running match — they return to the lobby on reconnect; mid-match rejoin is not supported, though their kills and XP from the match are still credited when it ends.
 - **Build rules and building pieces** — placement is limited to the arena bounds, a height limit, no-build zones and a material whitelist; the build tool can place wall/ramp/floor pieces as one piece when `building.pieces` is enabled.
 - **Data-driven maps** — maps live in `maps/<id>/map.yml` with bounds, objectives, player/spawn groups, no-build zones, build materials, optional `paths:` and `structure:`. `active-map` selects the map; the bundled default is `warehouse` (installed on clean setups). `/laststand maps` lists, inspects, selects, reloads and validates maps, and `/laststand maps regenerate` restores from pristine or performs a soft reset.
-- **Warehouse map** — the first playable map: a large roofed hall (~100×164) with a south entrance gate, a clear central aisle, shelving rows, ceiling lights and a raised base platform with stairs. Its `structure: warehouse` build is generated deterministically into the world, and its spawn group follows the fixed `main` waypoint path from the gate to the base.
-- **One-command setup** — `/laststand setup [--reset]` bootstraps the whole game mode: creates the `laststand_lobby` void world with a built platform, perimeter wall and lit spawn, installs bundled maps, generates missing map worlds with their builds, selects `active-map` and reports what was created, loaded or skipped. A fresh server without a lobby or map world boots into setup mode (only `/laststand setup` is available) instead of disabling.
+- **Warehouse map** — the first playable map: a smaller, rundown rusty industrial hall (85×133 including outer walls, bounds `[-42..42, 96..129, -66..66]`) with corroded waxed-copper cladding, a pitched roof and trusses, broken/boarded windows, rust streaks, puddles, drain grates, collapsed pallet racks and three breached entrances (south gate, west loading dock, east service dock). Three waypoint paths (`south`, `west`, `east`) approach from those entrances and all converge at `[0,100,-20]` into a single main corridor in front of the defended base. The base at the north end is a raised fortified platform with stairs, a sandbag firing line, command and medical tents, a caged supply cache around the core, ammo dump, generator station, floodlights and two flanking guard towers. Its `structure: warehouse` build is generated deterministically into the world.
+- **Fortified lobby** — the `laststand_lobby` world is a defended survivor safe haven: a two-block-thick stone perimeter with firing slits, barbed wire and four corner watchtowers, a south gatehouse with portcullis and spotlights, a two-storey command post with radio mast, a motor pool with armoured truck and smithing station, a fenced generator/supply yard, medical bay and water tower, barracks tents, campfire mess, fallback jersey barriers and sandbag nests, plus a wasteland apron with a scarred road, wrecked truck, Czech hedgehogs, breached barbed wire and shell craters.
+- **One-command setup** — `/laststand setup [--reset]` bootstraps the whole game mode: builds the fortified `laststand_lobby` void world, installs bundled maps, generates missing map worlds with their builds, selects `active-map` and reports what was created, loaded or skipped. A fresh server without a lobby or map world boots into setup mode (only `/laststand setup` is available) instead of disabling.
 - **Admin/dev commands** — setup, start (optionally dry), stop, skip, spawn zombies, status, ammobox, clear, reset, regenerate, map management and help.
 
 ## Requirements
@@ -45,7 +46,7 @@ Global settings live in `config.yml`; map data lives in `plugins/LastStand/maps/
 
 1. Build the jar (see [Building from source](#building-from-source)).
 2. Place `LastStand-0.1.0.jar` in your server's `plugins/` folder together with BetterModel and PacketEvents.
-3. Start the server once to generate `plugins/LastStand/config.yml`. On a fresh server the plugin boots into **setup mode** (it stays enabled and logs `Last Stand is not set up yet`): run `/laststand setup` to create the lobby world `laststand_lobby` with its structure, install the bundled `warehouse` map, generate its world with the warehouse build and select it as `active-map`. Subsequent boots load the existing lobby and map worlds automatically and start the runtime (`Active map: warehouse`). The default `world-provider: paper` needs no external world or generator plugin. If `maps/<id>/world` or `maps/<id>/pristine.zip` is present it installs that **existing** world (your prebuilt terrain is preserved); otherwise it creates a generated void map with the map's structure or the generic starter. See [Map world generation](#map-world-generation) for starter blocks, regeneration, ownership and the optional Multiverse provider.
+3. Start the server once to generate `plugins/LastStand/config.yml`. On a fresh server the plugin boots into **setup mode** (it stays enabled and logs `Last Stand is not set up yet`): run `/laststand setup` to build the fortified survivor compound in `laststand_lobby`, install the bundled `warehouse` map, generate its world with the rusty warehouse and defended base, and select it as `active-map`. Subsequent boots load the existing lobby and map worlds automatically and start the runtime (`Active map: warehouse`). The default `world-provider: paper` needs no external world or generator plugin. If `maps/<id>/world` or `maps/<id>/pristine.zip` is present it installs that **existing** world (your prebuilt terrain is preserved); otherwise it creates a generated void map with the map's structure or the generic starter. See [Map world generation](#map-world-generation) for starter blocks, regeneration, ownership and the optional Multiverse provider.
 4. Edit `config.yml` and/or map files as needed, then use `/laststand maps list`, `/laststand maps info <id>`, `/laststand maps select <id>`, `/laststand maps reload`, `/laststand maps validate <id>` and `/laststand maps regenerate`. Restart or reload the server.
 
 The old flat config keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, `map-presets`) and the old `testmap`, `firstmap`, `subwaymap` and `wall` commands are no longer part of the current model/commands. Maps are the source of truth; `/laststand setup` is now the one-command bootstrap that creates the lobby, map worlds and configuration.
@@ -140,49 +141,54 @@ structure: warehouse
 world:
   name: laststand_warehouse
 bounds:
-  - min: [-50, 96, -82]
-    max: [50, 122, 82]
+  - min: [-42, 96, -66]
+    max: [42, 129, 66]
 objectives:
   core:
-    at: [0, 102, -68]
+    at: [0, 102, -58]
     reach: 1.8
-  ammo-box: { at: [3, 102, -68], yaw: 180 }
+  ammo-box: { at: [3, 102, -57], yaw: 180 }
 player-spawns:
   strategy: spread
   surface: { headroom: 2, max-rise: 4, max-drop: 6 }
   locations:
-    - at: [-3, 102, -65]
+    - at: [-4, 102, -53]
       yaw: 0
       pitch: 0
     # ... five more spawn points
 spawn-groups:
   - id: gate
-    locations: [[0, 100, 76]]
+    locations: [[0, 100, 62]]
     radius: 2
-    weight: 1
+    weight: 2
     no-build: true
     from-night: 1
     to-night: 99
     modifiers: [NONE, FOG, SWARM, CLIMBERS]
-    path: main
+    path: south
     surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  # west-dock -> west, east-dock -> east
 paths:
-  - id: main
+  - id: south
     advance-radius: 2.5
     waypoints:
-      - [0, 100, 72]
-      - [0, 100, 20]
+      - [0, 100, 58]
+      - [0, 100, 44]
+      # ... converges at [0, 100, -20] with the west and east paths
+      - [0, 100, -20]
       - [0, 100, -30]
-      - [0, 100, -58]
-      - [0, 102, -66]
+      - [0, 100, -44]
+      - [0, 101, -46]
+      - [0, 102, -48]
+      - [0, 102, -56]
 base:
-  no-build-pad: 5
+  no-build-pad: 6
 build:
   materials:
     OAK_PLANKS: 10
     COBBLESTONE: 18
     STONE_BRICKS: 24
-  max-height: 118
+  max-height: 112
 ```
 
 Field notes:
@@ -195,14 +201,14 @@ Field notes:
 - `build.materials` maps a block to its toughness/claw hits; `build.max-height` is the build ceiling.
 - `paths` (optional) declares named zombie routes: each entry has a unique `id`, a non-empty list of `waypoints` (`[x, y, z]`, all inside `bounds`) and an optional `advance-radius` (default `2.0`, must be positive). A zombie advances to the next waypoint once it comes within that radius (3D distance from the waypoint block centre).
 - `spawn-groups[].path` (optional) binds a spawn group to a declared path id (case-insensitive); referencing an unknown path is rejected when the map loads. Zombies from a bound group follow the waypoints in order and resume normal core attacks after the last one; groups without `path:` keep free pathfinding to the core.
-- `structure` (optional) names a built-in structure written into a freshly generated world; currently `warehouse` (large roofed hall, south gate, central aisle, shelving rows, ceiling lights, raised base platform with stairs). Omit it for the generic starter.
+- `structure` (optional) names a built-in structure written into a freshly generated world; currently `warehouse` (rundown rusty industrial hall with three breached entrances, converging approach lanes and a fortified survivor base). Omit it for the generic starter.
 - World source: `maps/<id>/world` or `maps/<id>/pristine.zip`. If neither exists, a generated void map with the generic starter (or the declared structure) is created; until you provide a pristine source, `/laststand maps regenerate` can only soft-reset (which re-acquires the arena chunk tickets). See [Map world generation](#map-world-generation) for starter bounds and regeneration rules.
 
 The old flat keys (`world`, `arena.min/max`, `core`, `spawns`, `blocks`, `player-spawn`, global `no-build`, `map-presets`) are not the map model; use `maps/<id>/map.yml`.
 
 ### Map world generation
 
-**Native Paper (default).** `world-provider: paper` requires no external world-management or void-generator plugin. A map with no `world/` directory or `pristine.zip` is generated as a bounded all-air void with the `THE_VOID` biome: no natural terrain, structures, features, mobs or vanilla spawn platform. Paper registers the native world as `NORMAL` with a custom chunk generator; that does not mean it is a vanilla overworld. The plugin then writes the map layout: maps with `structure: warehouse` get the deterministic warehouse hall (light-grey concrete floor across the bounds, grey concrete walls with a south gate, smooth-stone roof with sea-lantern lights, iron pillars, oak-plank shelving rows with barrel ends flanking a clear central aisle, and a raised polished-andesite base platform with north-facing stairs and a glowstone core block); any other map gets the generic starter: a flat stone floor across the bounds and a raised 9×9 stone-brick base platform at the core with a glowstone block on top. Every layout write is clipped to `map.yml`'s `bounds` and the world's height limits. Map `environment` time/weather settings still apply; vanilla sky/visual rendering is not disabled by the void generator.
+**Native Paper (default).** `world-provider: paper` requires no external world-management or void-generator plugin. A map with no `world/` directory or `pristine.zip` is generated as a bounded all-air void with the `THE_VOID` biome: no natural terrain, structures, features, mobs or vanilla spawn platform. Paper registers the native world as `NORMAL` with a custom chunk generator; that does not mean it is a vanilla overworld. The plugin then writes the map layout from a deterministic pure-Java `Blueprint` (`dev.laststand.map.Blueprint`) with full block-state strings, auto-connected fence/wall/pane/bar shapes and automated structural quality checks: maps with `structure: warehouse` get the rundown rusty industrial hall (weathered copper roof and siding, trusses, skylights, three entrances, concrete floor with seams/rust/puddles, pallet racks, dock platforms, rubble and the fortified survivor base); any other map gets the generic starter: a flat stone floor across the bounds and a raised 9×9 stone-brick base platform at the core with a glowstone block on top. Every layout write is clipped to `map.yml`'s `bounds` and the world's height limits. Map `environment` time/weather settings still apply; vanilla sky/visual rendering is not disabled by the void generator.
 
 **Prebuilt worlds.** Put your existing world in `maps/<id>/world` or archive it as `maps/<id>/pristine.zip` (a single top-level folder is unwrapped). Existing terrain is copied/imported without regenerating it; generator and biome settings are not changed. Only worlds marked as generated by Last Stand get automatic `THE_VOID` generation for new chunks. A prebuilt snapshot is never marked generated. When both a folder and archive exist the folder wins. Paper stores freshly created worlds in the primary level's `dimensions/minecraft/<world-name>` folder; a legacy server-root folder is used when it is the existing map folder. A running map's actual reported folder is always used.
 
