@@ -77,4 +77,63 @@ class MapObjectiveTest {
                     reach: 0
                 """));
     }
+
+    @Test void defaultRolesFirstCoreRestSecondary() {
+        List<Objective> objectives = parse("""
+                objectives:
+                  - id: core
+                    at: [0, 100, 10]
+                  - id: gen
+                    at: [4, 100, 4]
+                """);
+        assertEquals(Objective.Role.CORE, objectives.get(0).role());
+        assertEquals(Objective.Role.SECONDARY, objectives.get(1).role());
+        assertTrue(objectives.get(0).isRequired());
+        assertTrue(objectives.get(1).isRequired());
+    }
+
+    @Test void parsesExplicitRolesAndHealth() {
+        List<Objective> objectives = parse("""
+                objectives:
+                  - id: core
+                    at: [0, 100, 10]
+                    role: core
+                    health: 1500
+                  - id: relay
+                    at: [4, 100, 4]
+                    role: secondary
+                    health: 400
+                  - id: showpiece
+                    at: [-8, 100, 4]
+                    role: optional
+                """);
+        assertEquals(Objective.Role.CORE, objectives.get(0).role());
+        assertEquals(1500, objectives.get(0).health());
+        assertEquals(Objective.Role.SECONDARY, objectives.get(1).role());
+        assertEquals(400, objectives.get(1).health());
+        assertEquals(Objective.Role.OPTIONAL, objectives.get(2).role());
+        assertEquals(-1, objectives.get(2).health());
+        assertFalse(objectives.get(2).isRequired());
+    }
+
+    @Test void rejectsUnknownRoleAndNonPositiveHealth() {
+        assertThrows(IllegalArgumentException.class, () -> parse("""
+                objectives:
+                  - id: core
+                    at: [0, 100, 10]
+                    role: turret
+                """));
+        assertThrows(IllegalArgumentException.class, () -> parse("""
+                objectives:
+                  - id: core
+                    at: [0, 100, 10]
+                    health: 0
+                """));
+        assertThrows(IllegalArgumentException.class, () -> parse("""
+                objectives:
+                  - id: core
+                    at: [0, 100, 10]
+                    health: -2
+                """));
+    }
 }

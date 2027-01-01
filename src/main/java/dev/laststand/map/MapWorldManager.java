@@ -34,6 +34,21 @@ public final class MapWorldManager implements MapWorldProvider {
     @Override
     public String name() { return "paper"; }
 
+    /** Copies/unzips the pristine source into the folder {@link #ensureWorld} would install into. */
+    @Override
+    public void stagePristine(MapDefinition def) throws IOException {
+        String name = def.worldName();
+        Path container = MapWorldSupport.container();
+        Path resolved = MapWorldSupport.resolveFolder(null, MapWorldSupport.levelDirectory(), container, name);
+        if (MapWorldSupport.looksLikeWorld(resolved)) return; // ensureWorld will reuse or ownership-check it
+        Path preferred = MapWorldSupport.worldFolder(MapWorldSupport.levelDirectory(), container, name);
+        try {
+            MapWorldSupport.installFresh(catalog, def, preferred);
+        } catch (IOException e) {
+            throw new IOException("Failed to install pristine world for map " + def.id() + ": " + e.getMessage(), e);
+        }
+    }
+
     /** Ensures the world for this map is loaded. Installs pristine source or creates a void world only when absent. */
     @Override
     public World ensureWorld(MapDefinition def) {

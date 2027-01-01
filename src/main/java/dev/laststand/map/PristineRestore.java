@@ -2,6 +2,7 @@ package dev.laststand.map;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
@@ -134,9 +135,11 @@ public final class PristineRestore {
                     deleteTree(broken); // only remove clearly invalid leftover
                 }
             }
+            final Path brokenTarget = broken;
             if (Files.exists(live)) {
                 try {
-                    Files.move(live, broken, StandardCopyOption.ATOMIC_MOVE);
+                    withFileLockRetry("move " + live + " -> " + brokenTarget,
+                            () -> Files.move(live, brokenTarget, StandardCopyOption.ATOMIC_MOVE));
                 } catch (IOException e) {
                     deleteTree(live); // best effort; backup still intact
                 }
@@ -182,9 +185,43 @@ public final class PristineRestore {
                 || Files.isRegularFile(dir.resolve("paper-world.yml"));
     }
 
+    /** Backoff in ms between file-lock retries; test seam allows shrinking the delays. */
+    static long[] RETRY_BACKOFF_MS = {50, 200, 500};
+
+    @FunctionalInterface
+    interface IoCall<T> {
+        T run() throws IOException;
+    }
+
+    /**
+     * Runs a filesystem operation, retrying with backoff while the OS keeps the file locked
+     * ({@link java.nio.file.AccessDeniedException} and other {@link FileSystemException}
+     * subclasses, typically a Windows virus scanner or a late chunk-flush handle). The last
+     * error is rethrown once the retries are exhausted or the thread is interrupted.
+     */
+    static <T> T withFileLockRetry(String description, IoCall<T> call) throws IOException {
+        IOException last = null;
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return call.run();
+            } catch (FileSystemException e) {
+                last = e;
+                if (attempt >= RETRY_BACKOFF_MS.length) break;
+                try {
+                    Thread.sleep(RETRY_BACKOFF_MS[attempt]);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        throw last;
+    }
+
     private static void moveTree(Path src, Path dst) throws IOException {
         try {
-            Files.move(src, dst, StandardCopyOption.ATOMIC_MOVE);
+            withFileLockRetry("move " + src + " -> " + dst,
+                    () -> Files.move(src, dst, StandardCopyOption.ATOMIC_MOVE));
             return;
         } catch (IOException ignored) {
             // cross-volume or filesystem without atomic directory move
@@ -215,7 +252,7 @@ public final class PristineRestore {
         if (path == null || !Files.exists(path)) return;
         try (var walk = Files.walk(path)) {
             for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(p);
+                withFileLockRetry("delete " + p, () -> Files.deleteIfExists(p));
             }
         }
     }

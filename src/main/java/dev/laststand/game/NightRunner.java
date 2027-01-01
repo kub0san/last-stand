@@ -106,7 +106,7 @@ final class NightRunner {
 
     /** Advances the assault/spawn/cull simulation; returns the match event when the night ends. */
     Match.Event tick() {
-        if (director == null || director.nightComplete() || !match.coreObjectiveHealth().isAlive()) {
+        if (director == null || director.nightComplete() || !match.coreAlive()) {
             return Match.Event.NONE;
         }
         if (assaultBreakLeft > 0) {
@@ -122,7 +122,7 @@ final class NightRunner {
         spawnPending();
         if (assaultBreakLeft == 0) cullStragglers();
 
-        if (director.groupComplete() && assaultBreakLeft == 0 && match.coreObjectiveHealth().isAlive()) {
+        if (director.groupComplete() && assaultBreakLeft == 0 && match.coreAlive()) {
             if (director.currentAssault() < director.groupCount()) {
                 nextAssaultOrBreak();
             } else {

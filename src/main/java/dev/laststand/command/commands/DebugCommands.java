@@ -126,9 +126,11 @@ public final class DebugCommands {
                         ctx.info("Map already active: " + id);
                         return;
                     }
-                    String result = d.lifecycle().activate(id);
-                    if (MapCommands.isSelectSuccess(result)) ctx.success(result);
-                    else ctx.error(result);
+                    String ack = d.lifecycle().activate(id, result -> {
+                        if (MapCommands.isSelectSuccess(result)) ctx.success(result);
+                        else ctx.error(result);
+                    });
+                    if (ack != null) ctx.info(ack);
                 })
                 .build();
     }

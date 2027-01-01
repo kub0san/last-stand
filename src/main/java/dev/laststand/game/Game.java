@@ -43,6 +43,9 @@ import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.weapon.HitscanGun;
 import dev.laststand.weapon.Gun;
 import dev.laststand.zombie.*;
+import dev.laststand.core.SimpleObjectiveHealth;
+import dev.laststand.map.MapDefinition;
+import dev.laststand.map.Objective;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.ToDoubleFunction;
@@ -83,7 +86,7 @@ public final class Game implements ZombieHooks {
     private int interAssaultBreakSeconds;
     private int nightStartedAt;
     private final Random random = new Random();
-    private BukkitTask task, skyTask, dawnClearTask;
+    private BukkitTask task, skyTask, dawnClearTask, ambientTask;
     private int bossesLeft, endingIn;
     private boolean dryRun;
     private Modifier modifier = Modifier.NONE;
@@ -106,6 +109,8 @@ public final class Game implements ZombieHooks {
     private UtilityService utilities;
     private BandageHandler bandages;
     private boolean packAvailable = true;
+    /** Gameplay behavior for the map's declared interactive objects (#48). */
+    private final MapObjectSystems mapObjects = new MapObjectSystems(this);
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store,
                 AdvancementPacketSender advancementPackets, FogVisuals fogVisuals, LobbyService lobby) {
@@ -259,6 +264,12 @@ public final class Game implements ZombieHooks {
 
     public Match match() { return match; }
     Arena arena() { return arena; }
+
+    /** Package-private: map object interactions gate on a running match (#48). */
+    boolean matchRunning() { return match.running(); }
+
+    /** Public: map object systems for listener registration (#48). */
+    public MapObjectSystems mapObjects() { return mapObjects; }
     Participant participant(Player p) { return players.get(p.getUniqueId()); }
 
     public void openAdvancements(Player player) { advancements.open(player); }
@@ -488,6 +499,8 @@ public final class Game implements ZombieHooks {
         // Map-defined base health (map.yml base:) overrides the configured default for this match.
         var base = arena.definition().base();
         if (base.hasHealthOverride()) match.setShopMax(base.health());
+        registerMapObjectives();
+        mapObjects.reset();
         match.start();
         ready.clear();
         sessionKills.clear();
@@ -512,9 +525,37 @@ public final class Game implements ZombieHooks {
         // double-tick alongside the new one (#155).
         if (task != null) task.cancel();
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::second, 20, 20);
+        if (ambientTask != null) ambientTask.cancel();
+        ambientTask = new AmbientSoundTask(this).runTaskTimer(plugin, 100, 100);
         announce("Night 1 is coming", "Build your defenses");
         hud.update(state());
         return "Match started";
+    }
+
+    /**
+     * Registers the map's non-shop objectives with the match registry (#51). OPTIONAL
+     * objectives are authoring/preview only and never register. Health comes from the
+     * map's {@code health:} value, or the shop max when omitted. Cleared first so a new
+     * match (possibly on a different map) never inherits the previous match's registry.
+     */
+    private void registerMapObjectives() {
+        match.clearObjectives();
+        List<Objective> objectives = arena.definition().objectives();
+        int shopMax = match.shopMax();
+        for (int i = 1; i < objectives.size(); i++) {
+            Objective o = objectives.get(i);
+            if (o.role() == Objective.Role.OPTIONAL) continue;
+            match.addObjectiveHealth(o.id(), toEntryRole(o.role()),
+                    new SimpleObjectiveHealth(o.health() > 0 ? o.health() : shopMax));
+        }
+    }
+
+    private static Match.ObjectiveEntry.Role toEntryRole(Objective.Role role) {
+        return switch (role) {
+            case CORE -> Match.ObjectiveEntry.Role.CORE;
+            case SECONDARY -> Match.ObjectiveEntry.Role.SECONDARY;
+            case OPTIONAL -> Match.ObjectiveEntry.Role.OPTIONAL;
+        };
     }
 
     private void enter(Participant p) {
@@ -536,6 +577,11 @@ public final class Game implements ZombieHooks {
                 task.cancel();
                 task = null;
             }
+            if (ambientTask != null) {
+                ambientTask.cancel();
+                ambientTask = null;
+            }
+            mapObjects.reset();
             cancelFades();
             try {
                 players.values().forEach(p -> closeShop(p.player));
@@ -1219,7 +1265,7 @@ public final class Game implements ZombieHooks {
                 readyCount(), standingCount(),
                 modifier == Modifier.NONE ? "" : modifier.title,
                 zombies.alive().size(), match.shop(), match.shopMax(),
-                night.currentAssault(), night.totalAssaults(), downed);
+                night.currentAssault(), night.totalAssaults(), downed, match.objectiveLines());
     }
 
     /** Boss HP lives on each boss's nameplate, never on the shared bar. */
@@ -1328,6 +1374,46 @@ public final class Game implements ZombieHooks {
 
     @Override
     public void hitShop(int multiplier) { match.damageShop(shopHit * multiplier); }
+
+    @Override
+    public void hitObjective(String objectiveId, int multiplier) {
+        Objective shopObj = arena.definition().objectives().get(0);
+        if (shopObj != null && shopObj.id().equalsIgnoreCase(objectiveId)) {
+            hitShop(multiplier);
+            return;
+        }
+        match.damageObjective(objectiveId, shopHit * multiplier);
+    }
+
+    /**
+     * Nearest alive required objective from a zombie's position (issue #51); the shop
+     * (objective 0) is a candidate like any registered CORE/SECONDARY objective. Null
+     * when the match is not running — zombies then fall back to the legacy arena core.
+     */
+    @Override
+    public ObjectiveTarget objectiveTarget(Location from) {
+        if (!match.running()) return null;
+        ObjectiveTarget best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (Objective o : arena.definition().objectives()) {
+            if (!o.isRequired()) continue;
+            boolean alive;
+            if (o == arena.definition().objectives().get(0)) {
+                alive = match.coreObjectiveHealth().isAlive(); // shop-backed core
+            } else {
+                dev.laststand.core.ObjectiveHealth h = match.objectiveHealth(o.id());
+                alive = h != null && h.isAlive();
+            }
+            if (!alive) continue;
+            Location at = arena.center(o.at());
+            double dist = from.distanceSquared(at);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = new ObjectiveTarget(o.id(), at, o.reach());
+            }
+        }
+        return best;
+    }
 
     @Override
     public void forget(Zombie zombie) { zombies.forget(zombie); }

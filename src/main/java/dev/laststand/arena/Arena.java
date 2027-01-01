@@ -4,6 +4,7 @@ import dev.laststand.core.*;
 import dev.laststand.core.SpawnAnimation;
 import dev.laststand.map.MapDefinition;
 import dev.laststand.map.MapDefinition.SpawnSurface;
+import dev.laststand.map.MapObjectRegistry;
 import dev.laststand.map.SpawnGroup;
 import java.util.*;
 import org.bukkit.Location;
@@ -17,6 +18,7 @@ public final class Arena {
     private World world;
     private MapDefinition def;
     private BuildRules rules;
+    private MapObjectRegistry objects = new MapObjectRegistry(List.of());
     private final PlacedBlocks placed = new PlacedBlocks();
     /** Pre-bypass block states keyed by position, restored by removePlaced()/soft reset. */
     private final Map<BlockPos, BlockData> bypassRestore = new LinkedHashMap<>();
@@ -31,6 +33,7 @@ public final class Arena {
         Set<String> names = new HashSet<>();
         def.buildMaterials().keySet().forEach(m -> names.add(m.name()));
         this.rules = new BuildRules(def.bounds(), def.noBuild(), Set.copyOf(names), def.maxHeight());
+        this.objects = new MapObjectRegistry(def.objects()); // rebuilt per bind: map-scoped (#48)
         this.placed.clear(); // map-scoped: never carry placed blocks across maps
         this.bypassRestore.clear();
     }
@@ -41,6 +44,8 @@ public final class Arena {
     public MapDefinition definition() { return def; }
     public BuildRules rules() { return rules; }
     public PlacedBlocks placed() { return placed; }
+    /** Runtime lookup index over the bound map's declared interactive objects (#48). */
+    public MapObjectRegistry objects() { return objects; }
 
     public List<BlockPos> spawns() {
         List<BlockPos> out = new ArrayList<>();

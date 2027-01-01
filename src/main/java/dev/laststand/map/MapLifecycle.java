@@ -15,10 +15,12 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -35,10 +37,25 @@ public final class MapLifecycle {
     private final AdvancementLockout lockout;
     private final BuildPieces buildPieces;
     private final LobbyService lobby;
+    /** Runs pure filesystem staging work off the server thread; injectable for tests. */
+    private final Executor fsExecutor;
+    /** Runs Bukkit API work on the server main thread; injectable for tests. */
+    private final Executor mainExecutor;
+    /** Guards one map activation/regeneration at a time without holding a monitor across async hops. */
+    private final AtomicBoolean operationInFlight = new AtomicBoolean();
 
     public MapLifecycle(JavaPlugin plugin, Arena arena, ZombieSpawner zombies, Game game, StateStore store,
                         MapRegistry registry, MapWorldProvider worlds, AdvancementLockout lockout,
                         BuildPieces buildPieces, LobbyService lobby) {
+        this(plugin, arena, zombies, game, store, registry, worlds, lockout, buildPieces, lobby,
+                task -> Bukkit.getScheduler().runTaskAsynchronously(plugin, task),
+                task -> Bukkit.getScheduler().runTask(plugin, task));
+    }
+
+    /** Test/alternative-scheduler constructor: {@code fsExecutor} must run work off the main thread. */
+    public MapLifecycle(JavaPlugin plugin, Arena arena, ZombieSpawner zombies, Game game, StateStore store,
+                        MapRegistry registry, MapWorldProvider worlds, AdvancementLockout lockout,
+                        BuildPieces buildPieces, LobbyService lobby, Executor fsExecutor, Executor mainExecutor) {
         this.plugin = plugin;
         this.arena = arena;
         this.zombies = zombies;
@@ -49,35 +66,85 @@ public final class MapLifecycle {
         this.lockout = lockout;
         this.buildPieces = buildPieces;
         this.lobby = lobby;
+        this.fsExecutor = fsExecutor;
+        this.mainExecutor = mainExecutor;
     }
 
-    public synchronized String activate(String requestedId) {
-        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
-        MapDefinition next = registry.get(requestedId);
-        if (next == null) return "Unknown map: " + requestedId;
-        if (lobby.isLobbyWorld(next.worldName())) return "Lobby world cannot be activated as an arena map";
+    /** Whether a map activation/regeneration is currently running in the background. */
+    public boolean isMapOperationInProgress() { return operationInFlight.get(); }
 
+    /**
+     * Activates a map without running filesystem staging on the server thread (#132).
+     * Validation runs synchronously; when validation rejects the request its message is
+     * delivered through {@code callback} immediately (on the current main thread) and the
+     * return value is {@code null}. Otherwise the pristine-source staging runs on the
+     * filesystem executor, everything Bukkit-facing (world creation, evacuation, teardown,
+     * rebinds, config persist) runs on the main thread, and the final result string is
+     * delivered through {@code callback} on the main thread. Returns an immediate
+     * acknowledgement to send now, or {@code null} when the callback already reported the
+     * outcome synchronously.
+     */
+    public String activate(String requestedId, Consumer<String> callback) {
+        if (!operationInFlight.compareAndSet(false, true)) {
+            return "Map switch already in progress; wait for it to finish";
+        }
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) {
+            return reportNow(callback, "Stop the match first");
+        }
+        MapDefinition next = registry.get(requestedId);
+        if (next == null) return reportNow(callback, "Unknown map: " + requestedId);
+        if (lobby.isLobbyWorld(next.worldName())) {
+            return reportNow(callback, "Lobby world cannot be activated as an arena map");
+        }
         MapDefinition oldDef = arena.definition();
         World oldWorld = arena.world();
         if (oldDef.id().equals(next.id()) && oldWorld != null && oldWorld.equals(Bukkit.getWorld(next.worldName()))) {
-            return "Map already active: " + next.id();
+            return reportNow(callback, "Map already active: " + next.id());
         }
 
-        // Preparation (no active runtime mutated yet).
+        fsExecutor.execute(() -> {
+            long stagingStart = System.currentTimeMillis();
+            try {
+                worlds.stagePristine(next);
+            } catch (Exception e) {
+                plugin.getLogger().warning("Could not stage world source for map " + next.id()
+                        + ": " + e.getMessage());
+                mainExecutor.execute(() -> {
+                    report(callback, "Could not activate " + next.id() + ": " + e.getMessage());
+                });
+                return;
+            }
+            stageLog("activate " + next.id(), "stage-pristine-source", stagingStart);
+            mainExecutor.execute(() -> finishActivation(next, oldDef, oldWorld, callback));
+        });
+        return "Map switch to " + next.id() + " started; a follow-up message reports the result";
+    }
+
+    /** Main-thread continuation of {@link #activate}: world creation, evacuation, teardown, commit. */
+    private void finishActivation(MapDefinition next, MapDefinition oldDef, World oldWorld, Consumer<String> callback) {
         World nextWorld;
         Location destination;
         try {
+            long createStart = System.currentTimeMillis();
             nextWorld = worlds.ensureWorld(next);
             destination = worlds.resolvePlayerSpawn(next, nextWorld);
+            stageLog("activate " + next.id(), "world-create", createStart);
         } catch (Exception e) {
-            return "Could not activate " + next.id() + ": " + e.getMessage();
+            report(callback, "Could not activate " + next.id() + ": " + e.getMessage());
+            return;
         }
 
+        long evacStart = System.currentTimeMillis();
         EvacResult evac = evacuate(new ArrayList<>(oldWorld.getPlayers()), destination);
-        if (!evac.ok()) return "Map switch aborted: " + evac.error() + " (old map intact)";
+        stageLog("activate " + next.id(), "evacuate", evacStart);
+        if (!evac.ok()) {
+            report(callback, "Map switch aborted: " + evac.error() + " (old map intact)");
+            return;
+        }
 
         // Destructive teardown only after evacuation succeeded.
         try {
+            long teardownStart = System.currentTimeMillis();
             teardownRuntime(oldWorld);
             // Sweep loot/entity debris before unloading with save=true: otherwise dropped items
             // reappear (frozen until chunk load) the next time this map is activated (#192).
@@ -101,6 +168,7 @@ public final class MapLifecycle {
                 plugin.getConfig().set("active-map", oldActive);
                 throw saveErr;
             }
+            stageLog("activate " + next.id(), "teardown+rebind+commit", teardownStart);
         } catch (Exception e) {
             // Teardown already happened; full old runtime (match/zombies/placed blocks) cannot be restored.
             String recovery = "";
@@ -120,10 +188,12 @@ public final class MapLifecycle {
             } catch (Exception rebindErr) {
                 recovery = " Runtime rebind also failed: " + rebindErr.getMessage();
             }
-            return "Map switch failed after evacuation: " + e.getMessage()
-                    + ". Players were moved to " + nextWorld.getName() + "." + recovery;
+            report(callback, "Map switch failed after evacuation: " + e.getMessage()
+                    + ". Players were moved to " + nextWorld.getName() + "." + recovery);
+            return;
         }
 
+        long unloadStart = System.currentTimeMillis();
         if (oldWorld != null && !oldWorld.equals(nextWorld) && !worlds.isProtected(oldWorld.getName())) {
             try {
                 worlds.unloadWorld(oldWorld, true);
@@ -132,7 +202,8 @@ public final class MapLifecycle {
                         + nextWorld.getName() + ": " + unloadError.getMessage());
             }
         }
-        return "Active map: " + next.id() + " (world " + nextWorld.getName() + ")";
+        stageLog("activate " + next.id(), "unload-old-world", unloadStart);
+        report(callback, "Active map: " + next.id() + " (world " + nextWorld.getName() + ")");
     }
 
     public synchronized String reloadDefinitions() {
@@ -165,34 +236,72 @@ public final class MapLifecycle {
                 + " (resource-pack/model hosting changes still need a restart). Active runtime map: " + current;
     }
 
-    /** Restores active map to pristine source when available; otherwise performs soft reset. */
-    public synchronized String regenerateActive() {
-        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
+    /**
+     * Restores active map to pristine source when available; otherwise performs soft reset.
+     * Runs as a three-phase choreography off the server thread (#132): MAIN (evacuate, flush,
+     * unload) → filesystem executor ({@link MapWorldProvider#restoreFromPristine}, pure FS) →
+     * MAIN (world creation, rebinds, commit). The soft reset path needs no filesystem work and
+     * completes synchronously. Validation rejects are delivered through {@code callback}
+     * immediately; otherwise the final result is delivered through {@code callback} on the main
+     * thread and the return value is an immediate acknowledgement, or {@code null} when the
+     * callback already reported the outcome synchronously.
+     */
+    public String regenerateActive(Consumer<String> callback) {
+        if (!operationInFlight.compareAndSet(false, true)) {
+            return "Map regeneration already in progress; wait for it to finish";
+        }
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) {
+            return reportNow(callback, "Stop the match first");
+        }
         MapDefinition def = arena.definition();
-        World oldWorld = arena.world();
 
         if (!worlds.hasPristine(def)) {
-            teardownRuntime(oldWorld);
-            sweepEntities(oldWorld, def);
+            teardownRuntime(arena.world());
+            sweepEntities(arena.world(), def);
             // Soft reset keeps the same world/placed objects, so the flush stays bound; the
             // chunk tickets were released by teardownRuntime and must be re-acquired.
             arena.holdChunks(plugin);
-            return "Soft reset complete (no pristine world source found for " + def.id() + "; add maps/" + def.id() + "/world or pristine.zip for full restoration)";
+            return reportNow(callback, "Soft reset complete (no pristine world source found for " + def.id()
+                    + "; add maps/" + def.id() + "/world or pristine.zip for full restoration)");
         }
 
         Location evac;
         try {
             evac = lobby.spawn();
         } catch (IllegalStateException e) {
-            return "Regeneration aborted: configured lobby world is not loaded";
+            return reportNow(callback, "Regeneration aborted: configured lobby world is not loaded");
         }
         World lobbyWorld = evac.getWorld();
-        if (lobbyWorld.equals(oldWorld)) return "Regeneration aborted: lobby world cannot be the active map world";
+        World oldWorld = arena.world();
+        if (lobbyWorld.equals(oldWorld)) {
+            return reportNow(callback, "Regeneration aborted: lobby world cannot be the active map world");
+        }
 
-        EvacResult evacResult = evacuate(new ArrayList<>(oldWorld.getPlayers()), evac);
-        if (!evacResult.ok()) return "Regeneration aborted: " + evacResult.error() + " (old map intact)";
+        mainExecutor.execute(() -> {
+            RegenerationContext state = beginRegeneration(def, oldWorld, evac, callback);
+            if (state == null) return; // failed before any disk mutation; callback already reported
+            fsExecutor.execute(() -> restorePristine(def, state, callback));
+        });
+        return "Regeneration of map " + def.id() + " started; a follow-up message reports the result";
+    }
+
+    /**
+     * Main phase 1: evacuate players, flush state, unload the world, snapshot the placed-block
+     * record and clear in-memory runtime. Returns the context for the async phases, or
+     * {@code null} after reporting an abort (old map intact).
+     */
+    private RegenerationContext beginRegeneration(MapDefinition def, World oldWorld, Location evacDestination,
+                                                  Consumer<String> callback) {
+        long evacStart = System.currentTimeMillis();
+        EvacResult evacResult = evacuate(new ArrayList<>(oldWorld.getPlayers()), evacDestination);
+        stageLog("regenerate " + def.id(), "evacuate", evacStart);
+        if (!evacResult.ok()) {
+            report(callback, "Regeneration aborted: " + evacResult.error() + " (old map intact)");
+            return null;
+        }
 
         // Unload before mutating runtime state. If unload fails, keep runtime intact.
+        long unloadStart = System.currentTimeMillis();
         store.flush(oldWorld, arena.placed()); // disk snapshot only
         arena.releaseChunks(plugin);
         String name = oldWorld.getName();
@@ -200,21 +309,69 @@ public final class MapLifecycle {
             worlds.unloadWorld(oldWorld, false);
         } catch (Exception unloadError) {
             arena.holdChunks(plugin);
-            return "Could not unload world " + name + " for regeneration (old map intact)";
+            report(callback, "Could not unload world " + name + " for regeneration (old map intact)");
+            return null;
         }
+        stageLog("regenerate " + def.id(), "flush+unload", unloadStart);
 
         // World is unloaded: clear in-memory runtime only (no world block operations).
         // Snapshot the placed-block record first: on a failed restore the old world still has
         // those blocks, so we must rebind with them tracked rather than erasing the evidence (#165).
         java.util.List<dev.laststand.core.BlockPos> placedBefore = arena.placed().all();
         clearRuntimeMemory();
+        return new RegenerationContext(evacDestination.getWorld().getName(), placedBefore);
+    }
 
+    /**
+     * Async phase: the pristine restore transaction (stage/copy/unzip/move/backup/promote), pure
+     * filesystem work. Refusals hop straight back to main (nothing on disk changed); other
+     * failures roll back on this executor before the main-thread runtime restore.
+     */
+    private void restorePristine(MapDefinition def, RegenerationContext state, Consumer<String> callback) {
+        long restoreStart = System.currentTimeMillis();
         try {
             worlds.restoreFromPristine(def);
+        } catch (PristineRestore.RestoreRefusedException refused) {
+            // Nothing on disk was modified: the old world is intact, so rebind runtime to it.
+            mainExecutor.execute(() -> finishRefusedRegeneration(def, state, refused, callback));
+            return;
+        } catch (Exception e) {
+            runRollbackThenReport(def, state, e.getMessage(), callback);
+            return;
+        }
+        stageLog("regenerate " + def.id(), "stage/copy/promote", restoreStart);
+        mainExecutor.execute(() -> finishRegeneration(def, state, callback));
+    }
+
+    /** Runs {@link MapWorldProvider#rollbackRestore} (pure FS) on this executor, then hops to main to report. */
+    private void runRollbackThenReport(MapDefinition def, RegenerationContext state, String detail,
+                                       Consumer<String> callback) {
+        long rollbackStart = System.currentTimeMillis();
+        String rollbackError = null;
+        try {
+            worlds.rollbackRestore(def);
+        } catch (Exception rb) {
+            rollbackError = rb.getMessage();
+        }
+        if (rollbackError == null) {
+            stageLog("regenerate " + def.id(), "rollback", rollbackStart);
+        } else {
+            plugin.getLogger().severe("Regeneration rollback failed for " + def.id() + ": " + rollbackError);
+        }
+        String rollbackDetail = rollbackError;
+        mainExecutor.execute(() -> finishRolledBackRegeneration(def, state, detail, rollbackDetail, callback));
+    }
+
+    /** Main phase 3 after a successful restore: world creation, rebinds and backup commit. */
+    private void finishRegeneration(MapDefinition def, RegenerationContext state, Consumer<String> callback) {
+        try {
+            long createStart = System.currentTimeMillis();
             World restored = worlds.ensureWorld(def);
             if (!worlds.hasSafePlayerSpawn(def, restored)) {
                 throw new IllegalStateException("restored world has no safe surface for one of the configured player spawns near " + def.playerSpawn());
             }
+            stageLog("regenerate " + def.id(), "world-create", createStart);
+            long rebindStart = System.currentTimeMillis();
             arena.bind(def, restored);
             arena.holdChunks(plugin);
             store.rebind(plugin, restored, arena.placed());
@@ -224,38 +381,48 @@ public final class MapLifecycle {
                 throw new IOException("Could not clear stale leftover-block record for " + restored.getName());
             }
             lockout.rebind(restored);
+            stageLog("regenerate " + def.id(), "rebind", rebindStart);
+            long commitStart = System.currentTimeMillis();
             worlds.commitRestore(def); // delete backup only after successful load/rebind (best effort)
-            return "Regenerated map " + def.id() + " from pristine source (players were evacuated to " + lobbyWorld.getName() + ")";
-        } catch (PristineRestore.RestoreRefusedException refused) {
-            // Nothing on disk was modified: the old world is intact, so rebind runtime to it.
-            try {
-                restoreOldRuntime(def, placedBefore);
-                return "Regeneration refused: " + refused.getMessage()
-                        + " Players were evacuated to " + lobbyWorld.getName()
-                        + "; the old map is active again.";
-            } catch (Exception restoreErr) {
-                plugin.getLogger().severe("Runtime restore failed after refused regeneration for "
-                        + def.id() + ": " + restoreErr.getMessage());
-                return "Regeneration refused and runtime restore failed: " + refused.getMessage()
-                        + " / runtime: " + restoreErr.getMessage();
-            }
+            stageLog("regenerate " + def.id(), "commit", commitStart);
+            report(callback, "Regenerated map " + def.id() + " from pristine source (players were evacuated to "
+                    + state.lobbyWorldName() + ")");
         } catch (Exception e) {
-            String detail = e.getMessage();
-            try {
-                worlds.rollbackRestore(def);
-            } catch (Exception rb) {
-                plugin.getLogger().severe("Regeneration rollback failed for " + def.id() + ": " + rb.getMessage());
-                return "Regeneration failed and filesystem rollback failed: " + detail
-                        + " / rollback: " + rb.getMessage() + " (backup kept at " + def.worldName() + ".restore_bak)";
-            }
-            try {
-                restoreOldRuntime(def, placedBefore);
-                return "Regeneration failed, rolled back to previous world: " + detail;
-            } catch (Exception restoreErr) {
-                plugin.getLogger().severe("Runtime restore failed after rollback for " + def.id() + ": " + restoreErr.getMessage());
-                return "Regeneration failed; filesystem rolled back but runtime restore failed: " + detail
-                        + " / runtime: " + restoreErr.getMessage();
-            }
+            runRollbackThenReport(def, state, e.getMessage(), callback);
+        }
+    }
+
+    /** Main-thread continuation after a refused restore: rebind the intact old world. */
+    private void finishRefusedRegeneration(MapDefinition def, RegenerationContext state,
+                                           PristineRestore.RestoreRefusedException refused, Consumer<String> callback) {
+        try {
+            restoreOldRuntime(def, state.placedBefore());
+            report(callback, "Regeneration refused: " + refused.getMessage()
+                    + " Players were evacuated to " + state.lobbyWorldName()
+                    + "; the old map is active again.");
+        } catch (Exception restoreErr) {
+            plugin.getLogger().severe("Runtime restore failed after refused regeneration for "
+                    + def.id() + ": " + restoreErr.getMessage());
+            report(callback, "Regeneration refused and runtime restore failed: " + refused.getMessage()
+                    + " / runtime: " + restoreErr.getMessage());
+        }
+    }
+
+    /** Main-thread continuation after a failed-and-rolled-back restore: rebind the old world. */
+    private void finishRolledBackRegeneration(MapDefinition def, RegenerationContext state, String detail,
+                                              String rollbackError, Consumer<String> callback) {
+        if (rollbackError != null) {
+            report(callback, "Regeneration failed and filesystem rollback failed: " + detail
+                    + " / rollback: " + rollbackError + " (backup kept at " + def.worldName() + ".restore_bak)");
+            return;
+        }
+        try {
+            restoreOldRuntime(def, state.placedBefore());
+            report(callback, "Regeneration failed, rolled back to previous world: " + detail);
+        } catch (Exception restoreErr) {
+            plugin.getLogger().severe("Runtime restore failed after rollback for " + def.id() + ": " + restoreErr.getMessage());
+            report(callback, "Regeneration failed; filesystem rolled back but runtime restore failed: " + detail
+                    + " / runtime: " + restoreErr.getMessage());
         }
     }
 
@@ -413,5 +580,32 @@ public final class MapLifecycle {
     private record EvacResult(boolean ok, String error) {
         static EvacResult success() { return new EvacResult(true, null); }
         static EvacResult fail(String error) { return new EvacResult(false, error); }
+    }
+
+    /** State captured on the main thread before the async pristine-restore phases run. */
+    private record RegenerationContext(String lobbyWorldName,
+                                       java.util.List<dev.laststand.core.BlockPos> placedBefore) {}
+
+    /**
+     * Delivers a synchronous outcome: releases the in-flight flag and reports the message
+     * through {@code callback} on the current (main) thread. Returns {@code null} so callers
+     * can return it as "no immediate acknowledgement" to the command layer.
+     */
+    private String reportNow(Consumer<String> callback, String message) {
+        operationInFlight.set(false);
+        callback.accept(message);
+        return null;
+    }
+
+    /** Terminal async outcome: releases the in-flight flag on the thread that finished the operation. */
+    private void report(Consumer<String> callback, String message) {
+        operationInFlight.set(false);
+        callback.accept(message);
+    }
+
+    /** Logs the elapsed milliseconds of one named choreography stage (watchdog diagnosis, #132). */
+    private void stageLog(String operation, String stage, long stageStartMs) {
+        plugin.getLogger().info(operation + " stage '" + stage + "' took "
+                + (System.currentTimeMillis() - stageStartMs) + " ms");
     }
 }

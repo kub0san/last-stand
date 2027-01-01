@@ -309,6 +309,70 @@ class MatchTest {
         assertThrows(IllegalArgumentException.class, () -> m.addObjectiveHealth(null, new SimpleHealth(10)));
     }
 
+    @Test
+    void defeatRequiresEveryCoreObjectiveDestroyed() {
+        Match m = match(15, 60, 100);
+        m.addObjectiveHealth("relay_core", Match.ObjectiveEntry.Role.CORE, new SimpleHealth(50));
+        m.start();
+        tick(m, 60); // NIGHT
+        m.damageShop(1000); // shop destroyed
+        assertFalse(m.coreObjectiveHealth().isAlive());
+        assertTrue(m.coreAlive(), "a registered CORE objective keeps the match alive (#51)");
+        assertEquals(Match.Event.NONE, m.second());
+        m.objectiveHealth("relay_core").damage(50);
+        assertFalse(m.coreAlive());
+        assertEquals(Match.Event.LOST, m.second());
+        assertEquals(Match.Outcome.DEFEAT, m.outcome());
+    }
+
+    @Test
+    void optionalObjectivesNeverGateVictory() {
+        Match m = match(1, 1, 100);
+        m.addObjectiveHealth("showpiece", Match.ObjectiveEntry.Role.OPTIONAL, new SimpleHealth(50));
+        m.start();
+        assertEquals(Match.Event.NIGHT_STARTED, m.second());
+        m.objectiveHealth("showpiece").damage(50);
+        assertFalse(m.objectiveHealth("showpiece").isAlive());
+        assertTrue(m.objectivesAlive(), "OPTIONAL objectives are authoring-only (#51)");
+        assertEquals(Match.Event.WON, m.endNight());
+    }
+
+    @Test
+    void damageObjectiveIsNightGatedAndRejectsUnknownIds() {
+        Match m = match(15, 60, 100);
+        m.addObjectiveHealth("relay", Match.ObjectiveEntry.Role.SECONDARY, new SimpleHealth(50));
+        m.start();
+        assertFalse(m.damageObjective("relay", 10), "no damage by day");
+        assertFalse(m.damageObjective("nope", 10), "unknown id rejected");
+        assertFalse(m.damageObjective("relay", 0), "non-positive amounts rejected");
+        tick(m, 60); // NIGHT
+        assertTrue(m.damageObjective("relay", 10));
+        assertEquals(40, m.objectiveHealth("relay").current());
+    }
+
+    @Test
+    void duplicateObjectiveIdRejected() {
+        Match m = match(15, 60, 100);
+        m.addObjectiveHealth("relay", Match.ObjectiveEntry.Role.SECONDARY, new SimpleHealth(10));
+        assertThrows(IllegalArgumentException.class,
+                () -> m.addObjectiveHealth("relay", Match.ObjectiveEntry.Role.CORE, new SimpleHealth(10)));
+        m.clearObjectives();
+        m.addObjectiveHealth("relay", Match.ObjectiveEntry.Role.CORE, new SimpleHealth(10));
+        assertEquals(1, m.objectiveEntries().size());
+    }
+
+    @Test
+    void objectiveLinesCoverShopAndRegisteredObjectives() {
+        Match m = match(15, 60, 100);
+        m.addObjectiveHealth("relay", Match.ObjectiveEntry.Role.SECONDARY, new SimpleHealth(50));
+        var lines = m.objectiveLines();
+        assertEquals(2, lines.size());
+        assertEquals("core", lines.get(0).id());
+        assertEquals(m.shop(), lines.get(0).current());
+        assertEquals("relay", lines.get(1).id());
+        assertEquals(50, lines.get(1).max());
+    }
+
     private static final class SimpleHealth implements ObjectiveHealth {
         private int current;
         private final int max;
