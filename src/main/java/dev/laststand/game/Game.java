@@ -4,7 +4,6 @@ import dev.laststand.ammo.AmmoBox;
 import dev.laststand.arena.Arena;
 import dev.laststand.arena.BuildPieces;
 import dev.laststand.core.AssaultPlan;
-import dev.laststand.core.BindRules;
 import dev.laststand.core.ConfigRules;
 import dev.laststand.core.Criterion;
 import dev.laststand.core.FogRule;
@@ -23,7 +22,6 @@ import dev.laststand.utility.UtilityService;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
-import dev.laststand.weapon.Gun;
 import dev.laststand.weapon.HitscanGun;
 import dev.laststand.zombie.*;
 import java.util.*;
@@ -62,6 +60,7 @@ public final class Game implements ZombieHooks {
     private final NightRunner night;
     private final ShopService shop;
     private final MatchRewards rewards;
+    private final BindControls binds;
     private int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private int glowSeconds, removeSeconds;
     private int interAssaultBreakSeconds;
@@ -128,6 +127,7 @@ public final class Game implements ZombieHooks {
         this.shop = new ShopService(plugin, match, arena, hud, wallet, players,
                 () -> packAvailable, () -> ammoBox, () -> utilities, () -> buildPieces,
                 () -> weapons);
+        this.binds = new BindControls(match, players, hud, () -> arsenal, () -> ammoBox, shop);
         // The downed/revive simulation; config values are read through suppliers so /maps reload
         // propagates without rebuilding the service (#150).
         this.revive = new ReviveService(players, hud, advancements, fogVisuals, sessionRevives,
@@ -588,7 +588,7 @@ public final class Game implements ZombieHooks {
             return;
         }
         revive.tick();
-        players.values().forEach(p -> sweepOffhand(p.player));
+        players.values().forEach(p -> binds.sweepOffhand(p.player));
         applyFog();
         // Check base destruction FIRST (priority over victory)
         Match.Event baseCheck = match.second();
@@ -895,54 +895,8 @@ public final class Game implements ZombieHooks {
         return match.phase() != Match.Phase.LOBBY && participant(player) != null;
     }
 
-    /** F: refill at the box, reload the held gun, or open the shop. */
-    void bind(Player player) {
-        if (!match.running()) return;
-        BindRules.Decision decision = bindDecision(player);
-        switch (decision.action()) {
-            case RELOAD -> arsenal.reload(player);
-            case REFILL -> ammoBox.refill(player);
-            case SHOP -> shop.openMain(player);
-            case NONE -> showHint(player, decision);
-        }
-    }
-
-    /** The held-item event fires before the slot changes, so the caller passes the slot being switched to. */
-    void hint(Player player, int slot) {
-        if (!match.running()) return;
-        showHint(player, bindDecision(player, player.getInventory().getItem(slot)));
-    }
-
-    private void showHint(Player player, BindRules.Decision decision) {
-        if (decision.hint() != null) hud.notice(player, Notices.Priority.LOW, Component.text(decision.hint()));
-    }
-
-    private BindRules.Decision bindDecision(Player player) {
-        return bindDecision(player, player.getInventory().getItemInMainHand());
-    }
-
-    private BindRules.Decision bindDecision(Player player, ItemStack held) {
-        Participant p = participant(player);
-        boolean standing = p != null && p.state == Participant.State.STANDING;
-        Gun gun = arsenal.gun(held);
-        return BindRules.decide(standing, gun == null ? null : gun.spec(), arsenal.rounds(held),
-                ammoBox.aimedAt(player), shop.inRange(player), match.phase() == Match.Phase.DAY);
-    }
-
-    /** The offhand is a bind surface: anything that still reached it goes back to storage, or the floor. */
-    private void sweepOffhand(Player player) {
-        ItemStack off = player.getInventory().getItemInOffHand();
-        if (off == null || off.isEmpty()) return;
-        player.getInventory().setItemInOffHand(null);
-        player.getInventory().addItem(off).values()
-                .forEach(rest -> player.getWorld().dropItem(player.getLocation(), rest));
-        // addItem can target the offhand again when storage is full: never bounce it forever.
-        ItemStack bounced = player.getInventory().getItemInOffHand();
-        if (bounced != null && !bounced.isEmpty()) {
-            player.getInventory().setItemInOffHand(null);
-            player.getWorld().dropItem(player.getLocation(), bounced);
-        }
-    }
+    /** F-key bind and held-item hint handling for the game listener. */
+    BindControls binds() { return binds; }
 
     @Override
     public boolean canTarget(Player player) {
