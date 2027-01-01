@@ -6,6 +6,7 @@ import dev.laststand.command.commands.HelpCommand;
 import dev.laststand.command.commands.MapCommands;
 import dev.laststand.command.commands.MatchCommands;
 import dev.laststand.command.commands.PlayerCommands;
+import dev.laststand.command.commands.SetupCommands;
 import dev.laststand.command.commands.ZombieCommands;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,8 +34,23 @@ public final class CommandManager {
                 .child(MapCommands.group(deps))
                 .child(ArenaCommands.group(deps))
                 .child(DebugCommands.group(deps))
+                .child(SetupCommands.node(deps))
                 .child(help)
                 .build();
+    }
+
+    /** Command tree available before the runtime starts: only /laststand setup. */
+    public static CommandManager setupOnly(CommandDeps deps) {
+        CommandNode root = CommandNode.builder("laststand")
+                .description("/laststand commands")
+                .child(SetupCommands.node(deps))
+                .build();
+        return new CommandManager(deps, root);
+    }
+
+    private CommandManager(CommandDeps deps, CommandNode root) {
+        this.deps = deps;
+        this.root = root;
     }
 
     public CommandNode root() { return root; }

@@ -2358,7 +2358,14 @@ public final class SetupService {
             if (warehouse != null) maps.setActiveId(warehouse.id());
             if (oldActive != null) {
                 World loaded = Bukkit.getWorld(oldActive.worldName());
-                if (loaded != null) worlds.unloadWorld(loaded, false);
+                if (loaded != null) {
+                    try {
+                        worlds.unloadWorld(loaded, false);
+                    } catch (Exception e) {
+                        throw new IllegalStateException("Could not unload map world '" + oldActive.worldName()
+                                + "': " + e.getMessage(), e);
+                    }
+                }
                 Path folder = MapWorldSupport.worldFolderOnDisk(oldActive.worldName());
                 if (folder != null && Files.isRegularFile(folder.resolve(MapWorldSupport.MARKER))) {
                     deleteFolder(folder);
