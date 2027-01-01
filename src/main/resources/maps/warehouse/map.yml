@@ -1,0 +1,64 @@
+schema: 1
+id: warehouse
+display-name: "Warehouse"
+structure: warehouse
+world:
+  name: laststand_warehouse
+bounds:
+  - min: [-50, 96, -82]
+    max: [50, 122, 82]
+objectives:
+  core:
+    at: [0, 102, -68]
+    reach: 1.8
+  ammo-box: { at: [3, 102, -68], yaw: 180 }
+player-spawns:
+  strategy: spread
+  surface: { headroom: 2, max-rise: 4, max-drop: 6 }
+  locations:
+    - at: [-3, 102, -65]
+      yaw: 0
+      pitch: 0
+    - at: [-1, 102, -65]
+      yaw: 0
+      pitch: 0
+    - at: [1, 102, -65]
+      yaw: 0
+      pitch: 0
+    - at: [3, 102, -65]
+      yaw: 0
+      pitch: 0
+    - at: [-2, 102, -66]
+      yaw: 0
+      pitch: 0
+    - at: [2, 102, -66]
+      yaw: 0
+      pitch: 0
+spawn-groups:
+  - id: gate
+    locations: [[0, 100, 76]]
+    radius: 2
+    weight: 1
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    path: main
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+paths:
+  - id: main
+    advance-radius: 2.5
+    waypoints:
+      - [0, 100, 72]
+      - [0, 100, 20]
+      - [0, 100, -30]
+      - [0, 100, -58]
+      - [0, 102, -66]
+base:
+  no-build-pad: 5
+build:
+  materials:
+    OAK_PLANKS: 10
+    COBBLESTONE: 18
+    STONE_BRICKS: 24
+  max-height: 118

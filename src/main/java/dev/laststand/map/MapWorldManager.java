@@ -49,6 +49,12 @@ public final class MapWorldManager implements MapWorldProvider {
         }
     }
 
+    @Override
+    public boolean worldExists(MapDefinition def) {
+        if (Bukkit.getWorld(def.worldName()) != null) return true;
+        return MapWorldSupport.worldFolderOnDisk(def.worldName()) != null;
+    }
+
     /** Ensures the world for this map is loaded. Installs pristine source or creates a void world only when absent. */
     @Override
     public World ensureWorld(MapDefinition def) {
@@ -113,8 +119,7 @@ public final class MapWorldManager implements MapWorldProvider {
             MapWorldSupport.writeMarker(def.id(), actual);
             try {
                 MapStarter.build(world, def);
-                plugin.getLogger().info("Built bounded starter layout for map " + def.id() + " at y=" + MapStarter.floorY(def)
-                        + " inside " + def.bounds());
+                plugin.getLogger().info("Built map layout for " + def.id() + " inside " + def.bounds());
                 lockDown(world);
                 applyEnvironment(world, def);
             } catch (RuntimeException e) {

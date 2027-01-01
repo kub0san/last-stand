@@ -19,7 +19,24 @@ class CommandTreeTest {
     void rootRegistersEveryTopLevelCommand() {
         List<String> names = manager.root().children().stream().map(CommandNode::name).toList();
         assertTrue(names.containsAll(List.of("join", "leave", "ready", "advancements", "match",
-                "zombies", "maps", "arena", "debug", "help")));
+                "zombies", "maps", "arena", "debug", "setup", "help")));
+    }
+
+    @Test
+    void setupResolvesWithOptionalResetFlag() {
+        CommandNode setup = manager.resolve("setup").get(0);
+        assertEquals("setup", setup.name());
+        assertEquals(1, setup.arguments().size());
+        assertFalse(setup.arguments().get(0).required());
+        assertNotNull(manager.resolve("setup"));
+    }
+
+    @Test
+    void setupOnlyTreeExposesOnlySetup() {
+        CommandManager setupOnly = CommandManager.setupOnly(new CommandDeps(null, null, null, null, null, null, null, null));
+        List<String> names = setupOnly.root().children().stream().map(CommandNode::name).toList();
+        assertEquals(List.of("setup"), names);
+        assertNull(setupOnly.resolve("match"));
     }
 
     @Test

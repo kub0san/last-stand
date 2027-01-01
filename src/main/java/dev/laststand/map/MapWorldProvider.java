@@ -25,6 +25,9 @@ public interface MapWorldProvider {
      */
     void stagePristine(MapDefinition def) throws Exception;
 
+    /** Whether the world for this map is loaded or exists on disk. */
+    boolean worldExists(MapDefinition def);
+
     /** Resolves the spawn location for players in this world. */
     Location resolvePlayerSpawn(MapDefinition def, World world);
 
