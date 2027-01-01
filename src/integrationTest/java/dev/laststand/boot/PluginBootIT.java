@@ -52,6 +52,7 @@ class PluginBootIT {
 
     private static final String MARKER_ENABLING = "[LastStand] Enabling LastStand";
     private static final String MARKER_ACTIVE_MAP = "Active map: ";
+    private static final String MARKER_SETUP_MODE = "Last Stand is not set up yet";
     private static final String MARKER_DISABLING = "[LastStand] Disabling LastStand";
     private static final String MARKER_SERVER_DONE = "Done (";
     private static final List<String> FAILURE_MARKERS = List.of(
@@ -62,7 +63,10 @@ class PluginBootIT {
             "PacketEvents integration failed");
 
     private static final Duration BOOT_DEADLINE = Duration.ofMinutes(10);
+    private static final Duration STEP_DEADLINE = Duration.ofMinutes(3);
     private static final Duration STOP_DEADLINE = Duration.ofMinutes(2);
+
+    private record ConsoleStep(String command, String marker) {}
 
     record BootResult(int exitCode, List<String> lines) {
         String tail() {
@@ -71,20 +75,22 @@ class PluginBootIT {
         }
     }
 
-    // ---------------------------------------------------------------- valid boot
+    // ---------------------------------------------------------------- setup mode + setup command
 
     @Test
     @Timeout(value = 14, unit = TimeUnit.MINUTES)
-    void pluginEnablesFullyOnAFreshServerAndStopsCleanly(@TempDir Path serverDir) throws Exception {
+    void freshServerEntersSetupModeAndSetupCommandBootsTheRuntime(@TempDir Path serverDir) throws Exception {
         assembleServer(serverDir, null);
-        BootResult result = boot(serverDir);
+        BootResult result = boot(serverDir, new ConsoleStep("laststand setup", MARKER_ACTIVE_MAP));
 
         assertAll(
                 () -> assertEquals(0, result.exitCode(), "clean shutdown expected\n" + result.tail()),
                 () -> assertTrue(result.lines().stream().anyMatch(l -> l.contains(MARKER_ENABLING)),
                         "plugin enable marker missing\n" + result.tail()),
+                () -> assertTrue(containsLine(result.lines(), MARKER_SETUP_MODE),
+                        "fresh server must boot into setup mode\n" + result.tail()),
                 () -> assertTrue(result.lines().stream().anyMatch(l -> l.contains(MARKER_ACTIVE_MAP)),
-                        "full-enable marker (Active map) missing\n" + result.tail()),
+                        "setup command did not boot the runtime (Active map marker missing)\n" + result.tail()),
                 () -> assertTrue(result.lines().stream().anyMatch(l -> l.contains(MARKER_SERVER_DONE)),
                         "server 'Done' marker missing\n" + result.tail()),
                 () -> assertTrue(result.lines().stream().anyMatch(l -> l.contains(MARKER_DISABLING)),
@@ -93,11 +99,9 @@ class PluginBootIT {
                         "unexpected enable failure marker\n" + result.tail()));
     }
 
-    // ------------------------------------------------------- controlled startup failure
-
     @Test
     @Timeout(value = 14, unit = TimeUnit.MINUTES)
-    void blankLobbyWorldFailsEnableInAControlledWay(@TempDir Path serverDir) throws Exception {
+    void blankLobbyWorldStaysInSetupModeInsteadOfDisabling(@TempDir Path serverDir) throws Exception {
         assembleServer(serverDir, """
                 lobby:
                   world: ""
@@ -106,12 +110,12 @@ class PluginBootIT {
 
         assertAll(
                 () -> assertEquals(0, result.exitCode(), "clean shutdown expected\n" + result.tail()),
-                () -> assertTrue(containsLine(result.lines(), "Lobby setup error"),
-                        "expected controlled lobby failure marker\n" + result.tail()),
-                () -> assertTrue(containsLine(result.lines(), MARKER_DISABLING),
-                        "expected plugin self-disable after failure\n" + result.tail()),
+                () -> assertTrue(containsLine(result.lines(), MARKER_SETUP_MODE),
+                        "expected setup-mode marker\n" + result.tail()),
                 () -> assertTrue(result.lines().stream().noneMatch(l -> l.contains(MARKER_ACTIVE_MAP)),
-                        "plugin must not fully enable with a blank lobby world\n" + result.tail()));
+                        "runtime must not start before setup\n" + result.tail()),
+                () -> assertTrue(FAILURE_MARKERS.stream().noneMatch(m -> containsLine(result.lines(), m)),
+                        "setup mode must not log fatal enable failures\n" + result.tail()));
     }
 
     // ---------------------------------------------------------------- server assembly
@@ -157,7 +161,7 @@ class PluginBootIT {
 
     // ---------------------------------------------------------------- boot + stop
 
-    private static BootResult boot(Path serverDir) throws Exception {
+    private static BootResult boot(Path serverDir, ConsoleStep... steps) throws Exception {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         Process process = new ProcessBuilder(java, "-Xms512m", "-Xmx2G", "-Dfile.encoding=UTF-8",
                         "-jar", "paper.jar", "nogui")
@@ -175,6 +179,18 @@ class PluginBootIT {
             if (processExitTimed(process)) break;
             if (containsLine(lines, MARKER_SERVER_DONE) || FAILURE_MARKERS.stream().anyMatch(m -> containsLine(lines, m))) break;
             Thread.sleep(500);
+        }
+        // Phase 1b: optional console steps (e.g. run /laststand setup and wait for its marker).
+        for (ConsoleStep step : steps) {
+            process.getOutputStream().write((step.command() + "\n").getBytes(StandardCharsets.UTF_8));
+            process.getOutputStream().flush();
+            long stepDeadline = System.nanoTime() + STEP_DEADLINE.toNanos();
+            while (System.nanoTime() < stepDeadline) {
+                if (processExitTimed(process)) break;
+                if (containsLine(lines, step.marker())) break;
+                if (FAILURE_MARKERS.stream().anyMatch(m -> containsLine(lines, m))) break;
+                Thread.sleep(250);
+            }
         }
         // Phase 2: clean stop via the console, then drain the remaining output.
         process.getOutputStream().write("stop\n".getBytes(StandardCharsets.UTF_8));
