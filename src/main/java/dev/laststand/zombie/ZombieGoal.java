@@ -5,8 +5,10 @@ import com.destroystokyo.paper.entity.ai.Goal;
 import com.destroystokyo.paper.entity.ai.GoalKey;
 import com.destroystokyo.paper.entity.ai.GoalType;
 import dev.laststand.arena.Arena;
+import dev.laststand.core.BlockPos;
 import dev.laststand.core.IdleTracker;
 import dev.laststand.core.PathPolicy;
+import dev.laststand.core.PathRoute;
 import dev.laststand.core.StepProgress;
 import dev.laststand.core.StuckDetector;
 import java.util.Comparator;
@@ -41,9 +43,10 @@ final class ZombieGoal implements Goal<Zombie> {
     private Location lastGoal;
     private long lastRepath = Long.MIN_VALUE / 2;
     private boolean targetChanged = true;
+    private final PathRoute route;
 
     ZombieGoal(GoalKey<Zombie> key, Zombie zombie, ZombieType type, Arena arena,
-               ZombieHooks hooks, IdleTracker idle, ZombieVisuals visuals) {
+               ZombieHooks hooks, IdleTracker idle, ZombieVisuals visuals, PathRoute route) {
         this.hooks = hooks;
         this.idle = idle;
         this.key = key;
@@ -52,6 +55,7 @@ final class ZombieGoal implements Goal<Zombie> {
         this.visuals = visuals;
         this.abilities = new Abilities(zombie, type, visuals);
         this.arena = arena;
+        this.route = route;
     }
 
     @Override public boolean shouldActivate() { return true; }
@@ -81,8 +85,14 @@ final class ZombieGoal implements Goal<Zombie> {
             targetChanged = true;
         }
 
-        Location goal = target != null ? target.getLocation() : arena.core();
         Location here = zombie.getLocation();
+        Location goal;
+        if (target != null) {
+            goal = target.getLocation();
+        } else {
+            Location waypoint = nextRouteGoal(here);
+            goal = waypoint != null ? waypoint : arena.core();
+        }
         markMovement(here, now);
         Vector toGoal = goal.toVector().subtract(here.toVector()).setY(0);
         double distance = toGoal.length();
@@ -109,7 +119,8 @@ final class ZombieGoal implements Goal<Zombie> {
             stuck.reset();
             return;
         }
-        if (target == null && distance <= CORE_REACH) {
+        boolean atBase = route == null || route.finished();
+        if (target == null && atBase && distance <= CORE_REACH) {
             zombie.getPathfinder().stopPathfinding();
             if (now >= nextShopHit) {
                 nextShopHit = now + 20;
@@ -160,6 +171,15 @@ final class ZombieGoal implements Goal<Zombie> {
             sampled = true;
         }
         if (onGround) lastGroundY = here.getY();
+    }
+
+    /** Advances the route when this zombie reached the current waypoint; null once the route is done. */
+    private Location nextRouteGoal(Location here) {
+        if (route == null || route.finished()) return null;
+        route.update(here.getX(), here.getY(), here.getZ());
+        if (route.finished()) return null;
+        BlockPos wp = route.current();
+        return new Location(arena.world(), wp.x() + 0.5, wp.y(), wp.z() + 0.5);
     }
 
     /** Non-climbers skip players they cannot path to, so pillaring up does not stall them. */

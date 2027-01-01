@@ -3,7 +3,9 @@ package dev.laststand.zombie;
 import com.destroystokyo.paper.entity.ai.GoalKey;
 import dev.laststand.arena.Arena;
 import dev.laststand.core.IdleTracker;
+import dev.laststand.core.PathRoute;
 import dev.laststand.core.SpawnAnimation;
+import dev.laststand.map.MapPath;
 import dev.laststand.model.ModelManager;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -121,10 +123,11 @@ public final class ZombieSpawner implements Listener {
         final long start;
         final BlockData groundData;
         final Sound breakSound;
+        final PathRoute route;
         boolean revealed;
 
         Emerge(Zombie zombie, ZombieType type, int groundY, double depth, long start,
-               BlockData groundData, Sound breakSound) {
+               BlockData groundData, Sound breakSound, PathRoute route) {
             this.zombie = zombie;
             this.type = type;
             this.groundY = groundY;
@@ -132,6 +135,7 @@ public final class ZombieSpawner implements Listener {
             this.start = start;
             this.groundData = groundData;
             this.breakSound = breakSound;
+            this.route = route;
         }
     }
 
@@ -176,6 +180,7 @@ public final class ZombieSpawner implements Listener {
                     + " groupAlive=" + groupAlive + " night=" + spawnNight + " type=" + type.name());
             return false;
         }
+        PathRoute route = routeFor(group);
         dev.laststand.core.BlockPos base = dev.laststand.map.SpawnSelector.location(group);
         int r = Math.max(0, group.radius());
         int rx = base.x() + (r == 0 ? 0 : random.nextInt(-r, r + 1));
@@ -242,16 +247,28 @@ public final class ZombieSpawner implements Listener {
         }
         if (emergeTicks <= 0) {
             if (owned) waveOwned.add(zombie.getUniqueId());
-            finish(zombie, type, groundY);
+            finish(zombie, type, groundY, route);
             return true;
         }
         if (owned) waveOwned.add(zombie.getUniqueId());
-        beginEmerge(zombie, type, groundY);
+        beginEmerge(zombie, type, groundY, route);
         return true;
     }
 
+    /** Fresh route state per zombie when its spawn group is bound to a map path. */
+    private PathRoute routeFor(dev.laststand.map.SpawnGroup group) {
+        String pathId = group.path();
+        if (pathId == null || pathId.isBlank()) return null;
+        MapPath path = arena.definition().path(pathId);
+        if (path == null) {
+            Bukkit.getLogger().warning("Spawn group " + group.id() + " references unknown path '" + pathId + "'");
+            return null;
+        }
+        return new PathRoute(path.waypoints(), path.advanceRadius());
+    }
+
     /** Surfaces the zombie and hands it to its goal. The old spawn tail, shared by instant spawns. */
-    private void finish(Zombie zombie, ZombieType type, double surfaceY) {
+    private void finish(Zombie zombie, ZombieType type, double surfaceY, PathRoute route) {
         if (!zombie.isValid()) return;
         ZombieVisuals.AttachResult result = visuals.attach(zombie, type);
         zombie.teleport(atY(zombie.getLocation(), surfaceY));
@@ -274,11 +291,11 @@ public final class ZombieSpawner implements Listener {
         zombie.setFireTicks(0);
         zombie.setArmsRaised(false);
         Bukkit.getMobGoals().addGoal(zombie, 1,
-                new ZombieGoal(goalKey, zombie, type, arena, hooks, idle, visuals));
+                new ZombieGoal(goalKey, zombie, type, arena, hooks, idle, visuals, route));
         idle.progress(zombie.getUniqueId(), Bukkit.getCurrentTick());
     }
 
-    private void beginEmerge(Zombie zombie, ZombieType type, int groundY) {
+    private void beginEmerge(Zombie zombie, ZombieType type, int groundY, PathRoute route) {
         // Keep zombie invisible during emergence regardless of pack status.
         zombie.setInvisible(true);
         ZombieVisuals.AttachResult result = visuals.attach(zombie, type);
@@ -286,13 +303,13 @@ public final class ZombieSpawner implements Listener {
         int lower = Math.max(arena.rules().arena().min().y(), arena.world().getMinHeight()) + 1;
         double depth = SpawnAnimation.depth(zombie.getHeight(), groundY - lower);
         if (depth < 0.25) {
-            finish(zombie, type, groundY);
+            finish(zombie, type, groundY, route);
             return;
         }
         Block ground = arena.world().getBlockAt(zombie.getLocation().getBlockX(), groundY - 1,
                 zombie.getLocation().getBlockZ());
         Emerge e = new Emerge(zombie, type, groundY, depth, Bukkit.getCurrentTick(),
-                ground.getBlockData(), ground.getBlockData().getSoundGroup().getBreakSound());
+                ground.getBlockData(), ground.getBlockData().getSoundGroup().getBreakSound(), route);
         emerging.put(zombie.getUniqueId(), e);
         zombie.teleport(atY(zombie.getLocation(), groundY - depth)); // hidden already: no visible frame
         emergeParticles(e, 0);
@@ -312,7 +329,7 @@ public final class ZombieSpawner implements Listener {
             int elapsed = (int) (now - e.start);
             if (elapsed >= emergeTicks || elapsed > emergeTicks + 20) {
                 it.remove();
-                finish(z, e.type, e.groundY);
+                finish(z, e.type, e.groundY, e.route);
                 continue;
             }
             z.teleport(atY(z.getLocation(),
