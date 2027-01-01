@@ -1,10 +1,13 @@
 package dev.laststand.map;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 public final class MapIds {
-    public static final String DEFAULT = "testmap";
+    public static final String DEFAULT = "warehouse";
+    /** Maps installed from the plugin jar on clean setups. */
+    public static final List<String> BUNDLED = List.of("warehouse");
     private static final Pattern VALID = Pattern.compile("[a-z0-9_-]{1,32}");
 
     public static String normalize(String raw) {
