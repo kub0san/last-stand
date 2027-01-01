@@ -611,12 +611,9 @@ public final class Game implements ZombieHooks {
                 startDay();
             }
         }
-        int standing = dryRun ? 1
-                : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
-
         // match.second() only returns NONE, NIGHT_STARTED or LOST; LOST already returned above.
         if (baseCheck == Match.Event.NIGHT_STARTED) startNight();
-        nameBosses();
+        BossNameplates.update(zombies);
         hud.update(state());
     }
 
@@ -832,29 +829,9 @@ public final class Game implements ZombieHooks {
     }
 
     private HudLines.HudState state() {
-        List<HudLines.Downed> downed = new ArrayList<>();
-        for (Participant p : players.values()) {
-            switch (p.state) {
-                case DOWNED -> downed.add(new HudLines.Downed(p.player.getName(), p.bleedLeft));
-                case OUT -> downed.add(new HudLines.Downed(p.player.getName(), 0, true));
-                default -> {}
-            }
-        }
-        return new HudLines.HudState(match.phase(), match.night(), match.nights(), match.dayLeft(),
-                readyCount(), standingCount(),
-                modifiers.titleOrEmpty(),
-                zombies.alive().size(), match.shop(), match.shopMax(),
-                night.currentAssault(), night.totalAssaults(), downed);
-    }
-
-    /** Boss HP lives on each boss's nameplate, never on the shared bar. */
-    private void nameBosses() {
-        for (Zombie z : zombies.alive()) {
-            if (zombies.type(z) != ZombieType.BOSS) continue;
-            // Skip the metadata packet when the nameplate is already current (#196).
-            Component wanted = Component.text("Brute " + (int) Math.ceil(z.getHealth()) + " HP");
-            if (!wanted.equals(z.customName())) z.customName(wanted);
-        }
+        return HudStateFactory.create(match, players.values(), readyCount(), standingCount(),
+                modifiers.titleOrEmpty(), zombies.alive().size(),
+                night.currentAssault(), night.totalAssaults());
     }
 
     private int standingCount() {
