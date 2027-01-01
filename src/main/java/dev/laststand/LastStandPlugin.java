@@ -30,6 +30,7 @@ import dev.laststand.pack.PackManager;
 import dev.laststand.packet.PacketManager;
 import dev.laststand.packet.listener.AdvancementCleanupListener;
 import dev.laststand.packet.outbound.AdvancementPacketSender;
+import dev.laststand.setup.SetupService;
 import dev.laststand.store.StateStore;
 import org.bukkit.inventory.ItemStack;
 import dev.laststand.utility.UtilityListener;
@@ -70,19 +71,15 @@ public final class LastStandPlugin extends JavaPlugin {
     private MapWorldProvider worlds;
     private LobbyService lobby;
     private BandageHandler bandages;
+    private SetupService setup;
+    private MapLifecycle lifecycle;
+    private boolean runtimeStarted;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         catalog = new MapCatalog(this);
         lobby = new LobbyService(this);
-        try {
-            lobby.validate();
-        } catch (IllegalStateException e) {
-            getLogger().severe("Lobby setup error: " + e.getMessage());
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
         maps = new MapRegistry(this);
         maps.load(getConfig());
         try {
@@ -93,28 +90,61 @@ public final class LastStandPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        setup = new SetupService(this, lobby, maps, worlds);
+        setup.onReady(this::completeSetup);
+        registerCommands(false);
+        if (!setup.isReady()) {
+            getLogger().warning("Last Stand is not set up yet (" + setup.missingSummary()
+                    + "). Run /laststand setup to create the lobby, worlds and configuration.");
+            return;
+        }
+        try {
+            setup.loadExistingLobby();
+        } catch (RuntimeException e) {
+            getLogger().severe("Could not load lobby world: " + e.getMessage());
+            getLogger().log(Level.SEVERE, "Lobby world load failure", e);
+            return;
+        }
+        startRuntime();
+    }
 
+    /** Starts the runtime right after /laststand setup made the server ready. */
+    public boolean completeSetup() {
+        if (runtimeStarted) return true;
+        if (!setup.isReady()) return false;
+        return startRuntime();
+    }
+
+    /** Boots the full game runtime once the lobby and active map world exist. */
+    private boolean startRuntime() {
+        if (runtimeStarted) return true;
+        try {
+            lobby.validate();
+        } catch (IllegalStateException e) {
+            getLogger().severe("Lobby setup error: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return false;
+        }
         MapDefinition def;
         try {
             def = maps.active();
         } catch (Exception e) {
             getLogger().severe("No valid map found: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
-            return;
+            return false;
         }
-
         World world;
         try {
             world = worlds.ensureWorld(def);
         } catch (Exception e) {
             getLogger().severe("Could not load map world for " + def.id() + ": " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
-            return;
+            return false;
         }
         if (lobby.isLobbyWorld(def.worldName())) {
             getLogger().severe("Lobby world '" + lobby.worldName() + "' cannot be the active arena map");
             getServer().getPluginManager().disablePlugin(this);
-            return;
+            return false;
         }
         if (!worlds.hasSafePlayerSpawn(def, world)) {
             String msg = "Map " + def.id() + " has no safe surface for one of its player spawns near " + def.playerSpawn()
@@ -122,7 +152,7 @@ public final class LastStandPlugin extends JavaPlugin {
             if (worlds.hasPristine(def)) {
                 getLogger().severe(msg);
                 getServer().getPluginManager().disablePlugin(this);
-                return;
+                return false;
             }
             getLogger().warning(msg + " (no pristine world found; enabling for setup/import only)");
         }
@@ -161,7 +191,7 @@ public final class LastStandPlugin extends JavaPlugin {
         if (!store.clearLeftoverBlocks(world)) {
             getLogger().severe("Could not persist leftover-block cleanup; disabling to avoid stale block state");
             Bukkit.getPluginManager().disablePlugin(this);
-            return;
+            return false;
         }
         zombies = new ZombieSpawner(this, arena, modelManager);
         AdvancementPacketSender advancementPackets = new AdvancementPacketSender(this);
@@ -243,17 +273,24 @@ public final class LastStandPlugin extends JavaPlugin {
             getLogger().severe("PacketEvents integration failed to start: " + e.getMessage());
             getLogger().log(Level.SEVERE, "PacketEvents registration failure", e);
             getServer().getPluginManager().disablePlugin(this);
-            return;
+            return false;
         }
-        MapLifecycle lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces, lobby);
-        CommandDeps deps = new CommandDeps(game, arena, zombies, maps, catalog, lifecycle, ammoBox, this);
-        CommandManager commands = new CommandManager(deps);
+        lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces, lobby);
+        setup.bindRuntime(game, lifecycle);
+        runtimeStarted = true;
+        registerCommands(true);
+        getLogger().info("Active map: " + def.id() + " (" + def.displayName() + ") world=" + world.getName()
+                + " lobby=" + lobby.describe());
+        return true;
+    }
+
+    private void registerCommands(boolean full) {
+        CommandDeps deps = new CommandDeps(game, arena, zombies, maps, catalog, lifecycle, ammoBox, this, setup);
+        CommandManager commands = full ? new CommandManager(deps) : CommandManager.setupOnly(deps);
         CommandDispatcher dispatcher = new CommandDispatcher(commands, this);
         var command = Objects.requireNonNull(getCommand("laststand"));
         command.setExecutor(dispatcher);
         command.setTabCompleter(dispatcher);
-        getLogger().info("Active map: " + def.id() + " (" + def.displayName() + ") world=" + world.getName()
-                + " lobby=" + lobby.describe());
     }
 
     @Override
