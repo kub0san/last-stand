@@ -64,11 +64,10 @@ public final class Game implements ZombieHooks {
     private int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private int glowSeconds, removeSeconds;
     private int interAssaultBreakSeconds;
-    private int nightStartedAt;
     private final Random random = new Random();
     private BukkitTask task, dawnClearTask;
     private final SkyClock clock;
-    private int bossesLeft, endingIn;
+    private int endingIn;
     private boolean dryRun;
     private final NightModifiers modifiers;
     private DebugMatchOps debug;
