@@ -15,6 +15,9 @@ public interface MapWorldProvider {
     /** Ensures the world for this map is loaded and returns it. */
     World ensureWorld(MapDefinition def);
 
+    /** Whether the world for this map is loaded or exists on disk. */
+    boolean worldExists(MapDefinition def);
+
     /** Resolves the spawn location for players in this world. */
     Location resolvePlayerSpawn(MapDefinition def, World world);
 

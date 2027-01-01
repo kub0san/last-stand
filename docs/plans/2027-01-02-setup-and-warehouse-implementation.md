@@ -1547,7 +1547,7 @@ public final class LobbyBuilder {
                 boolean corner = Math.abs(dx) == HALF_SIZE && Math.abs(dz) == HALF_SIZE;
                 writer.set(sx + dx, floorY, sz + dz, Material.STONE_BRICKS);
                 if (corner) {
-                    for (int dy = 1; dy <= WALL_HEIGHT + 1; dy++) {
+                    for (int dy = 1; dy <= WALL_HEIGHT + 2; dy++) {
                         writer.set(sx + dx, floorY + dy, sz + dz, Material.SEA_LANTERN);
                     }
                 } else if (edge) {

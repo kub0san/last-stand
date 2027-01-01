@@ -34,6 +34,12 @@ public final class MapWorldManager implements MapWorldProvider {
     @Override
     public String name() { return "paper"; }
 
+    @Override
+    public boolean worldExists(MapDefinition def) {
+        if (Bukkit.getWorld(def.worldName()) != null) return true;
+        return MapWorldSupport.worldFolderOnDisk(def.worldName()) != null;
+    }
+
     /** Ensures the world for this map is loaded. Installs pristine source or creates a void world only when absent. */
     @Override
     public World ensureWorld(MapDefinition def) {
