@@ -285,8 +285,7 @@ public final class MultiverseMapWorldProvider implements MapWorldProvider {
             persistAutoLoadFalse(manager, loaded);
             if (fresh) {
                 MapStarter.build(world, def);
-                plugin.getLogger().info("Built bounded starter layout for map " + def.id() + " at y=" + MapStarter.floorY(def)
-                        + " inside " + def.bounds());
+                plugin.getLogger().info("Built map layout for " + def.id() + " inside " + def.bounds());
             }
             return prepare(world, def);
         } catch (RuntimeException | LinkageError e) {

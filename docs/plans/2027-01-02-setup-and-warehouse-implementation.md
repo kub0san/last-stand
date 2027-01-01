@@ -887,6 +887,12 @@ build:
 
 **Step 2: Write the failing generator test**
 
+> Implementation note: plain JUnit has no Bukkit server registry, so `MapDefinition.load` cannot run in unit tests
+> (`Material.isSolid()` needs `Registry`). The test builds the warehouse/generic `MapDefinition` fixtures with the
+> public constructors and separately validates the bundled `map.yml` through `YamlConfiguration` plus
+> `readStructure`/`readPaths`/`readSpawnGroups`. `MapDefinition.load` of the bundled map is exercised by the real
+> server integration test in Task 11.
+
 ```java
 package dev.laststand.map;
 

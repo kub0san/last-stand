@@ -98,8 +98,7 @@ public final class MapWorldManager implements MapWorldProvider {
             MapWorldSupport.writeMarker(def.id(), actual);
             try {
                 MapStarter.build(world, def);
-                plugin.getLogger().info("Built bounded starter layout for map " + def.id() + " at y=" + MapStarter.floorY(def)
-                        + " inside " + def.bounds());
+                plugin.getLogger().info("Built map layout for " + def.id() + " inside " + def.bounds());
                 lockDown(world);
                 applyEnvironment(world, def);
             } catch (RuntimeException e) {
