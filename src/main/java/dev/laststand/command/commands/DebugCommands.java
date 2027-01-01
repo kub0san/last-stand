@@ -101,7 +101,7 @@ public final class DebugCommands {
                     }
                     String weapon = ctx.args().getString("weapon");
                     Integer ammo = ctx.args().has("ammo") ? ctx.args().getInt("ammo") : null;
-                    String result = d.game().debugGiveItem(p, weapon, ammo);
+                    String result = d.game().debug().giveItem(p, weapon, ammo);
                     if (result.startsWith("Gave ")) ctx.success(result);
                     else ctx.error(result);
                 })
@@ -139,7 +139,7 @@ public final class DebugCommands {
                 .arg("n", ArgumentTypes.integer(1, 99, List.of("1", "2", "3", "5", "10")), false)
                 .handler(ctx -> {
                     Integer requested = ctx.args().has("n") ? ctx.args().getInt("n") : null;
-                    String result = d.game().debugNight(requested);
+                    String result = d.game().debug().night(requested);
                     if (result.startsWith("Night ") || result.startsWith("Day ") || result.equals("Match won")) {
                         ctx.success(result);
                     } else {
@@ -155,7 +155,7 @@ public final class DebugCommands {
                 .description("Simulate a shop purchase")
                 .arg("item", ArgumentTypes.choices(ids))
                 .handler(ctx -> {
-                    String result = d.game().debugShop(ctx.args().getString("item"));
+                    String result = d.game().debug().shop(ctx.args().getString("item"));
                     if (result.startsWith("Simulated purchase:")) ctx.success(result);
                     else ctx.error(result);
                 })
@@ -169,7 +169,7 @@ public final class DebugCommands {
                 .handler(ctx -> {
                     String choice = ctx.args().getString("type");
                     if ("roll".equals(choice)) {
-                        String result = d.game().debugRollModifier();
+                        String result = d.game().debug().rollModifier();
                         if (result.startsWith("Tonight:")) ctx.success(result);
                         else ctx.error(result);
                     } else {
@@ -182,7 +182,7 @@ public final class DebugCommands {
     private static CommandNode reset(CommandDeps d) {
         return CommandNode.builder("reset")
                 .description("Stop the match and clear zombies, placed blocks and utilities")
-                .handler(ctx -> ctx.success(d.game().debugReset()))
+                .handler(ctx -> ctx.success(d.game().debug().reset()))
                 .build();
     }
 
