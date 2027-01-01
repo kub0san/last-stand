@@ -66,7 +66,8 @@ public final class Game implements ZombieHooks {
     private int interAssaultBreakSeconds;
     private int nightStartedAt;
     private final Random random = new Random();
-    private BukkitTask task, skyTask, dawnClearTask;
+    private BukkitTask task, dawnClearTask;
+    private final SkyClock clock;
     private int bossesLeft, endingIn;
     private boolean dryRun;
     private final NightModifiers modifiers;
@@ -120,6 +121,7 @@ public final class Game implements ZombieHooks {
         removeSeconds = positiveCfg(cfg, "stragglers.remove-seconds", 90);
         interAssaultBreakSeconds = nonNegativeCfg(cfg, "match.inter-assault-break-seconds", 15);
         resultsSeconds = positiveCfg(cfg, "match.results-seconds", 10);
+        this.clock = new SkyClock(plugin, arena);
         this.modifiers = new NightModifiers(plugin, players);
         this.rewards = new MatchRewards(plugin, match, wallet, profiles, players,
                 sessionKills, sessionRevives, () -> departedNames.keySet(), hud, advancements);
@@ -492,8 +494,8 @@ public final class Game implements ZombieHooks {
         wallet.clear();
         modifiers.reset();
         players.values().forEach(p -> p.give(kit()));
-        envTimeOffset = arena.definition().environment().timeOffset();
-        worldTime(SkyTime.DAY);
+        clock.setOffset(arena.definition().environment().timeOffset());
+        clock.setTime(SkyTime.DAY);
         // Defensive: cancel any pre-existing loop so a stale scheduler task can never
         // double-tick alongside the new one (#155).
         if (task != null) task.cancel();
@@ -629,7 +631,7 @@ public final class Game implements ZombieHooks {
         night.beginNight(match.night(), players.size(), activeModifier, disabledTypes());
         players.values().forEach(p -> ShopService.closeIfOpen(p.player));
         ready.clear();
-        fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> worldTime(SkyTime.NIGHT));
+        clock.fade(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> clock.setTime(SkyTime.NIGHT));
         announce("Night " + match.night(), "Assault 1/" + night.totalAssaults() + " — " + AssaultPlan.totalZombies(match.night(), players.size(), activeModifier) + " zombies"
                 + (activeModifier == Modifier.NONE ? "" : " (" + activeModifier.title + ")"));
         applyFog();
@@ -646,7 +648,7 @@ public final class Game implements ZombieHooks {
         // Zombies are spawned with daylight burning disabled; enable it now so the horde
         // burns visibly instead of being removed before it can burn.
         zombies.setBurnInDay(true);
-        fadeTime(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> worldTime(SkyTime.DAY));
+        clock.fade(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> clock.setTime(SkyTime.DAY));
         // Burning removes the horde; this is only a backstop for zombies that could not burn
         // (e.g. stuck underground), well after they should be gone.
         dawnClearTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -688,33 +690,9 @@ public final class Game implements ZombieHooks {
         }
     }
 
-    private int envTimeOffset;
-
-    /** Sets the world clock, shifted by the active map's environment time offset. */
-    private void worldTime(int ticks) {
-        arena.world().setTime(SkyTime.offset(ticks, envTimeOffset));
-    }
-
-    /** Fades the world clock from one time to another, then runs the completion step. */
-    private void fadeTime(int from, int to, int ticks, Runnable done) {
-        cancelFades();
-        int[] elapsed = {0};
-        skyTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            elapsed[0]++;
-            worldTime(SkyTime.at(elapsed[0], ticks, from, to));
-            if (elapsed[0] >= ticks) {
-                skyTask.cancel();
-                skyTask = null;
-                done.run();
-            }
-        }, 1, 1);
-    }
-
+    /** Cancels the sky fade and the delayed dawn zombie-clear task. */
     private void cancelFades() {
-        if (skyTask != null) {
-            skyTask.cancel();
-            skyTask = null;
-        }
+        clock.cancelFade();
         if (dawnClearTask != null) {
             dawnClearTask.cancel();
             dawnClearTask = null;
