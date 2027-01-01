@@ -11,10 +11,8 @@ import dev.laststand.core.FogRule;
 import dev.laststand.core.HudLines;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
-import dev.laststand.core.PerkProgression;
 import dev.laststand.core.PerkRules;
 import dev.laststand.core.ResultsLines;
-import dev.laststand.core.Rewards;
 import dev.laststand.core.SkyTime;
 import dev.laststand.core.Tips;
 import dev.laststand.core.Wallet;
@@ -63,6 +61,7 @@ public final class Game implements ZombieHooks {
     private final ReviveService revive;
     private final NightRunner night;
     private final ShopService shop;
+    private final MatchRewards rewards;
     private int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private int glowSeconds, removeSeconds;
     private int interAssaultBreakSeconds;
@@ -77,8 +76,6 @@ public final class Game implements ZombieHooks {
     private final ProfileStore profiles;
     private boolean firstJoinTips, dawnTips;
     private int nightBonus;
-    private PerkProgression.XpRates xpRates;
-    private int xpKillCap;
     private WeaponSet weapons;
     private Arsenal arsenal;
     private AmmoBox ammoBox;
@@ -108,13 +105,6 @@ public final class Game implements ZombieHooks {
         firstJoinTips = cfg.getBoolean("instructions.first-join", true);
         dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
-        xpRates = new PerkProgression.XpRates(
-                cfg.getInt("perks.xp.participation", 40),
-                cfg.getInt("perks.xp.per-night", 20),
-                cfg.getInt("perks.xp.per-kill", 2),
-                cfg.getInt("perks.xp.per-revive", 15),
-                cfg.getInt("perks.xp.win", 100));
-        xpKillCap = cfg.getInt("perks.xp.kill-cap", 100);
         zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
         match = new Match(
                 positiveCfg(cfg, "match.nights", 15),
@@ -132,6 +122,8 @@ public final class Game implements ZombieHooks {
         interAssaultBreakSeconds = nonNegativeCfg(cfg, "match.inter-assault-break-seconds", 15);
         resultsSeconds = positiveCfg(cfg, "match.results-seconds", 10);
         this.modifiers = new NightModifiers(plugin, players);
+        this.rewards = new MatchRewards(plugin, match, wallet, profiles, players,
+                sessionKills, sessionRevives, () -> departedNames.keySet(), hud, advancements);
         // Shop pricing/transactions/menus; late-bound weapons/ammo/utilities arrive via suppliers.
         this.shop = new ShopService(plugin, match, arena, hud, wallet, players,
                 () -> packAvailable, () -> ammoBox, () -> utilities, () -> buildPieces,
@@ -173,13 +165,7 @@ public final class Game implements ZombieHooks {
         firstJoinTips = cfg.getBoolean("instructions.first-join", true);
         dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
-        xpRates = new PerkProgression.XpRates(
-                cfg.getInt("perks.xp.participation", 40),
-                cfg.getInt("perks.xp.per-night", 20),
-                cfg.getInt("perks.xp.per-kill", 2),
-                cfg.getInt("perks.xp.per-revive", 15),
-                cfg.getInt("perks.xp.win", 100));
-        xpKillCap = cfg.getInt("perks.xp.kill-cap", 100);
+        rewards.reload(cfg);
         shopHit = nonNegativeCfg(cfg, "match.shop-hit", 5);
         maxAlive = positiveCfg(cfg, "match.max-alive", 30);
         reviveSeconds = positiveCfg(cfg, "match.revive-seconds", 5);
@@ -760,7 +746,7 @@ public final class Game implements ZombieHooks {
         String title = victory ? "You survived" : "Game over";
         String subtitle = victory ? "All nights cleared" : "The base was destroyed";
         announce(title, subtitle);
-        grantProgression(victory);
+        rewards.grantProgression(victory);
 
         int totalKills = sessionKills.values().stream().mapToInt(Integer::intValue).sum();
         int totalRevives = sessionRevives.values().stream().mapToInt(Integer::intValue).sum();
@@ -813,38 +799,6 @@ public final class Game implements ZombieHooks {
 
     public ToDoubleFunction<Player> bonusOf(String perkId) {
         return player -> perkBonus(player, perkId);
-    }
-
-    private void grantProgression(boolean victory) {
-        int nightsSurvived = victory ? match.nights() : Math.max(0, match.night() - 1);
-        // Include mid-match leavers: they played part of the round and their kills are already
-        // counted in the results totals, so dropping their XP was inconsistent (#199).
-        java.util.Set<UUID> everyone = new java.util.HashSet<>(departedNames.keySet());
-        players.values().forEach(p -> everyone.add(p.player.getUniqueId()));
-        for (UUID id : everyone) {
-            boolean present = players.containsKey(id);
-            int kills = Math.min(sessionKills.getOrDefault(id, 0), xpKillCap);
-            int revives = sessionRevives.getOrDefault(id, 0);
-            long earned = PerkProgression.matchXp(xpRates, victory && present,
-                    victory && present ? nightsSurvived : Math.max(0, match.night() - 1), kills, revives);
-            PerkProfile profile = profiles.loadPerks(id);
-            int before = profile.playerLevel();
-            profile.addXp(earned);
-            if (!profiles.savePerks(id, profile)) {
-                Player online = Bukkit.getPlayer(id);
-                if (online != null && online.isOnline()) {
-                    online.sendMessage(Component.text("Could not save your perk XP", NamedTextColor.RED));
-                }
-                continue;
-            }
-            Player online = Bukkit.getPlayer(id);
-            if (online != null && online.isOnline()) {
-                int gained = profile.playerLevel() - before;
-                String levelUp = gained > 0
-                        ? " - level " + profile.playerLevel() + "! (+" + gained + " perk point(s))" : "";
-                online.sendMessage(Component.text("+" + earned + " perk XP" + levelUp, NamedTextColor.AQUA));
-            }
-        }
     }
 
     public ProfileStore profiles() { return profiles; }
@@ -1005,19 +959,7 @@ public final class Game implements ZombieHooks {
 
     @Override
     public void onKill(Player killer, ZombieType type) {
-        if (match.running() && participant(killer) != null) {
-            sessionKills.merge(killer.getUniqueId(), 1, Integer::sum);
-            advancements.record(killer, Criterion.FIRST_KILL, 1);
-            advancements.record(killer, Criterion.KILLS, 1);
-            if (type == ZombieType.BOSS) advancements.record(killer, Criterion.BOSS_KILLS, 1);
-        }
-        int configured = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
-        int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
-        if (reward <= 0) return;
-        Participant kp = participant(killer);
-        if (kp != null) reward = PerkRules.killReward(reward, kp.perk("econ_scavenger"));
-        wallet.add(killer.getUniqueId(), reward);
-        hud.notice(killer, Notices.Priority.NORMAL, Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
+        rewards.onKill(killer, type);
     }
 
     @Override
