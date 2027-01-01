@@ -54,7 +54,7 @@ class PathRouteTest {
         PathRoute route = new PathRoute(List.of(A, B), 2.0);
         assertFalse(route.update(0.5, 100, 15));   // 5 blocks away
         assertEquals(A, route.current());
-        assertFalse(route.update(0.5, 100, 12.5)); // 2.5 blocks away, outside 2.0
+        assertFalse(route.update(0.5, 100, 13.0)); // 2.5 blocks from waypoint center, outside 2.0
         assertEquals(A, route.current());
     }
 
