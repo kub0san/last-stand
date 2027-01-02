@@ -23,6 +23,30 @@
 
 ---
 
+## Execution status & review addendum (updated 2027-01-02)
+
+**Milestone 1 is implemented and green** (681 unit tests + real-Paper `studioCreateAndValidateCommandsWorkOnRealServer` IT; evidence `test-results/map-studio-m1.md`). Commits, in order: `e935149` MapValidator · `04f054e` MapConfigStore · `c52d947` MapStudio/DI + edit-pipeline unification · `9e03e72` templates + `maps create` · `b4867b3` visit/leave · `cd8a529` apply/chunk-ticket + visit-teleport hardening · `5b22f29` apply/undo commands · `35a67f2` session/wand/overlay · `3b309f3` bounds/region/no-build + tags type · `57bdbb3` core/ammo/spawn/group · `1d95097` reflection WE bridge · `ea89038` problems/tp/preview · `1d58183` starter · `63bd43b` IT. Task 13 (docs/evidence) lands with this addendum.
+
+**Deviations from the tasks below (supersede their text):**
+
+- `studio` is a **handler-less group**; entry is `studio enter [id]`. A node with both handler and children takes the argument-completion branch and loses subcommand tab completion (audit B1).
+- Command arguments are **strictly positional; optional args cannot be skipped**. `maps starter` is `starter --confirm [id]` (literal arg 0 required, id arg 1 optional); `maps delete` (M3) is three required ordered args `<id> --confirm <id>`; the region tag is ONE token parsed by `ArgumentTypes.tags()` (`PATH,ENTRANCE`, optional `tags=` prefix) — never `--tags a b`.
+- Gates are **not inherited** from parent nodes: every studio/leaf command declares its own `.playerOnly(true)` / `.lobbyOnly(true)` as intended (permission IS inherited).
+- WorldEdit is **reflection-only** (`map/author/we/WorldEditBridge`); no EngineHub dependency was added.
+- Unit tests cannot fully `MapDefinition.load` material-bearing YAML (`Material.isSolid` needs the live `RegistryAccess`); use `WarehouseFixture`/structural YAML in unit tests and the integration test for real loads.
+- Preview intentionally omits merged `noBuild()` cuboids (they include full-height auto spawn pads).
+- `CommandDeps` now has a 10th component `MapStudio studio`; the 8-arg test constructor still exists (passes nulls).
+
+**Milestone 2/3 corrections from the independent audit:**
+
+- **M3 snapshot zip:** archive the resolved world folder's contents under a single top-level `<worldName>/` directory (symmetric with `MapWorldSupport.unzip`'s one-top-folder unwrap and `PristineRestore`'s stage-root `level.dat|region/` usability check). Exclude `session.lock`; include `laststand-map.id`/`laststand-map.generator`; require at least `level.dat` or one `region/*.mca`; do all IO off-thread (#132). Source folder = `MapWorldSupport.worldFolderOnDisk(name)` (accepts Paper dimension folders with `region/` but no `level.dat`).
+- **M3 delete:** deleting `maps/<id>/` alone leaves the live Paper dimension folder `dimensions/minecraft/<id>`; id reuse then resurrects old terrain. After switching away/unloading, also delete the resolved, marker-owned folder (`MapWorldSupport.worldFolderOnDisk` + `MapWorldSupport.hasMarker` + `MapWorldSupport.deleteFolder`) behind the typed confirmation, or explicitly document the orphan/resurrection caveat.
+- **M3 export/import package:** a map package is multi-root (`map.yml` + `pristine.zip` and/or `world/`), so do NOT reuse the world-zip single-folder unwrap. Use a dedicated layout `<id>/map.yml`, `<id>/pristine.zip`, optional `<id>/world/...` and a dedicated reader with zip-slip checks.
+- **M2 paths:** every path leaf carries its own gates; path delete must refuse while groups bind the id; reuse `MapPreview.line(...)` for polylines; the recorder's simplifier is pure `core/WaypointSimplifier` (3D RDP + max spacing, preserve Y ramps). One `undo` reverts only the newest backup; `undo-snapshot-*` files are not pruned yet.
+- Verify the `studio problems` click `run_command` leading `/` on Paper 26.3 during the next live-client round (not covered by the console IT).
+
+---
+
 ## Shared facts the tasks rely on (verified 2027-01-02)
 
 - Command tree: `command/CommandManager.java` builds the full tree (maps group at line ~34) and a setup-only tree. Nodes use `CommandNode.builder(name).description(...).permission(...).playerOnly(true).lobbyOnly(true).arg(name, type, required).handler(ctx -> ...).build()`. Optional args: `.arg("x", ArgumentTypes.integer(...), false)` and `ctx.args().has("x")`.

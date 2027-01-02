@@ -86,7 +86,8 @@ The intended first-slice experience for a new map `dockyard`:
 ```text
 1. /laststand maps create dockyard                 # writes maps/dockyard/map.yml from the blank template
 2. /laststand maps visit dockyard                  # activates+generates the void starter world, teleports admin
-3. /laststand maps studio dockyard                 # starts session, gives the tagged wand, shows quick help
+3. /laststand maps studio enter dockyard           # starts session, gives the tagged wand
+   # (the studio root is a handler-less group; `enter` is the entry leaf)
 4. [wand] left-click / right-click two blocks      # selection corners; action bar shows cuboid size
    /laststand maps studio bounds                   # writes bounds from the selection (span-validated)
 5. stand at the core spot: /laststand maps studio core
@@ -101,6 +102,18 @@ The intended first-slice experience for a new map `dockyard`:
 11. /laststand maps snapshot dockyard              # save world + async zip -> pristine.zip
 12. /laststand maps regenerate                     # proves the snapshot restores; /maps export dockyard shares it
 ```
+
+> **Implementation status (2027-01-02, Milestone 1 shipped):** steps 1–10 (minus snapshot/export)
+> are implemented and verified — 681 unit tests green plus a real-Paper integration test running
+> `maps create itlab blank` → `maps validate itlab` (evidence `test-results/map-studio-m1.md`).
+> Review-driven spec corrections: entry is **`studio enter <id>`** (a handler on the parent group
+> breaks child tab-completion, audit B1); tags are one positional comma token
+> **`studio region <id> PATH,ENTRANCE`** (a `tags=` prefix is also accepted); `maps starter`
+> parses only as **`starter --confirm [id]`** (required literal first, optional id after); the
+> `studio problems` click command includes a leading `/` (confirm on 26.3 live); the timed preview
+> intentionally omits merged no-build cuboids (they include full-height automatic spawn pads);
+> material-bearing `MapDefinition.load` needs the live registry, so template *load* is proven by
+> the integration test while unit tests use `WarehouseFixture` and structural YAML assertions.
 
 Route authoring (phase 2) inserts between steps 5 and 7:
 
@@ -127,7 +140,7 @@ All under `/laststand maps`. Existing commands (`list info select reload validat
 | `visit <id>` | P1 | Lobby-only player command. Activates `<id>` if needed (existing async path), then teleports the admin to a safe spawn/core vantage in its world. |
 | `leave` | P1 | Teleport back to the lobby spawn (`LobbyService.teleport`). |
 | `apply [id]` | P1 | Reload definitions **and rebind the live `Arena`** to the fresh definition in lobby phase — the explicit edit→test step (§7.4). |
-| `starter [id] --confirm` | P1 | Re-stamp the deterministic generic/warehouse `Blueprint` into the loaded world (extends a floor after enlarging bounds, repairs the starter). Overwrites starter blocks in the footprint; explicit confirm. |
+| `starter --confirm [id]` | P1 | Re-stamp the deterministic generic/warehouse `Blueprint` into the loaded world (extends a floor after enlarging bounds, repairs the starter). Overwrites blocks at blueprint coordinates (not only prior starter blocks); required literal comes first because positional args cannot skip. |
 | `undo [id]` | P1 | Restore the most recent pre-edit backup through the same validation gate, then reload. |
 | `clone <source> <new-id>` | P3 | Copy a map definition with a new id and `world.name`; fresh generated world on first visit (does not copy worlds by default). |
 | `delete <id> --confirm <id>` | P3 | Delete `maps/<id>/` (definition, history, source `world/`, `pristine.zip`). Refuses the active map and mismatched confirm; never touches server worlds outside the map folder. |
@@ -362,7 +375,7 @@ No `config.yml` keys are required in v1 (history limit and sampler constants are
 Scripted pass on the local Paper 26.3 server with PacketEvents + BetterModel in `run/plugins/`:
 
 1. Fresh `setup` still works (no regression); `maps create dockyard` → file exists and `maps validate dockyard` passes.
-2. `maps visit dockyard` → world generates, admin lands safely on/near the starter; `maps studio` gives the wand; corner selection + `bounds` round-trips into YAML and particles match.
+2. `maps visit dockyard` → world generates, admin lands safely on/near the starter; `maps studio enter dockyard` gives the wand; corner selection + `bounds` round-trips into YAML and particles match.
 3. Core/ammo/spawn/group/region/no-build captures write correct YAML; invalid actions (out-of-bounds corner, duplicate region) are refused with the file unchanged.
 4. `maps apply` rebinds; `debug zombie` spawns at the new group and moves to the core (free pathfinding).
 5. Phase 2: recorded path produces sane waypoints; `path check` and preview match the walked route; bound zombies follow it.
