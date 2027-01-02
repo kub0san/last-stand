@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.entity.Player;
 
 /**
  * In-game map authoring ("Map Studio") command nodes mounted directly under
@@ -23,7 +24,46 @@ public final class MapStudioCommands {
     public static List<CommandNode> nodes(CommandDeps d) {
         List<CommandNode> nodes = new ArrayList<>();
         nodes.add(create(d));
+        nodes.add(visit(d));
+        nodes.add(leave(d));
         return List.copyOf(nodes);
+    }
+
+    static CommandNode visit(CommandDeps d) {
+        return CommandNode.builder("visit")
+                .description("Activate a map and teleport you into its world to author it (switches active-map)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    String id = ctx.args().getString("id");
+                    String ack = d.lifecycle().visit(player, id, result -> {
+                        if (result.startsWith("Active map:") || result.startsWith("Map already active:")) {
+                            ctx.success(result);
+                        } else {
+                            ctx.error(result);
+                        }
+                    });
+                    if (ack != null) ctx.info(ack);
+                })
+                .build();
+    }
+
+    static CommandNode leave(CommandDeps d) {
+        return CommandNode.builder("leave")
+                .description("Teleport back to the lobby world after authoring")
+                .playerOnly(true)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    if (d.studio() == null) {
+                        ctx.error("Map studio is not available");
+                        return;
+                    }
+                    if (d.studio().lobby().teleport(player)) ctx.success("Returned to the lobby");
+                    else ctx.error("Could not teleport to the lobby (is the lobby world loaded?)");
+                })
+                .build();
     }
 
     // ---- map lifecycle ----

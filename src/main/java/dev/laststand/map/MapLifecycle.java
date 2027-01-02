@@ -158,6 +158,50 @@ public final class MapLifecycle {
         return outcome[0];
     }
 
+    /**
+     * Admin authoring visit: activates the map when needed (normal activation already evacuates
+     * players standing in the old arena world to the new spawn) and ensures the requesting admin
+     * reaches a safe spawn in the target world — including when they started in the lobby and were
+     * not part of that evacuation. Lobby-phase only. The terminal activation result is forwarded to
+     * {@code callback}; returns an immediate acknowledgement, or null when the callback already
+     * carries a synchronous rejection (mirrors {@link #activate}).
+     */
+    public String visit(Player player, String requestedId, Consumer<String> callback) {
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) {
+            return "Stop the match first";
+        }
+        MapDefinition def = registry.get(requestedId);
+        if (def == null) return "Unknown map: " + requestedId;
+        World loaded = Bukkit.getWorld(def.worldName());
+        if (arena.definition().id().equals(def.id()) && loaded != null) {
+            teleportToAuthorSpawn(player, def, loaded);
+            return "Visiting map " + def.id() + " (" + loaded.getName() + ")";
+        }
+        return activate(def.id(), result -> {
+            if (result.startsWith("Active map:")) {
+                World w = Bukkit.getWorld(def.worldName());
+                if (w != null && player.isOnline()) teleportToAuthorSpawn(player, def, w);
+            }
+            if (callback != null) callback.accept(result);
+        });
+    }
+
+    /** Teleports an authoring admin to the first resolved player spawn, with a core-vantage fallback. */
+    private void teleportToAuthorSpawn(Player player, MapDefinition def, World world) {
+        Location loc = null;
+        try {
+            var spawns = MapWorldSupport.resolvePlayerSpawns(def, world);
+            if (!spawns.isEmpty()) loc = spawns.get(0);
+        } catch (RuntimeException ignored) {
+            // No safe surface yet (e.g. pre-starter world): fall through to the core vantage point.
+        }
+        if (loc == null) {
+            loc = new Location(world, def.core().x() + 0.5, def.core().y() + 2.0, def.core().z() + 0.5);
+        }
+        world.getChunkAt(loc);
+        player.teleport(loc);
+    }
+
     /** Main-thread continuation of {@link #activate}: world creation, evacuation, teardown, commit. */
     private void finishActivation(MapDefinition next, MapDefinition oldDef, World oldWorld, Consumer<String> callback) {
         World nextWorld;
