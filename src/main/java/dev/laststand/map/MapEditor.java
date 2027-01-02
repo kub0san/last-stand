@@ -1,6 +1,7 @@
 package dev.laststand.map;
 
 import dev.laststand.core.BlockPos;
+import dev.laststand.core.Cuboid;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -93,6 +94,28 @@ public final class MapEditor {
         }
         if (!found) throw new IllegalArgumentException("unknown region: " + regionId);
         cfg.set("regions", regions);
+        return save(cfg);
+    }
+
+    /** Replaces the top-level {@code bounds} with a single cuboid in the canonical list form. */
+    public static String setBounds(String yaml, Cuboid bounds) {
+        YamlConfiguration cfg = load(yaml);
+        Map<String, Object> box = new LinkedHashMap<>();
+        box.put("min", coords(bounds.min()));
+        box.put("max", coords(bounds.max()));
+        cfg.set("bounds", List.of(box));
+        return save(cfg);
+    }
+
+    /** Appends an explicit {@code no-build} cuboid (additive with the automatic spawn pads). */
+    public static String addNoBuild(String yaml, Cuboid box) {
+        YamlConfiguration cfg = load(yaml);
+        List<Object> entries = new ArrayList<>(cfg.getMapList("no-build"));
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("min", coords(box.min()));
+        entry.put("max", coords(box.max()));
+        entries.add(entry);
+        cfg.set("no-build", entries);
         return save(cfg);
     }
 

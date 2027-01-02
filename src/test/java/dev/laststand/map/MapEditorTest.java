@@ -190,4 +190,27 @@ class MapEditorTest {
         assertEquals("g2", groups.get(1).id());
         assertEquals(List.of(new BlockPos(6, 64, 20)), groups.get(1).locations());
     }
+
+    @Test
+    void setBoundsWritesCanonicalCuboidAndKeepsOtherKeys() {
+        Cuboid next = new Cuboid(new BlockPos(-20, 60, -20), new BlockPos(20, 100, 20));
+        String edited = MapEditor.setBounds(BASE, next);
+
+        Cuboid parsed = MapDefinition.readBounds(yaml(edited), "testmap");
+        assertEquals(next.min(), parsed.min());
+        assertEquals(next.max(), parsed.max());
+        // Replacing bounds must not disturb the rest of the document.
+        assertEquals(List.of(0, 64, 0), yaml(edited).getIntegerList("objectives.core.at"));
+    }
+
+    @Test
+    void addNoBuildAppendsACuboid() {
+        Cuboid box = new Cuboid(new BlockPos(1, 64, 1), new BlockPos(4, 70, 4));
+        String edited = MapEditor.addNoBuild(BASE, box);
+
+        List<Map<?, ?>> zones = yaml(edited).getMapList("no-build");
+        assertEquals(1, zones.size());
+        assertEquals(List.of(1, 64, 1), zones.get(0).get("min"));
+        assertEquals(List.of(4, 70, 4), zones.get(0).get("max"));
+    }
 }

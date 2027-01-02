@@ -1,11 +1,19 @@
 package dev.laststand.command.commands;
 
+import dev.laststand.command.CommandContext;
 import dev.laststand.command.CommandDeps;
 import dev.laststand.command.CommandNode;
 import dev.laststand.command.argument.ArgumentTypes;
 import dev.laststand.core.BlockPos;
+import dev.laststand.core.Cuboid;
+import dev.laststand.map.MapEditor;
+import dev.laststand.map.MapProblem;
+import dev.laststand.map.MapRegion;
 import dev.laststand.map.author.AuthorSession;
 import dev.laststand.map.author.MapStudio;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.bukkit.entity.Player;
 
 /**
@@ -29,6 +37,9 @@ public final class StudioCommands {
                 .child(status(d))
                 .child(pos1(d))
                 .child(pos2(d))
+                .child(bounds(d))
+                .child(region(d))
+                .child(noBuild(d))
                 .build();
     }
 
@@ -146,6 +157,103 @@ public final class StudioCommands {
         BlockPos pos = blockPos(player);
         studio.setCorner(player, corner, pos);
         ctx.success("Corner " + corner + " set to " + pos);
+    }
+
+    // ---- cuboid geometry from the wand selection ----
+
+    private static CommandNode bounds(CommandDeps d) {
+        return CommandNode.builder("bounds")
+                .description("Set the map bounds to your wand selection")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> withSelection(d, ctx, "Bounds",
+                        (session, selection) -> yaml -> MapEditor.setBounds(yaml, selection)))
+                .build();
+    }
+
+    private static CommandNode noBuild(CommandDeps d) {
+        return CommandNode.builder("no-build")
+                .description("Add an explicit no-build cuboid from your wand selection")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> withSelection(d, ctx, "No-build zone",
+                        (session, selection) -> yaml -> MapEditor.addNoBuild(yaml, selection)))
+                .build();
+    }
+
+    private static CommandNode region(CommandDeps d) {
+        return CommandNode.builder("region")
+                .description("Add a tagged region cuboid from your wand selection (tags: COMMA,SEPARATED)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.identifier())
+                .arg("tags", ArgumentTypes.tags(), false)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    Cuboid selection = requireSelection(ctx, session);
+                    if (selection == null) return;
+                    String regionId = ctx.args().getString("id");
+                    List<String> tags = List.of();
+                    if (ctx.args().has("tags")) tags = ctx.args().get("tags");
+                    MapRegion region = new MapRegion(regionId, selection, Set.copyOf(tags), Map.of());
+                    writeSelection(d, ctx, session, "Region '" + regionId + "'",
+                            yaml -> MapEditor.addRegion(yaml, region));
+                })
+                .build();
+    }
+
+    /** Functional interface for selection-based YAML edits. */
+    @FunctionalInterface
+    private interface SelectionEdit {
+        java.util.function.UnaryOperator<String> apply(AuthorSession session, Cuboid selection);
+    }
+
+    private static void withSelection(CommandDeps d, CommandContext ctx, String label, SelectionEdit edit) {
+        Player player = ctx.requirePlayer();
+        AuthorSession session = requireSession(d, ctx, player);
+        if (session == null) return;
+        Cuboid selection = requireSelection(ctx, session);
+        if (selection == null) return;
+        writeSelection(d, ctx, session, label, edit.apply(session, selection));
+    }
+
+    private static void writeSelection(CommandDeps d, CommandContext ctx, AuthorSession session,
+                                       String label, java.util.function.UnaryOperator<String> transform) {
+        MapStudio.WriteResult result = d.studio().write(session.mapId(), transform);
+        reportWrite(ctx, result, label);
+    }
+
+    static AuthorSession requireSession(CommandDeps d, CommandContext ctx, Player player) {
+        AuthorSession session = d.studio() == null ? null : d.studio().session(player.getUniqueId());
+        if (session == null) {
+            ctx.error("Open a studio session first: /laststand maps studio enter <id>");
+        }
+        return session;
+    }
+
+    private static Cuboid requireSelection(CommandContext ctx, AuthorSession session) {
+        Cuboid selection = session.selection();
+        if (selection == null) {
+            ctx.error("Set both wand corners first (left/right click a block, or studio pos1/pos2).");
+        }
+        return selection;
+    }
+
+    static void reportWrite(CommandContext ctx, MapStudio.WriteResult result, String label) {
+        if (!result.saved()) {
+            if (result.save() != null && !result.save().problems().isEmpty()) {
+                ctx.error(label + " refused: invalid map definition");
+                result.save().problems().stream().filter(MapProblem::isError)
+                        .forEach(p -> ctx.info(" - " + p.message()));
+            } else {
+                ctx.error(label + " failed: " + (result.save() == null ? "unknown error" : result.save().message()));
+            }
+            return;
+        }
+        if (result.activated()) ctx.success(label + " saved to the map and reloaded.");
+        else ctx.error(label + " saved, but the reload was refused: " + result.reload());
     }
 
     static BlockPos blockPos(Player player) {

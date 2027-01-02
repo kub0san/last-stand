@@ -190,6 +190,21 @@ public final class MapStudio {
         return lifecycle.reloadDefinitions();
     }
 
+    /** A validated edit plus the registry reload status (null reload when the save was rejected). */
+    public record WriteResult(MapConfigStore.SaveResult save, String reload) {
+        public boolean saved() { return save != null && save.ok(); }
+        public boolean activated() {
+            return reload != null && reload.startsWith("Reloaded maps:");
+        }
+    }
+
+    /** Applies an edit through the store and, on success, reloads definitions in one step. */
+    public WriteResult write(String id, UnaryOperator<String> transform) {
+        MapConfigStore.SaveResult result = applyEdit(id, transform);
+        String reload = result.ok() ? reloadDefinitions() : null;
+        return new WriteResult(result, reload);
+    }
+
     /** Cancels studio tasks on plugin disable. */
     public void shutdown() {
         if (overlayTask != null) {

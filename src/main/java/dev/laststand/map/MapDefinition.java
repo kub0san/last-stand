@@ -335,7 +335,7 @@ public final class MapDefinition {
         }
     }
 
-    private static Cuboid readBounds(YamlConfiguration cfg, String id) {
+    static Cuboid readBounds(YamlConfiguration cfg, String id) {
         // preferred: bounds: [{min,max}] or bounds.min/max
         List<?> list = cfg.getList("bounds");
         if (list != null && !list.isEmpty()) {

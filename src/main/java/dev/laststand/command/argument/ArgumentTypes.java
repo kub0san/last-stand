@@ -130,6 +130,47 @@ public final class ArgumentTypes {
         };
     }
 
+    /**
+     * One comma-separated token of uppercase tags, e.g. {@code PATH,ENTRANCE}; also accepts a
+     * leading {@code tags=} prefix. Tags are normalised uppercase and de-duplicated. A single
+     * command token is required because the framework parses arguments positionally.
+     */
+    public static ArgumentType<List<String>> tags() {
+        return new ArgumentType<>() {
+            @Override
+            public List<String> parse(CommandContext context, String raw) {
+                String value = raw.trim();
+                int equals = value.indexOf('=');
+                if (equals >= 0) value = value.substring(equals + 1).trim();
+                List<String> tags = Arrays.stream(value.split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .map(s -> s.toUpperCase(Locale.ROOT))
+                        .distinct()
+                        .toList();
+                if (tags.isEmpty()) {
+                    throw new ArgumentParseException(
+                            CommandMessages.error("At least one tag is required (comma-separated, e.g. PATH,ENTRANCE)"),
+                            context.usage());
+                }
+                for (String tag : tags) {
+                    if (!tag.matches("[A-Z0-9_-]{1,32}")) {
+                        throw new ArgumentParseException(
+                                CommandMessages.error("Invalid tag '" + tag + "' (use A-Z 0-9 _ - up to 32 chars)"),
+                                context.usage());
+                    }
+                }
+                return tags;
+            }
+
+            @Override
+            public List<String> suggest(CommandContext context, String prefix) {
+                return List.of("PATH", "ENTRANCE", "PATH,ENTRANCE", "PATH,CONFLUENCE",
+                        "BASE,DEFENDED", "KILL_ZONE", "SPAWN");
+            }
+        };
+    }
+
     /** A short lowercase identifier such as a region id: [a-z0-9_-], max 32 chars. */
     public static ArgumentType<String> identifier() {
         return new ArgumentType<>() {
