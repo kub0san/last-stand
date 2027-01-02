@@ -1,6 +1,8 @@
 package dev.laststand.map.author;
 
 import dev.laststand.arena.Arena;
+import dev.laststand.core.BlockPos;
+import dev.laststand.core.Match;
 import dev.laststand.game.Game;
 import dev.laststand.game.LobbyService;
 import dev.laststand.map.MapCatalog;
@@ -11,19 +13,27 @@ import dev.laststand.map.MapValidator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Command-facing facade for in-game map authoring ("Map Studio"): the single orchestration point
- * for validated edits, map visits/apply, per-admin sessions and (later) route recording and
- * world snapshots.
+ * for validated edits, map visits/apply, per-admin sessions, the selection wand overlay and
+ * (later) route recording and world snapshots.
  *
  * <p>File safety lives in {@link MapConfigStore}; semantic checks in {@link MapValidator};
- * world activation/rebind in {@link MapLifecycle}. This class keeps only authoring-session state
- * and orchestrates those services.
+ * world activation/rebind in {@link MapLifecycle}. Session state is the pure {@link AuthorSessions}.
  */
 public final class MapStudio {
+
+    /** Particle/phase tick interval in server ticks. */
+    private static final long OVERLAY_PERIOD_TICKS = 4L;
 
     private final JavaPlugin plugin;
     private final MapCatalog catalog;
@@ -34,6 +44,8 @@ public final class MapStudio {
     private final LobbyService lobby;
     private final MapConfigStore store;
     private final MapValidator validator;
+    private final AuthorSessions sessions = new AuthorSessions();
+    private BukkitTask overlayTask;
 
     public MapStudio(JavaPlugin plugin, MapCatalog catalog, MapRegistry registry,
                      MapLifecycle lifecycle, Game game, Arena arena, LobbyService lobby,
@@ -58,11 +70,100 @@ public final class MapStudio {
     public LobbyService lobby() { return lobby; }
     public MapConfigStore store() { return store; }
     public MapValidator validator() { return validator; }
+    public AuthorSessions sessions() { return sessions; }
+
+    public AuthorSession session(UUID player) {
+        return sessions.get(player);
+    }
+
+    /**
+     * Opens/replaces the admin's session for a map.
+     *
+     * @return null on success, or a user-facing conflict message when another online admin owns it
+     */
+    public String startSession(Player player, String mapId) {
+        UUID id = player.getUniqueId();
+        if (sessions.lockedByOtherOnline(mapId, id, owner -> {
+            Player ownerPlayer = Bukkit.getPlayer(owner);
+            return ownerPlayer != null && ownerPlayer.isOnline();
+        })) {
+            UUID owner = sessions.lockOwner(mapId);
+            Player ownerPlayer = owner == null ? null : Bukkit.getPlayer(owner);
+            String name = ownerPlayer == null ? "another admin" : ownerPlayer.getName();
+            return "Map '" + mapId + "' is currently being authored by " + name
+                    + ". Wait for them to run studio off, or coordinate.";
+        }
+        sessions.start(id, mapId);
+        ensureOverlayTask();
+        return null;
+    }
+
+    /** Ends the session and removes any studio wand from the player's inventory. */
+    public void endSession(Player player) {
+        sessions.end(player.getUniqueId());
+        removeWands(player);
+    }
+
+    /** Quit cleanup: end the session and remove the wand before the inventory is saved. */
+    public void endForQuit(Player player) {
+        sessions.end(player.getUniqueId());
+        removeWands(player);
+    }
+
+    /** Stores a wand corner for the player's active session. */
+    public boolean setCorner(Player player, int corner, BlockPos pos) {
+        AuthorSession session = sessions.get(player.getUniqueId());
+        if (session == null) return false;
+        if (corner == 1) session.setCorner1(pos);
+        else session.setCorner2(pos);
+        return true;
+    }
+
+    public void giveWandIfMissing(Player player) {
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (WandItems.isWand(item)) return;
+        }
+        player.getInventory().addItem(WandItems.create());
+    }
+
+    private static void removeWands(Player player) {
+        var inventory = player.getInventory();
+        for (int i = 0; i < inventory.getSize(); i++) {
+            if (WandItems.isWand(inventory.getItem(i))) inventory.setItem(i, null);
+        }
+        if (WandItems.isWand(inventory.getItemInOffHand())) inventory.setItemInOffHand(null);
+    }
+
+    private void ensureOverlayTask() {
+        if (overlayTask != null) return;
+        overlayTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            // A match start closes every authoring session and reclaims its wand.
+            if (game != null && game.match() != null && game.match().phase() != Match.Phase.LOBBY) {
+                for (AuthorSession s : new ArrayList<>(sessions.all())) {
+                    Player p = Bukkit.getPlayer(s.player());
+                    if (p != null) {
+                        p.sendMessage(net.kyori.adventure.text.Component.text(
+                                "Map studio closed because a match started.")
+                                .color(net.kyori.adventure.text.format.NamedTextColor.YELLOW));
+                        endSession(p);
+                    } else {
+                        sessions.end(s.player());
+                    }
+                }
+            }
+            if (sessions.all().isEmpty()) {
+                overlayTask.cancel();
+                overlayTask = null;
+                return;
+            }
+            StudioOverlay.draw(this);
+        }, 0L, OVERLAY_PERIOD_TICKS);
+    }
 
     /**
      * Reads the current {@code map.yml}, applies a pure YAML transform, and saves through the
      * validated store. Does not reload the registry — callers invoke {@link #reloadDefinitions()}
-     * after a successful save so the legacy edit commands can preserve their exact reporting.
+     * after a successful save so command reporting stays explicit.
      */
     public MapConfigStore.SaveResult applyEdit(String id, UnaryOperator<String> transform) {
         java.io.File target = store.mapFile(id);
@@ -89,8 +190,16 @@ public final class MapStudio {
         return lifecycle.reloadDefinitions();
     }
 
-    /** Cancels studio tasks and releases session state on plugin disable. */
+    /** Cancels studio tasks on plugin disable. */
     public void shutdown() {
-        // Session/overlay/sampler tasks are registered here by later tasks and cancelled here.
+        if (overlayTask != null) {
+            try {
+                overlayTask.cancel();
+            } catch (RuntimeException ignored) {
+                // Scheduler already gone during disable.
+            }
+            overlayTask = null;
+        }
+        // Sessions are in-memory only and are discarded with the plugin instance.
     }
 }

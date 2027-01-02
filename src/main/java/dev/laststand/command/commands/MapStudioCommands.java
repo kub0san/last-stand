@@ -28,6 +28,7 @@ public final class MapStudioCommands {
         nodes.add(leave(d));
         nodes.add(apply(d));
         nodes.add(undo(d));
+        nodes.add(StudioCommands.node(d));
         return List.copyOf(nodes);
     }
 

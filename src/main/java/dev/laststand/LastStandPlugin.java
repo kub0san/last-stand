@@ -25,6 +25,7 @@ import dev.laststand.map.MapValidator;
 import dev.laststand.map.MapWorldProvider;
 import dev.laststand.map.MapWorldProviders;
 import dev.laststand.map.VoidGenerator;
+import dev.laststand.map.author.AuthorWandListener;
 import dev.laststand.map.author.MapStudio;
 import dev.laststand.model.ModelManager;
 import dev.laststand.model.bettermodel.BetterModelBootstrap;
@@ -286,6 +287,7 @@ public final class LastStandPlugin extends JavaPlugin {
         MapConfigStore mapStore = new MapConfigStore(catalog.mapsDir(), MapDefinition::load,
                 mapValidator::validate, getLogger());
         studio = new MapStudio(this, catalog, maps, lifecycle, game, arena, lobby, mapStore, mapValidator);
+        getServer().getPluginManager().registerEvents(new AuthorWandListener(studio), this);
         setup.bindRuntime(game, lifecycle);
         runtimeStarted = true;
         registerCommands(true);

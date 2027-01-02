@@ -58,13 +58,13 @@ public final class MapPreview {
         }
     }
 
-    private static void marker(World world, BlockPos at, Color color) {
+    public static void marker(World world, BlockPos at, Color color) {
         Particle.DustOptions dust = new Particle.DustOptions(color, 2f);
         world.spawnParticle(Particle.DUST, at.x() + 0.5, at.y() + 0.5, at.z() + 0.5,
                 1, 0, 0, 0, 0, dust);
     }
 
-    private static void box(World world, Cuboid c, Color color) {
+    public static void box(World world, Cuboid c, Color color) {
         Particle.DustOptions dust = new Particle.DustOptions(color, 1.2f);
         BlockPos a = c.min(), b = c.max();
         int span = Math.max(b.x() - a.x(), Math.max(b.y() - a.y(), b.z() - a.z()));

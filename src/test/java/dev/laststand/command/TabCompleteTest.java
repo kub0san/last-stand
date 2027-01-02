@@ -61,6 +61,16 @@ class TabCompleteTest {
     }
 
     @Test
+    void studioGroupCompletesItsChildren() {
+        // Regression: the studio root must stay a handler-less group; a handler+children node
+        // takes the argument-completion branch and subcommand names never complete.
+        List<String> sugs = dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"maps", "studio", ""});
+        assertTrue(sugs.containsAll(List.of("enter", "off", "wand", "status", "pos1", "pos2")), sugs::toString);
+        List<String> enter = dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"maps", "studio", "en"});
+        assertTrue(enter.contains("enter"));
+    }
+
+    @Test
     void invalidPathCompletesNothing() {
         assertTrue(dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"match", "frobnicate", ""}).isEmpty());
         assertTrue(dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"nope", ""}).isEmpty());
