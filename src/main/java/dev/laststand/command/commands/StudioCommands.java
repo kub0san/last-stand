@@ -40,6 +40,11 @@ public final class StudioCommands {
                 .child(bounds(d))
                 .child(region(d))
                 .child(noBuild(d))
+                .child(core(d))
+                .child(ammo(d))
+                .child(spawn(d))
+                .child(spawnRemove(d))
+                .child(group(d))
                 .build();
     }
 
@@ -198,10 +203,104 @@ public final class StudioCommands {
                     List<String> tags = List.of();
                     if (ctx.args().has("tags")) tags = ctx.args().get("tags");
                     MapRegion region = new MapRegion(regionId, selection, Set.copyOf(tags), Map.of());
-                    writeSelection(d, ctx, session, "Region '" + regionId + "'",
+                    writeSession(d, ctx, session, "Region '" + regionId + "'",
                             yaml -> MapEditor.addRegion(yaml, region));
                 })
                 .build();
+    }
+
+    // ---- point captures at the admin's position ----
+
+    private static CommandNode core(CommandDeps d) {
+        return CommandNode.builder("core")
+                .description("Set the core/primary objective to your block position")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    BlockPos at = blockPos(player);
+                    writeSession(d, ctx, session, "Core", yaml -> MapEditor.setCore(yaml, at));
+                })
+                .build();
+    }
+
+    private static CommandNode ammo(CommandDeps d) {
+        return CommandNode.builder("ammo")
+                .description("Set the ammo-box position and facing to your position/facing")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    BlockPos at = blockPos(player);
+                    float yaw = snapCardinalYaw(player.getLocation().getYaw());
+                    writeSession(d, ctx, session, "Ammo box", yaml -> MapEditor.setAmmo(yaml, at, yaw));
+                })
+                .build();
+    }
+
+    private static CommandNode spawn(CommandDeps d) {
+        return CommandNode.builder("spawn")
+                .description("Add a player spawn at your position and facing")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    var location = player.getLocation();
+                    BlockPos at = blockPos(player);
+                    writeSession(d, ctx, session, "Player spawn",
+                            yaml -> MapEditor.addSpawn(yaml, at, location.getYaw(), location.getPitch()));
+                })
+                .build();
+    }
+
+    private static CommandNode spawnRemove(CommandDeps d) {
+        return CommandNode.builder("spawn-remove")
+                .description("Remove a player spawn by 0-based index")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("index", ArgumentTypes.integer(0, 255))
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    int index = ctx.args().getInt("index");
+                    writeSession(d, ctx, session, "Remove player spawn #" + index,
+                            yaml -> MapEditor.removeSpawn(yaml, index));
+                })
+                .build();
+    }
+
+    private static CommandNode group(CommandDeps d) {
+        return CommandNode.builder("group")
+                .description("Add a zombie spawn group at your position (default weight 2, radius 2)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.identifier())
+                .arg("weight", ArgumentTypes.integer(1, 10000), false)
+                .arg("radius", ArgumentTypes.integer(0, 256), false)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    String groupId = ctx.args().getString("id");
+                    int weight = ctx.args().has("weight") ? ctx.args().getInt("weight") : 2;
+                    int radius = ctx.args().has("radius") ? ctx.args().getInt("radius") : 2;
+                    BlockPos at = blockPos(player);
+                    writeSession(d, ctx, session, "Spawn group '" + groupId + "'",
+                            yaml -> MapEditor.addSpawnGroup(yaml, groupId, at, weight, radius));
+                })
+                .build();
+    }
+
+    /** Snaps yaw to the nearest of four cardinal facings (same rule as the debug ammo-box snippet). */
+    static float snapCardinalYaw(float yaw) {
+        return Math.floorMod(Math.round((yaw + 180f) / 90f), 4) * 90f;
     }
 
     /** Functional interface for selection-based YAML edits. */
@@ -216,10 +315,10 @@ public final class StudioCommands {
         if (session == null) return;
         Cuboid selection = requireSelection(ctx, session);
         if (selection == null) return;
-        writeSelection(d, ctx, session, label, edit.apply(session, selection));
+        writeSession(d, ctx, session, label, edit.apply(session, selection));
     }
 
-    private static void writeSelection(CommandDeps d, CommandContext ctx, AuthorSession session,
+    private static void writeSession(CommandDeps d, CommandContext ctx, AuthorSession session,
                                        String label, java.util.function.UnaryOperator<String> transform) {
         MapStudio.WriteResult result = d.studio().write(session.mapId(), transform);
         reportWrite(ctx, result, label);

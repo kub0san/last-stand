@@ -58,6 +58,28 @@ class MapEditorTest {
     }
 
     @Test
+    void setAmmoWritesLegacyAmmoBox() {
+        String edited = MapEditor.setAmmo(BASE, new BlockPos(3, 64, 2), 180f);
+        assertEquals(List.of(3, 64, 2), yaml(edited).getIntegerList("objectives.ammo-box.at"));
+        assertEquals(180d, yaml(edited).getDouble("objectives.ammo-box.yaw"), 0.01);
+    }
+
+    @Test
+    void setAmmoRefusesListFormObjectives() {
+        String listForm = BASE.replace("""
+                objectives:
+                  core:
+                    at: [0, 64, 0]
+                """, """
+                objectives:
+                  - id: core
+                    at: [0, 64, 0]
+                """);
+        assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.setAmmo(listForm, new BlockPos(3, 64, 2), 0f));
+    }
+
+    @Test
     void addSpawnAppendsToMapFormAndPreservesSettings() {
         String edited = MapEditor.addSpawn(BASE, new BlockPos(4, 64, 8), 90f, -5f);
         var loaded = spawns(edited);

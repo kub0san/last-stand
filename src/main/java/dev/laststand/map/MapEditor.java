@@ -40,6 +40,22 @@ public final class MapEditor {
         return save(cfg);
     }
 
+    /**
+     * Sets the legacy {@code objectives.ammo-box} position/facing. List-form objectives cannot
+     * carry the legacy ammo-box key (the loader treats them as an either/or form); for those maps
+     * the ammo box is derived as core+3, so refuse with guidance instead of writing an unreadable mix.
+     */
+    public static String setAmmo(String yaml, BlockPos at, float yaw) {
+        YamlConfiguration cfg = load(yaml);
+        if (cfg.get("objectives") instanceof List<?>) {
+            throw new IllegalArgumentException("This map uses list-form objectives; its ammo-box position is "
+                    + "derived from the core (core+3). Move the core, or use the legacy objectives.core/ammo-box form.");
+        }
+        cfg.set("objectives.ammo-box.at", coords(at));
+        cfg.set("objectives.ammo-box.yaw", yaw);
+        return save(cfg);
+    }
+
     /** Appends a player spawn, migrating legacy list/single-spawn forms into the map form. */
     public static String addSpawn(String yaml, BlockPos at, float yaw, float pitch) {
         YamlConfiguration cfg = load(yaml);
