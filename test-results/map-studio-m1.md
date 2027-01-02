@@ -52,6 +52,24 @@ world snapshot/package export (Milestone 3) are separate follow-ups.
 - Tag token parsing and WorldEdit-absent behaviour; command tree/tab completion for the
   handler-less `studio` group (`TabCompleteTest`).
 
+## Addendum — world snapshot (`maps snapshot`)
+
+- `MapWorldZipperTest` round-trips a world-shaped folder (level.dat + region `.mca` + marker +
+  `session.lock`) through `MapWorldZipper.zipWorld` → `MapWorldSupport.unzip`, asserting the
+  single-top-folder unwrap, byte-identical region and `session.lock` exclusion.
+- The real-server IT was extended with `laststand maps snapshot warehouse` and asserts a
+  non-empty `plugins/LastStand/maps/warehouse/pristine.zip`, no `Snapshot failed`, clean exit.
+  Observed log line:
+
+  ```text
+  Snapshot saved maps/warehouse/pristine.zip (0.2 MB, 28 entries). /laststand maps regenerate now restores this build.
+  ```
+
+- Full gate after this addendum: `.\gradlew.bat build` SUCCESSFUL; **682 unit tests / 130 classes,
+  0 failures, 0 errors**. Snapshot restore via `regenerate` is covered by the pre-existing pristine
+  restore pipeline/tests but was not re-run end-to-end with this exact zip in the IT (the zip uses
+  the same single-root layout `unzip` already consumes).
+
 ## Not yet manually exercised in a live client (next round)
 
 These need a player client and were not driven by the console-based IT:
