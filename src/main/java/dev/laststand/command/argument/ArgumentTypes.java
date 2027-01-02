@@ -140,8 +140,7 @@ public final class ArgumentTypes {
             @Override
             public List<String> parse(CommandContext context, String raw) {
                 String value = raw.trim();
-                int equals = value.indexOf('=');
-                if (equals >= 0) value = value.substring(equals + 1).trim();
+                if (value.regionMatches(true, 0, "tags=", 0, 5)) value = value.substring(5).trim();
                 List<String> tags = Arrays.stream(value.split(","))
                         .map(String::trim)
                         .filter(s -> !s.isEmpty())

@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 /**
@@ -54,11 +55,21 @@ public final class MapStudioCommands {
                 .arg("id", ArgumentTypes.mapId())
                 .arg("with-world", ArgumentTypes.literal("--with-world"), false)
                 .handler(ctx -> {
+                    if (d.lifecycle().isMapOperationInProgress()) {
+                        ctx.error("Map switch or regeneration in progress; wait for it to finish");
+                        return;
+                    }
                     String id = ctx.args().getString("id");
-                    String result = new MapPackageService(d.plugin(), d.catalog())
-                            .export(id, ctx.args().has("with-world"));
-                    if (result.startsWith("Exported")) ctx.success(result);
-                    else ctx.error(result);
+                    boolean withWorld = ctx.args().has("with-world");
+                    ctx.info("Exporting '" + id + "' off-thread...");
+                    // World packages can be large: never walk/zip the world on the server thread (#132).
+                    Bukkit.getScheduler().runTaskAsynchronously(d.plugin(), () -> {
+                        String result = new MapPackageService(d.plugin(), d.catalog()).export(id, withWorld);
+                        Bukkit.getScheduler().runTask(d.plugin(), () -> {
+                            if (result.startsWith("Exported")) ctx.success(result);
+                            else ctx.error(result);
+                        });
+                    });
                 })
                 .build();
     }
@@ -70,6 +81,10 @@ public final class MapStudioCommands {
                 .lobbyOnly(true)
                 .arg("file", exportFile(d))
                 .handler(ctx -> {
+                    if (d.lifecycle().isMapOperationInProgress()) {
+                        ctx.error("Map switch or regeneration in progress; wait for it to finish");
+                        return;
+                    }
                     String file = ctx.args().getString("file");
                     String result = new MapPackageService(d.plugin(), d.catalog())
                             .importPackage(file, d.maps() == null ? null : d.maps()::has);
@@ -113,6 +128,7 @@ public final class MapStudioCommands {
     static CommandNode clone(CommandDeps d) {
         return CommandNode.builder("clone")
                 .description("Clone a map definition under a new id (fresh generated world on visit)")
+                .lobbyOnly(true)
                 .arg("source", ArgumentTypes.mapId())
                 .arg("id", ArgumentTypes.mapId())
                 .handler(ctx -> {
@@ -127,9 +143,9 @@ public final class MapStudioCommands {
                         ctx.error("Source map config not found: " + sourceFile);
                         return;
                     }
-                    File targetFile = new File(d.catalog().mapDir(target), "map.yml");
-                    if (targetFile.isFile() || d.maps().has(target)) {
-                        ctx.error("Map '" + target + "' already exists.");
+                    File targetDir = d.catalog().mapDir(target);
+                    if (targetDir.exists() || d.maps().has(target)) {
+                        ctx.error("Map folder '" + target + "' already exists.");
                         return;
                     }
                     String cloned;
@@ -172,6 +188,10 @@ public final class MapStudioCommands {
                 .arg("confirm", ArgumentTypes.literal("--confirm"))
                 .arg("confirm-id", ArgumentTypes.mapId())
                 .handler(ctx -> {
+                    if (d.lifecycle().isMapOperationInProgress()) {
+                        ctx.error("Map switch or regeneration in progress; wait for it to finish");
+                        return;
+                    }
                     String id = ctx.args().getString("id");
                     String confirm = ctx.args().getString("confirm-id");
                     if (!id.equals(confirm)) {
@@ -197,6 +217,10 @@ public final class MapStudioCommands {
                 .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId(), false)
                 .handler(ctx -> {
+                    if (d.lifecycle().isMapOperationInProgress()) {
+                        ctx.error("Map switch or regeneration in progress; wait for it to finish");
+                        return;
+                    }
                     String id = ctx.args().has("id") ? ctx.args().getString("id") : d.arena().definition().id();
                     var def = d.maps().get(id);
                     if (def == null) {
@@ -258,6 +282,10 @@ public final class MapStudioCommands {
                 .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId(), false)
                 .handler(ctx -> {
+                    if (d.lifecycle().isMapOperationInProgress()) {
+                        ctx.error("Map switch or regeneration in progress; wait for it to finish");
+                        return;
+                    }
                     String active = d.arena().definition().id();
                     String wanted = ctx.args().has("id") ? ctx.args().getString("id") : null;
                     if (wanted != null && !wanted.equalsIgnoreCase(active)) {
@@ -341,15 +369,20 @@ public final class MapStudioCommands {
     static CommandNode create(CommandDeps d) {
         return CommandNode.builder("create")
                 .description("Create a new map folder and map.yml from a template (files only; then use maps visit <id>)")
+                .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
                 .arg("template", ArgumentTypes.choices(List.of(MapTemplates.BLANK, MapTemplates.WAREHOUSE)), false)
                 .handler(ctx -> {
+                    if (d.lifecycle().isMapOperationInProgress()) {
+                        ctx.error("Map switch or regeneration in progress; wait for it to finish");
+                        return;
+                    }
                     String id = ctx.args().getString("id");
                     String template = ctx.args().has("template")
                             ? ctx.args().getString("template") : MapTemplates.BLANK;
-                    File target = new File(d.catalog().mapDir(id), "map.yml");
-                    if (target.isFile() || d.maps().has(id)) {
-                        ctx.error("Map already exists: " + id + " (use /laststand maps clone to copy one)");
+                    File targetDir = d.catalog().mapDir(id);
+                    if (targetDir.exists() || d.maps().has(id)) {
+                        ctx.error("Map folder already exists: " + id + " (use /laststand maps clone to copy one)");
                         return;
                     }
                     try {

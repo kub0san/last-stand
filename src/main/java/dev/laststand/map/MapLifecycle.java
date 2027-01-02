@@ -178,7 +178,7 @@ public final class MapLifecycle {
             return "Visiting map " + def.id() + " (" + loaded.getName() + ")";
         }
         return activate(def.id(), result -> {
-            if (result.startsWith("Active map:")) {
+            if (result.startsWith("Active map:") || result.startsWith("Map already active:")) {
                 World w = Bukkit.getWorld(def.worldName());
                 if (w != null && player.isOnline()) teleportToAuthorSpawn(player, def, w);
             }
@@ -332,9 +332,11 @@ public final class MapLifecycle {
      */
     public synchronized String applyDefinition() {
         if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
-        // Capture the bound id BEFORE reload: reloadDefinitions intentionally adopts a disk-edited
+        if (operationInFlight.get()) return "Map switch or regeneration in progress; wait for it to finish";
+        // Capture the bound def BEFORE reload: reloadDefinitions intentionally adopts a disk-edited
         // active-map, and apply must rebind the world the players are physically standing in (S1).
-        String boundId = arena.definition().id();
+        MapDefinition oldDef = arena.definition();
+        String boundId = oldDef.id();
         String reload = reloadDefinitions();
         if (!reload.startsWith("Reloaded maps:")) return reload;
         MapDefinition fresh = registry.get(boundId);
@@ -347,8 +349,19 @@ public final class MapLifecycle {
             arena.releaseChunks(plugin);
             rebindRuntime(fresh);
         } catch (RuntimeException e) {
+            // Roll back to the previously bound definition and its chunk tickets, mirroring
+            // finishActivation's recovery path so a failed apply never leaves a half-bound arena.
+            String recovery;
+            try {
+                arena.releaseChunks(plugin);
+                rebindRuntime(oldDef);
+                recovery = " Runtime rebound to " + oldDef.id() + ".";
+            } catch (RuntimeException rollbackError) {
+                plugin.getLogger().warning("applyDefinition rollback failed: " + rollbackError.getMessage());
+                recovery = " Rebind to the old definition also failed: " + rollbackError.getMessage();
+            }
             plugin.getLogger().warning("applyDefinition rebind failed: " + e.getMessage());
-            return "Definition reloaded but rebinding the arena failed: " + e.getMessage();
+            return "Definition reloaded but rebinding the arena failed: " + e.getMessage() + recovery;
         }
         return "Applied map definition: " + fresh.id() + " — the test world now uses the edited map.yml";
     }

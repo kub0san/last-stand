@@ -39,8 +39,17 @@ public final class AuthorWandListener implements Listener {
         Block block = event.getClickedBlock();
         if (block == null) return;
         Player player = event.getPlayer();
-        if (studio.session(player.getUniqueId()) == null) {
-            player.sendActionBar(Component.text("Open the studio with /laststand maps studio <id> first")
+        AuthorSession session = studio.session(player.getUniqueId());
+        if (session == null) {
+            player.sendActionBar(Component.text("Open the studio with /laststand maps studio enter <id> first")
+                    .color(NamedTextColor.RED));
+            return;
+        }
+        var def = studio.registry().get(session.mapId());
+        var expected = def == null ? null : org.bukkit.Bukkit.getWorld(def.worldName());
+        if (expected == null || !player.getWorld().equals(expected)) {
+            player.sendActionBar(Component.text("Visit '" + session.mapId()
+                    + "' first (/laststand maps visit " + session.mapId() + ")")
                     .color(NamedTextColor.RED));
             return;
         }

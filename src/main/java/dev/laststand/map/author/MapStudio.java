@@ -88,6 +88,19 @@ public final class MapStudio {
      * @return null on success, or a user-facing conflict message when another online admin owns it
      */
     public String startSession(Player player, String mapId) {
+        MapDefinition def = registry.get(mapId);
+        if (def == null) return "Unknown map: " + mapId;
+        // Session locations are read from the player's world, so the session may only be opened
+        // for the active map while standing in that map's world (otherwise coordinates from the
+        // lobby or another map would be written into this map's map.yml).
+        if (!arena.definition().id().equalsIgnoreCase(mapId)) {
+            return "Map '" + mapId + "' is not active; run /laststand maps visit " + mapId + " first.";
+        }
+        World expected = Bukkit.getWorld(def.worldName());
+        if (expected == null || !player.getWorld().equals(expected)) {
+            return "You must be inside '" + def.worldName() + "' to author '" + mapId
+                    + "'; run /laststand maps visit " + mapId + " first.";
+        }
         UUID id = player.getUniqueId();
         if (sessions.lockedByOtherOnline(mapId, id, owner -> {
             Player ownerPlayer = Bukkit.getPlayer(owner);

@@ -30,13 +30,13 @@ public final class MapTemplates {
         String id = MapIds.requireValid(rawId);
         String kind = template == null || template.isBlank() ? BLANK : template.trim().toLowerCase(Locale.ROOT);
         File dir = new File(mapsDir, id);
-        File target = new File(dir, "map.yml");
-        if (target.isFile()) {
-            throw new IOException("Map already exists: " + target);
+        if (dir.exists()) {
+            throw new IOException("Map folder already exists: " + dir);
         }
-        if (!dir.isDirectory() && !dir.mkdirs()) {
+        if (!dir.mkdirs()) {
             throw new IOException("Could not create map folder: " + dir);
         }
+        File target = new File(dir, "map.yml");
         Files.writeString(target.toPath(), render(kind, id), StandardCharsets.UTF_8);
         return target.toPath();
     }

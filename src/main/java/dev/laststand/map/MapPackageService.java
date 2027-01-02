@@ -105,7 +105,12 @@ public final class MapPackageService {
         if (mapFile.isFile()) {
             try {
                 String configured = YamlConfiguration.loadConfiguration(mapFile).getString("world.name");
-                if (configured != null && !configured.isBlank()) worldName = configured.trim();
+                if (configured != null && !configured.isBlank()) {
+                    String candidate = configured.trim();
+                    // Never resolve an unvalidated YAML path against the server filesystem.
+                    if (MapIds.isValidWorldName(candidate)) worldName = candidate;
+                    else logger.warning("Ignoring invalid world.name '" + candidate + "' while deleting " + id);
+                }
             } catch (RuntimeException e) {
                 logger.warning("Could not read world.name before deleting " + id + ": " + e.getMessage());
             }

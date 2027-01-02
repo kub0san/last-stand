@@ -114,6 +114,8 @@ The intended first-slice experience for a new map `dockyard`:
 > intentionally omits merged no-build cuboids (they include full-height automatic spawn pads);
 > material-bearing `MapDefinition.load` needs the live registry, so template *load* is proven by
 > the integration test while unit tests use `WarehouseFixture` and structural YAML assertions.
+> `studio pos1/pos2` take no coordinate args: they use the player's block position (wand clicks
+> give precise corners), and sessions only open while standing in the active map's loaded world.
 
 Route authoring (phase 2) inserts between steps 5 and 7:
 

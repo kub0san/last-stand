@@ -100,6 +100,15 @@ class MapTemplatesTest {
     }
 
     @Test
+    void createRefusesExistingFolderEvenWithoutMapYml() throws Exception {
+        File leftover = new File(mapsDir, "dockyard");
+        assertTrue(leftover.mkdirs());
+        Files.writeString(new File(leftover, "pristine.zip").toPath(), "leftover");
+        assertThrows(Exception.class, () -> MapTemplates.create(mapsDir, "dockyard", MapTemplates.BLANK));
+        assertFalse(new File(leftover, "map.yml").isFile());
+    }
+
+    @Test
     void cloneDefinitionRewritesIdentityAndKeepsMapData() {
         String source = MapTemplates.render(MapTemplates.WAREHOUSE, "dockyard");
         String cloned = MapTemplates.cloneDefinition(source, "north-yard");

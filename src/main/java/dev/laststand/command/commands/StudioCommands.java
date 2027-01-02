@@ -112,6 +112,7 @@ public final class StudioCommands {
         return CommandNode.builder("wand")
                 .description("Give another studio selection wand")
                 .playerOnly(true)
+                .lobbyOnly(true)
                 .handler(ctx -> {
                     Player player = ctx.requirePlayer();
                     if (d.studio() == null) {
@@ -132,7 +133,7 @@ public final class StudioCommands {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = d.studio() == null ? null : d.studio().session(player.getUniqueId());
                     if (session == null) {
-                        ctx.info("No active studio session. Start one with /laststand maps studio <id>.");
+                        ctx.info("No active studio session. Start one with /laststand maps studio enter <id>.");
                         return;
                     }
                     ctx.info("map=" + session.mapId() + " corner1=" + session.corner1()
@@ -171,10 +172,12 @@ public final class StudioCommands {
     private static void setCorner(CommandDeps d, dev.laststand.command.CommandContext ctx, int corner) {
         Player player = ctx.requirePlayer();
         MapStudio studio = d.studio();
-        if (studio == null || studio.session(player.getUniqueId()) == null) {
-            ctx.error("Open a studio session first: /laststand maps studio <id>");
+        AuthorSession session = studio == null ? null : studio.session(player.getUniqueId());
+        if (session == null) {
+            ctx.error("Open a studio session first: /laststand maps studio enter <id>");
             return;
         }
+        if (requireSessionWorld(d, ctx, player, session) == null) return;
         BlockPos pos = blockPos(player);
         studio.setCorner(player, corner, pos);
         ctx.success("Corner " + corner + " set to " + pos);
@@ -235,7 +238,7 @@ public final class StudioCommands {
                 .handler(ctx -> {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = requireSession(d, ctx, player);
-                    if (session == null) return;
+                    if (session == null || requireSessionWorld(d, ctx, player, session) == null) return;
                     BlockPos at = blockPos(player);
                     writeSession(d, ctx, session, "Core", yaml -> MapEditor.setCore(yaml, at));
                 })
@@ -250,7 +253,7 @@ public final class StudioCommands {
                 .handler(ctx -> {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = requireSession(d, ctx, player);
-                    if (session == null) return;
+                    if (session == null || requireSessionWorld(d, ctx, player, session) == null) return;
                     BlockPos at = blockPos(player);
                     float yaw = snapCardinalYaw(player.getLocation().getYaw());
                     writeSession(d, ctx, session, "Ammo box", yaml -> MapEditor.setAmmo(yaml, at, yaw));
@@ -266,7 +269,7 @@ public final class StudioCommands {
                 .handler(ctx -> {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = requireSession(d, ctx, player);
-                    if (session == null) return;
+                    if (session == null || requireSessionWorld(d, ctx, player, session) == null) return;
                     var location = player.getLocation();
                     BlockPos at = blockPos(player);
                     writeSession(d, ctx, session, "Player spawn",
@@ -303,7 +306,7 @@ public final class StudioCommands {
                 .handler(ctx -> {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = requireSession(d, ctx, player);
-                    if (session == null) return;
+                    if (session == null || requireSessionWorld(d, ctx, player, session) == null) return;
                     String groupId = ctx.args().getString("id");
                     int weight = ctx.args().has("weight") ? ctx.args().getInt("weight") : 2;
                     int radius = ctx.args().has("radius") ? ctx.args().getInt("radius") : 2;
@@ -388,10 +391,12 @@ public final class StudioCommands {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = requireSession(d, ctx, player);
                     if (session == null) return;
+                    World world = requireSessionWorld(d, ctx, player, session);
+                    if (world == null) return;
                     int x = ctx.args().getInt("x");
                     int y = ctx.args().getInt("y");
                     int z = ctx.args().getInt("z");
-                    Location destination = new Location(player.getWorld(), x + 0.5, y, z + 0.5);
+                    Location destination = new Location(world, x + 0.5, y, z + 0.5);
                     player.teleport(destination);
                     ctx.success("Teleported to " + x + " " + y + " " + z);
                 })
@@ -454,7 +459,7 @@ public final class StudioCommands {
                 .handler(ctx -> {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = requireSession(d, ctx, player);
-                    if (session == null) return;
+                    if (session == null || requireSessionWorld(d, ctx, player, session) == null) return;
                     if (session.recording()) {
                         ctx.error("Already recording '" + session.recordingPathId()
                                 + "'; run studio path stop or studio path cancel first.");
@@ -598,6 +603,7 @@ public final class StudioCommands {
                     Player player = ctx.requirePlayer();
                     AuthorSession session = requireSession(d, ctx, player);
                     if (session == null) return;
+                    if (requireSessionWorld(d, ctx, player, session) == null) return;
                     MapDefinition def = d.maps().get(session.mapId());
                     if (def == null) {
                         ctx.error("Unknown map: " + session.mapId());
@@ -795,6 +801,21 @@ public final class StudioCommands {
         if (result.save() != null) session.setLastProblems(result.save().problems());
         reportWrite(ctx, result, label);
         return result;
+    }
+
+    /**
+     * Ensures the admin is physically inside the session map's loaded world before capturing any
+     * player-relative coordinates or teleporting to map coordinates.
+     */
+    static World requireSessionWorld(CommandDeps d, CommandContext ctx, Player player, AuthorSession session) {
+        MapDefinition def = d.maps().get(session.mapId());
+        World world = def == null ? null : d.plugin().getServer().getWorld(def.worldName());
+        if (world == null || !player.getWorld().equals(world)) {
+            ctx.error("You must be inside '" + (def == null ? session.mapId() : def.worldName())
+                    + "' to use this studio action; run /laststand maps visit " + session.mapId() + " first.");
+            return null;
+        }
+        return world;
     }
 
     static AuthorSession requireSession(CommandDeps d, CommandContext ctx, Player player) {

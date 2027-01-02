@@ -78,6 +78,17 @@ class TabCompleteTest {
     }
 
     @Test
+    void mutatingMapCommandsAreLobbyGated() {
+        CommandManager manager = new CommandManager(null);
+        for (String path : List.of("create", "clone", "delete", "export", "import",
+                "snapshot", "starter", "apply", "undo")) {
+            CommandNode node = manager.resolve("maps", path).get(1);
+            assertTrue(node.lobbyOnly(), "maps " + path + " must be lobby-only");
+        }
+        assertTrue(manager.resolve("maps", "studio", "wand").get(2).lobbyOnly());
+    }
+
+    @Test
     void studioPathGroupCompletesItsChildren() {
         List<String> sugs = dispatcher.onTabComplete(admin, bukkit, "laststand",
                 new String[]{"maps", "studio", "path", ""});
