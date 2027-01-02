@@ -2,50 +2,30 @@ package dev.laststand.game;
 
 import dev.laststand.ammo.AmmoBox;
 import dev.laststand.arena.Arena;
-import io.papermc.paper.datacomponent.DataComponentTypes;
 import dev.laststand.arena.BuildPieces;
-import dev.laststand.core.BandageRules;
-import dev.laststand.core.BindRules;
+import dev.laststand.core.AssaultPlan;
 import dev.laststand.core.ConfigRules;
 import dev.laststand.core.Criterion;
-import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.core.FogRule;
 import dev.laststand.core.HudLines;
 import dev.laststand.core.Match;
 import dev.laststand.core.Modifier;
+import dev.laststand.core.PerkRules;
 import dev.laststand.core.ResultsLines;
-import dev.laststand.core.Rewards;
-import dev.laststand.core.Rounds;
-import dev.laststand.core.ShopRules;
+import dev.laststand.core.SimpleObjectiveHealth;
 import dev.laststand.core.SkyTime;
-import dev.laststand.core.SpawnCurve;
 import dev.laststand.core.Tips;
 import dev.laststand.core.Wallet;
-import dev.laststand.core.ShopCategory;
-import dev.laststand.core.ShopOperation;
-import dev.laststand.core.ShopScreen;
-import dev.laststand.core.Ownership;
-import dev.laststand.core.UtilityType;
-import dev.laststand.core.AssaultPlan;
+import dev.laststand.map.Objective;
+import dev.laststand.packet.outbound.AdvancementPacketSender;
 import dev.laststand.store.ProfileStore;
-import dev.laststand.core.PerkRules;
-import dev.laststand.core.PerkProgression;
-import dev.laststand.core.PerkCategory;
-import dev.laststand.core.PerkDef;
-import dev.laststand.game.PerkCatalogue;
-import dev.laststand.game.PerkMenu;
-import dev.laststand.game.PerkProfile;
 import dev.laststand.store.StateStore;
 import dev.laststand.utility.UtilityService;
 import dev.laststand.weapon.Arsenal;
 import dev.laststand.weapon.Flamethrower;
 import dev.laststand.weapon.GrenadeLauncher;
 import dev.laststand.weapon.HitscanGun;
-import dev.laststand.weapon.Gun;
 import dev.laststand.zombie.*;
-import dev.laststand.core.SimpleObjectiveHealth;
-import dev.laststand.map.MapDefinition;
-import dev.laststand.map.Objective;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.ToDoubleFunction;
@@ -57,7 +37,6 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -81,24 +60,26 @@ public final class Game implements ZombieHooks {
     private final FogVisuals fogVisuals;
     private final ReviveService revive;
     private final NightRunner night;
+    private final ShopService shop;
+    private final MatchRewards rewards;
+    private final BindControls binds;
+    /** Gameplay behavior for the map's declared interactive objects (#48). */
+    private final MapObjectSystems mapObjects = new MapObjectSystems(this);
     private int shopHit, maxAlive, reviveSeconds, bleedSeconds;
     private int glowSeconds, removeSeconds;
     private int interAssaultBreakSeconds;
-    private int nightStartedAt;
     private final Random random = new Random();
-    private BukkitTask task, skyTask, dawnClearTask, ambientTask;
-    private int bossesLeft, endingIn;
+    private BukkitTask task, dawnClearTask, ambientTask;
+    private final SkyClock clock;
+    private int endingIn;
     private boolean dryRun;
-    private Modifier modifier = Modifier.NONE;
+    private final NightModifiers modifiers;
+    private DebugMatchOps debug;
     private final Wallet wallet = new Wallet();
     private final ProfileStore profiles;
     private boolean firstJoinTips, dawnTips;
-    private int nightBonus, shopRange;
-    private PerkProgression.XpRates xpRates;
-    private int xpKillCap;
-    private GrenadeLauncher grenade, m203;
-    private Flamethrower flame;
-    private HitscanGun m9, m1911, skorpion;
+    private int nightBonus;
+    private WeaponSet weapons;
     private Arsenal arsenal;
     private AmmoBox ammoBox;
     /** Session-only results statistics, reset with every match. */
@@ -109,8 +90,6 @@ public final class Game implements ZombieHooks {
     private UtilityService utilities;
     private BandageHandler bandages;
     private boolean packAvailable = true;
-    /** Gameplay behavior for the map's declared interactive objects (#48). */
-    private final MapObjectSystems mapObjects = new MapObjectSystems(this);
 
     public Game(Plugin plugin, Arena arena, ZombieSpawner zombies, StateStore store,
                 AdvancementPacketSender advancementPackets, FogVisuals fogVisuals, LobbyService lobby) {
@@ -129,14 +108,6 @@ public final class Game implements ZombieHooks {
         firstJoinTips = cfg.getBoolean("instructions.first-join", true);
         dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
-        shopRange = cfg.getInt("shop.range", 12);
-        xpRates = new PerkProgression.XpRates(
-                cfg.getInt("perks.xp.participation", 40),
-                cfg.getInt("perks.xp.per-night", 20),
-                cfg.getInt("perks.xp.per-kill", 2),
-                cfg.getInt("perks.xp.per-revive", 15),
-                cfg.getInt("perks.xp.win", 100));
-        xpKillCap = cfg.getInt("perks.xp.kill-cap", 100);
         zombies.bossScale(cfg.getDouble("boss.scale", 1.4));
         match = new Match(
                 positiveCfg(cfg, "match.nights", 15),
@@ -153,17 +124,40 @@ public final class Game implements ZombieHooks {
         removeSeconds = positiveCfg(cfg, "stragglers.remove-seconds", 90);
         interAssaultBreakSeconds = nonNegativeCfg(cfg, "match.inter-assault-break-seconds", 15);
         resultsSeconds = positiveCfg(cfg, "match.results-seconds", 10);
+        this.clock = new SkyClock(plugin, arena);
+        this.modifiers = new NightModifiers(plugin, players);
+        this.rewards = new MatchRewards(plugin, match, wallet, profiles, players,
+                sessionKills, sessionRevives, () -> departedNames.keySet(), hud, advancements);
+        // Shop pricing/transactions/menus; late-bound weapons/ammo/utilities arrive via suppliers.
+        this.shop = new ShopService(plugin, match, arena, hud, wallet, players,
+                () -> packAvailable, () -> ammoBox, () -> utilities, () -> buildPieces,
+                () -> weapons);
+        this.binds = new BindControls(match, players, hud, () -> arsenal, () -> ammoBox, shop);
         // The downed/revive simulation; config values are read through suppliers so /maps reload
         // propagates without rebuilding the service (#150).
         this.revive = new ReviveService(players, hud, advancements, fogVisuals, sessionRevives,
                 () -> reviveSeconds, () -> bleedSeconds,
                 () -> match.phase() == Match.Phase.NIGHT,
-                this::closeShop, this::refreshHud, new ReviveEffects());
+                ShopService::closeIfOpen, this::refreshHud, new ReviveEffects());
         this.night = new NightRunner(match, zombies, random, this::standingCount,
                 () -> maxAlive, () -> interAssaultBreakSeconds, () -> glowSeconds,
                 () -> removeSeconds);
+        // Admin/debug hooks; flow transitions come back through a bridge so the lifecycle
+        // methods stay private.
+        DebugMatchOps.NightFlow flow = new DebugMatchOps.NightFlow() {
+            @Override public void beginNight() { startNight(); }
+            @Override public void beginDay() { startDay(); }
+            @Override public void finishMatch() { end(); }
+            @Override public void haltMatch() { stop(); }
+            @Override public void updateHud() { refreshHud(); }
+        };
+        this.debug = new DebugMatchOps(plugin, match, zombies, arena, advancements, players, random,
+                shop, modifiers, () -> weapons, () -> arsenal, () -> ammoBox, flow);
         // player spawn is derived from the active map definition
     }
+
+    /** Admin/debug match operations behind /laststand debug and /laststand match modifier. */
+    public DebugMatchOps debug() { return debug; }
 
     /**
      * Re-reads cached gameplay/HUD/perk tuning after {@code /laststand maps reload} has called
@@ -176,14 +170,7 @@ public final class Game implements ZombieHooks {
         firstJoinTips = cfg.getBoolean("instructions.first-join", true);
         dawnTips = cfg.getBoolean("instructions.dawn-tips", true);
         nightBonus = cfg.getInt("shop.night-bonus", 100);
-        shopRange = cfg.getInt("shop.range", 12);
-        xpRates = new PerkProgression.XpRates(
-                cfg.getInt("perks.xp.participation", 40),
-                cfg.getInt("perks.xp.per-night", 20),
-                cfg.getInt("perks.xp.per-kill", 2),
-                cfg.getInt("perks.xp.per-revive", 15),
-                cfg.getInt("perks.xp.win", 100));
-        xpKillCap = cfg.getInt("perks.xp.kill-cap", 100);
+        rewards.reload(cfg);
         shopHit = nonNegativeCfg(cfg, "match.shop-hit", 5);
         maxAlive = positiveCfg(cfg, "match.max-alive", 30);
         reviveSeconds = positiveCfg(cfg, "match.revive-seconds", 5);
@@ -228,13 +215,11 @@ public final class Game implements ZombieHooks {
 
     public void weapons(GrenadeLauncher grenade, GrenadeLauncher m203, Flamethrower flame,
                         HitscanGun m9, HitscanGun m1911, HitscanGun skorpion) {
-        this.grenade = grenade;
-        this.m203 = m203;
-        this.flame = flame;
-        this.m9 = m9;
-        this.m1911 = m1911;
-        this.skorpion = skorpion;
+        this.weapons = new WeaponSet(grenade, m203, flame, m9, m1911, skorpion);
     }
+
+    /** Shop pricing, transactions and menus for the shop listener and debug hooks. */
+    public ShopService shop() { return shop; }
 
     public void ammo(Arsenal arsenal, AmmoBox ammoBox) {
         this.arsenal = arsenal;
@@ -264,13 +249,16 @@ public final class Game implements ZombieHooks {
 
     public Match match() { return match; }
     Arena arena() { return arena; }
+    Participant participant(Player p) { return players.get(p.getUniqueId()); }
+
+    /** Shared team cash; the map-object systems charge generator activation from it (#48). */
+    Wallet wallet() { return wallet; }
 
     /** Package-private: map object interactions gate on a running match (#48). */
     boolean matchRunning() { return match.running(); }
 
     /** Public: map object systems for listener registration (#48). */
     public MapObjectSystems mapObjects() { return mapObjects; }
-    Participant participant(Player p) { return players.get(p.getUniqueId()); }
 
     public void openAdvancements(Player player) { advancements.open(player); }
 
@@ -347,7 +335,7 @@ public final class Game implements ZombieHooks {
     private final java.util.Map<UUID, String> departedNames = new java.util.HashMap<>();
 
     public boolean leave(Player player) {
-        closeShop(player);
+        ShopService.closeIfOpen(player);
         advancements.saveAndEvict(player.getUniqueId());
         fogVisuals.remove(player.getUniqueId());
         Participant p = players.remove(player.getUniqueId());
@@ -464,6 +452,7 @@ public final class Game implements ZombieHooks {
             return "Dry start is a zero-player console test; have players leave, or run /laststand match start without 'dry'";
         }
         if (arena.world().getDifficulty() == Difficulty.PEACEFUL) return "Difficulty is peaceful";
+        HitscanGun m9 = weapons == null ? null : weapons.m9();
         if (!hasRequiredStartingWeapon(m9 != null, m9 != null && m9.enabled())) {
             return "M9 must be enabled (weapons.m9.enabled) for the M9-only starting loadout";
         }
@@ -508,7 +497,7 @@ public final class Game implements ZombieHooks {
         departedNames.clear();
         arsenal.clear();
         ammoBox.reset();
-        upgradeLevels.clear();
+        shop.resetUpgrades();
         // Snapshot each player's perk loadout from their persistent profile.
         players.values().forEach(p -> {
             PerkProfile saved = profiles.loadPerks(p.player.getUniqueId());
@@ -517,10 +506,10 @@ public final class Game implements ZombieHooks {
         assignSpawns(spawnLocations);
         players.values().forEach(this::enter);
         wallet.clear();
-        modifier = Modifier.NONE;
+        modifiers.reset();
         players.values().forEach(p -> p.give(kit()));
-        envTimeOffset = arena.definition().environment().timeOffset();
-        worldTime(SkyTime.DAY);
+        clock.setOffset(arena.definition().environment().timeOffset());
+        clock.setTime(SkyTime.DAY);
         // Defensive: cancel any pre-existing loop so a stale scheduler task can never
         // double-tick alongside the new one (#155).
         if (task != null) task.cancel();
@@ -530,32 +519,6 @@ public final class Game implements ZombieHooks {
         announce("Night 1 is coming", "Build your defenses");
         hud.update(state());
         return "Match started";
-    }
-
-    /**
-     * Registers the map's non-shop objectives with the match registry (#51). OPTIONAL
-     * objectives are authoring/preview only and never register. Health comes from the
-     * map's {@code health:} value, or the shop max when omitted. Cleared first so a new
-     * match (possibly on a different map) never inherits the previous match's registry.
-     */
-    private void registerMapObjectives() {
-        match.clearObjectives();
-        List<Objective> objectives = arena.definition().objectives();
-        int shopMax = match.shopMax();
-        for (int i = 1; i < objectives.size(); i++) {
-            Objective o = objectives.get(i);
-            if (o.role() == Objective.Role.OPTIONAL) continue;
-            match.addObjectiveHealth(o.id(), toEntryRole(o.role()),
-                    new SimpleObjectiveHealth(o.health() > 0 ? o.health() : shopMax));
-        }
-    }
-
-    private static Match.ObjectiveEntry.Role toEntryRole(Objective.Role role) {
-        return switch (role) {
-            case CORE -> Match.ObjectiveEntry.Role.CORE;
-            case SECONDARY -> Match.ObjectiveEntry.Role.SECONDARY;
-            case OPTIONAL -> Match.ObjectiveEntry.Role.OPTIONAL;
-        };
     }
 
     private void enter(Participant p) {
@@ -584,14 +547,14 @@ public final class Game implements ZombieHooks {
             mapObjects.reset();
             cancelFades();
             try {
-                players.values().forEach(p -> closeShop(p.player));
+                players.values().forEach(p -> ShopService.closeIfOpen(p.player));
                 if (!advancements.saveAll()) {
                     plugin.getLogger().warning("Could not save advancement progress on match stop");
                 }
             } catch (RuntimeException e) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "Advancement save on stop failed", e);
             }
-            modifier = Modifier.NONE;
+            modifiers.reset();
             // Per-player isolation lives inside; this must run even if teardown threw (#148).
             restoreAllPlayers();
             players.clear();
@@ -626,12 +589,14 @@ public final class Game implements ZombieHooks {
         zombies.clear();
         zombies.sunburn(false);
         if (utilities != null) utilities.clear();
-        if (grenade != null) grenade.clear();
-        if (m203 != null) m203.clear();
-        if (flame != null) flame.clear();
-        if (m9 != null) m9.clear();
-        if (m1911 != null) m1911.clear();
-        if (skorpion != null) skorpion.clear();
+        if (weapons != null) {
+            weapons.grenade().clear();
+            weapons.m203().clear();
+            weapons.flame().clear();
+            weapons.m9().clear();
+            weapons.m1911().clear();
+            weapons.skorpion().clear();
+        }
         if (arsenal != null) arsenal.clear();
         sessionKills.clear();
         sessionRevives.clear();
@@ -646,7 +611,7 @@ public final class Game implements ZombieHooks {
             return;
         }
         revive.tick();
-        players.values().forEach(p -> sweepOffhand(p.player));
+        players.values().forEach(p -> binds.sweepOffhand(p.player));
         applyFog();
         // Check base destruction FIRST (priority over victory)
         Match.Event baseCheck = match.second();
@@ -669,12 +634,9 @@ public final class Game implements ZombieHooks {
                 startDay();
             }
         }
-        int standing = dryRun ? 1
-                : (int) players.values().stream().filter(p -> p.state == Participant.State.STANDING).count();
-
         // match.second() only returns NONE, NIGHT_STARTED or LOST; LOST already returned above.
         if (baseCheck == Match.Event.NIGHT_STARTED) startNight();
-        nameBosses();
+        BossNameplates.update(zombies);
         hud.update(state());
     }
 
@@ -685,13 +647,14 @@ public final class Game implements ZombieHooks {
             zombies.clear();
             zombies.sunburn(false);
         }
-        zombies.context(match.night(), modifier.name());
-        night.beginNight(match.night(), players.size(), modifier, disabledTypes());
-        players.values().forEach(p -> closeShop(p.player));
+        Modifier activeModifier = modifiers.current();
+        zombies.context(match.night(), activeModifier.name());
+        night.beginNight(match.night(), players.size(), activeModifier, disabledTypes());
+        players.values().forEach(p -> ShopService.closeIfOpen(p.player));
         ready.clear();
-        fadeTime(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> worldTime(SkyTime.NIGHT));
-        announce("Night " + match.night(), "Assault 1/" + night.totalAssaults() + " — " + AssaultPlan.totalZombies(match.night(), players.size(), modifier) + " zombies"
-                + (modifier == Modifier.NONE ? "" : " (" + modifier.title + ")"));
+        clock.fade(SkyTime.DAY, SkyTime.DUSK_END, 4 * 20, () -> clock.setTime(SkyTime.NIGHT));
+        announce("Night " + match.night(), "Assault 1/" + night.totalAssaults() + " — " + AssaultPlan.totalZombies(match.night(), players.size(), activeModifier) + " zombies"
+                + (activeModifier == Modifier.NONE ? "" : " (" + activeModifier.title + ")"));
         applyFog();
     }
 
@@ -706,7 +669,7 @@ public final class Game implements ZombieHooks {
         // Zombies are spawned with daylight burning disabled; enable it now so the horde
         // burns visibly instead of being removed before it can burn.
         zombies.setBurnInDay(true);
-        fadeTime(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> worldTime(SkyTime.DAY));
+        clock.fade(SkyTime.NIGHT, SkyTime.SUNRISE_END, 6 * 20, () -> clock.setTime(SkyTime.DAY));
         // Burning removes the horde; this is only a backstop for zombies that could not burn
         // (e.g. stuck underground), well after they should be gone.
         dawnClearTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -735,12 +698,9 @@ public final class Game implements ZombieHooks {
             p.player.sendMessage(Component.text("+$" + bonus + " for surviving. You have $"
                     + wallet.balance(p.player.getUniqueId())));
         }
-        var cfg = plugin.getConfig();
-        modifier = cfg.getBoolean("modifiers.enabled", true)
-                ? Modifier.roll(match.night(), cfg.getInt("modifiers.from-night", 3), modifier, new Random())
-                : Modifier.NONE;
+        modifiers.rollAtDawn(match.night());
         announce("Sunrise", "Night " + match.night() + " is over");
-        warn();
+        modifiers.warn();
         if (dawnTips) {
             Component tip = Component.text("Tip: " + Tips.hint(match.night()), NamedTextColor.GRAY);
             players.values().forEach(p -> p.player.sendMessage(tip));
@@ -751,33 +711,9 @@ public final class Game implements ZombieHooks {
         }
     }
 
-    private int envTimeOffset;
-
-    /** Sets the world clock, shifted by the active map's environment time offset. */
-    private void worldTime(int ticks) {
-        arena.world().setTime(SkyTime.offset(ticks, envTimeOffset));
-    }
-
-    /** Fades the world clock from one time to another, then runs the completion step. */
-    private void fadeTime(int from, int to, int ticks, Runnable done) {
-        cancelFades();
-        int[] elapsed = {0};
-        skyTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            elapsed[0]++;
-            worldTime(SkyTime.at(elapsed[0], ticks, from, to));
-            if (elapsed[0] >= ticks) {
-                skyTask.cancel();
-                skyTask = null;
-                done.run();
-            }
-        }, 1, 1);
-    }
-
+    /** Cancels the sky fade and the delayed dawn zombie-clear task. */
     private void cancelFades() {
-        if (skyTask != null) {
-            skyTask.cancel();
-            skyTask = null;
-        }
+        clock.cancelFade();
         if (dawnClearTask != null) {
             dawnClearTask.cancel();
             dawnClearTask = null;
@@ -796,6 +732,32 @@ public final class Game implements ZombieHooks {
         return disabled;
     }
 
+    /**
+     * Registers the map's non-shop objectives with the match registry (#51). OPTIONAL
+     * objectives are authoring/preview only and never register. Health comes from the
+     * map's {@code health:} value, or the shop max when omitted. Cleared first so a new
+     * match (possibly on a different map) never inherits the previous match's registry.
+     */
+    private void registerMapObjectives() {
+        match.clearObjectives();
+        List<Objective> objectives = arena.definition().objectives();
+        int shopMax = match.shopMax();
+        for (int i = 1; i < objectives.size(); i++) {
+            Objective o = objectives.get(i);
+            if (o.role() == Objective.Role.OPTIONAL) continue;
+            match.addObjectiveHealth(o.id(), toEntryRole(o.role()),
+                    new SimpleObjectiveHealth(o.health() > 0 ? o.health() : shopMax));
+        }
+    }
+
+    private static Match.ObjectiveEntry.Role toEntryRole(Objective.Role role) {
+        return switch (role) {
+            case CORE -> Match.ObjectiveEntry.Role.CORE;
+            case SECONDARY -> Match.ObjectiveEntry.Role.SECONDARY;
+            case OPTIONAL -> Match.ObjectiveEntry.Role.OPTIONAL;
+        };
+    }
+
     /** Enters RESULTS, shows the summary, and returns everyone to the lobby after results-seconds. */
     private void end() {
         fogVisuals.clearAll();
@@ -806,7 +768,7 @@ public final class Game implements ZombieHooks {
         String title = victory ? "You survived" : "Game over";
         String subtitle = victory ? "All nights cleared" : "The base was destroyed";
         announce(title, subtitle);
-        grantProgression(victory);
+        rewards.grantProgression(victory);
 
         int totalKills = sessionKills.values().stream().mapToInt(Integer::intValue).sum();
         int totalRevives = sessionRevives.values().stream().mapToInt(Integer::intValue).sum();
@@ -828,159 +790,11 @@ public final class Game implements ZombieHooks {
         endingIn = resultsSeconds;
     }
 
-    // ---- night modifiers ----
-
-    private void warn() {
-        if (modifier == Modifier.NONE) return;
-        Component message = Component.text("Tonight: " + modifier.title + ". " + modifier.warning);
-        players.values().forEach(p -> p.player.sendMessage(message));
-    }
-
-    /** For testing: choose the coming night's modifier by day. */
-    public String forceModifier(Modifier forced) {
-        if (match.phase() != Match.Phase.DAY) return "Only during the day";
-        if (!plugin.getConfig().getBoolean("modifiers.enabled", true)) return "Modifiers are disabled";
-        modifier = forced;
-        warn();
-        return "Tonight: " + forced.name();
-    }
-
-    /** Debug/test hook: rolls tonight's modifier using the live config and current night. */
-    public String debugRollModifier() {
-        if (match.phase() != Match.Phase.DAY) return "Only during the day";
-        if (!plugin.getConfig().getBoolean("modifiers.enabled", true)) return "Modifiers are disabled";
-        var cfg = plugin.getConfig();
-        modifier = Modifier.roll(match.night(), cfg.getInt("modifiers.from-night", 3), modifier, random);
-        warn();
-        return "Tonight: " + modifier.name();
-    }
-
-    /** Debug/test hook: gives a weapon with an optional clamped ammo setting for both pools. */
-    public String debugGiveItem(Player player, String weaponId, Integer ammo) {
-        Gun gun = switch (weaponId) {
-            case "m9" -> m9;
-            case "m1911" -> m1911;
-            case "skorpion" -> skorpion;
-            case "grenade_launcher" -> grenade;
-            case "m203" -> m203;
-            case "flamethrower" -> flame;
-            default -> null;
-        };
-        if (gun == null) return "Unknown weapon: " + weaponId;
-        if (!gun.enabled()) return gun.label() + " is disabled";
-        ItemStack item = gun.item();
-        if (ammo != null) {
-            int value = Math.max(0, ammo);
-            int magazine = Math.min(value, gun.spec().magazine());
-            int reserve = Math.min(value, gun.spec().reserve());
-            arsenal.write(gun, item, new Rounds(magazine, reserve));
-        }
-        var leftover = player.getInventory().addItem(item);
-        leftover.values().forEach(stack -> player.getWorld().dropItem(player.getLocation(), stack));
-        Rounds rounds = arsenal.rounds(item);
-        return "Gave " + gun.label() + " (" + rounds.magazine() + " | " + rounds.reserve() + ")";
-    }
-
-    /**
-     * Debug/test hook: forces a specific night, or with null toggles the current phase
-     * (DAY starts that night immediately; NIGHT ends and resolves it like a normal sunrise).
-     */
-    public String debugNight(Integer requested) {
-        if (!match.running()) return "No running match";
-        if (requested == null) {
-            if (match.phase() == Match.Phase.DAY) {
-                match.forceNight(match.night());
-                startNight();
-                hud.update(state());
-                return "Night " + match.night() + " started";
-            }
-            Match.Event evt = match.endNight();
-            if (evt == Match.Event.WON) {
-                advancements.recordAll(players.values().stream()
-                        .filter(p -> p.state != Participant.State.OUT).map(p -> p.player).toList(),
-                        Criterion.NIGHTS_SURVIVED, 1);
-                advancements.recordAll(players.values().stream()
-                        .filter(p -> p.state == Participant.State.STANDING).map(p -> p.player).toList(),
-                        Criterion.WINS, 1);
-                end();
-                return "Match won";
-            }
-            if (evt == Match.Event.DAY_STARTED) {
-                startDay();
-                hud.update(state());
-                return "Day " + match.night() + " started";
-            }
-            return "Nothing to change";
-        }
-        if (requested < 1 || requested > match.nights()) {
-            return "Night must be between 1 and " + match.nights();
-        }
-        if (match.phase() == Match.Phase.NIGHT) {
-            zombies.clear();
-            zombies.sunburn(false);
-        }
-        if (!match.forceNight(requested)) return "No running match";
-        startNight();
-        hud.update(state());
-        return "Night " + requested + " started";
-    }
-
-    /**
-     * Debug/test hook: simulates a shop purchase without a player present. Shared items apply
-     * their effect; personal items are validated and priced but no inventory is changed.
-     */
-    public String debugShop(String itemId) {
-        var opt = ShopCatalogue.byId(itemId);
-        if (opt.isEmpty()) return "Unknown shop item: " + itemId;
-        ShopItemDef def = opt.get();
-        if (match.phase() != Match.Phase.DAY) return "The shop is only open by day";
-        if (!isShopItemAvailable(def)) return def.displayName() + " is unavailable";
-        int price = Math.max(0, shopPrice(def.id(), def.defaultPrice()));
-        if (def.ownership() == Ownership.PERSONAL) {
-            createShopItem(def);
-            return "Simulated purchase: " + def.displayName() + " ($" + price + ") ok (personal; no inventory changed)";
-        }
-        switch (def.id()) {
-            case "repair" -> {
-                if (match.shop() >= match.shopMax()) return "Shop already at full health";
-                repairShop(100);
-                return "Simulated purchase: " + def.displayName() + " ($" + price + ") applied";
-            }
-            case "base_reinforce" -> {
-                if (upgradeLevel("base_reinforce") >= 1) return "Already reinforced";
-                setUpgradeLevel("base_reinforce", 1);
-                applyBaseReinforceUpgrade();
-                return "Simulated purchase: " + def.displayName() + " ($" + price + ") applied";
-            }
-            case "ammo" -> {
-                if (ammoBox == null) return "Ammo box is unavailable";
-                if (ammoBox.supply().used() == 0) return "The ammo box is already full";
-                var cfg = plugin.getConfig();
-                int minLot = cfg.getInt("ammo.box.min-lot", 500);
-                // Debug restock is free, but uses the same lot cap as the paid shop (#205).
-                int restocked = ammoBox.restock(
-                        ammoBox.supply().purchasable(minLot, Integer.MAX_VALUE, units -> units));
-                return "Simulated purchase: restocked " + restocked + " ammo units";
-            }
-            default -> {
-                return "Simulated purchase: " + def.displayName() + " ($" + price + ") ok";
-            }
-        }
-    }
-
-    /** Debug/test hook: stops the match and clears zombies, placed blocks and utilities. */
-    public String debugReset() {
-        stop();
-        zombies.clear();
-        arena.removePlaced();
-        return "Debug reset complete";
-    }
-
     /** Synchronizes the per-player post-effect with the current desired fog state. */
     private void applyFog() {
         boolean night = match.phase() == Match.Phase.NIGHT;
         for (Participant p : players.values()) {
-            boolean desired = FogRule.desired(modifier == Modifier.FOG, night,
+            boolean desired = FogRule.desired(modifiers.isFog(), night,
                     p.state == Participant.State.OUT);
             fogVisuals.sync(p.player.getUniqueId(), desired);
         }
@@ -994,22 +808,11 @@ public final class Game implements ZombieHooks {
     /** Starting gear: M9 only. Everything else is bought in the shop. */
     private List<ItemStack> kit() {
         List<ItemStack> kit = new ArrayList<>();
-        kit.add(m9.item());
+        kit.add(weapons.m9().item());
         return kit;
     }
 
-    // ---- shop ----
-
-    boolean inShopRange(Player player) {
-        Participant p = participant(player);
-        if (p == null) return false;
-        return player.getWorld().equals(arena.world())
-                && player.getLocation().distanceSquared(arena.core()) <= shopRange * shopRange;
-    }
-
-    private int ammoPrice() {
-        return Math.max(0, plugin.getConfig().getInt("ammo.box.price-per-unit", 1));
-    }
+    // ---- perk bonuses / progression ----
 
     private double perkBonus(Player player, String perkId) {
         Participant p = participant(player);
@@ -1020,208 +823,10 @@ public final class Game implements ZombieHooks {
         return player -> perkBonus(player, perkId);
     }
 
-    private void grantProgression(boolean victory) {
-        int nightsSurvived = victory ? match.nights() : Math.max(0, match.night() - 1);
-        // Include mid-match leavers: they played part of the round and their kills are already
-        // counted in the results totals, so dropping their XP was inconsistent (#199).
-        java.util.Set<UUID> everyone = new java.util.HashSet<>(departedNames.keySet());
-        players.values().forEach(p -> everyone.add(p.player.getUniqueId()));
-        for (UUID id : everyone) {
-            boolean present = players.containsKey(id);
-            int kills = Math.min(sessionKills.getOrDefault(id, 0), xpKillCap);
-            int revives = sessionRevives.getOrDefault(id, 0);
-            long earned = PerkProgression.matchXp(xpRates, victory && present,
-                    victory && present ? nightsSurvived : Math.max(0, match.night() - 1), kills, revives);
-            PerkProfile profile = profiles.loadPerks(id);
-            int before = profile.playerLevel();
-            profile.addXp(earned);
-            if (!profiles.savePerks(id, profile)) {
-                Player online = Bukkit.getPlayer(id);
-                if (online != null && online.isOnline()) {
-                    online.sendMessage(Component.text("Could not save your perk XP", NamedTextColor.RED));
-                }
-                continue;
-            }
-            Player online = Bukkit.getPlayer(id);
-            if (online != null && online.isOnline()) {
-                int gained = profile.playerLevel() - before;
-                String levelUp = gained > 0
-                        ? " - level " + profile.playerLevel() + "! (+" + gained + " perk point(s))" : "";
-                online.sendMessage(Component.text("+" + earned + " perk XP" + levelUp, NamedTextColor.AQUA));
-            }
-        }
-    }
-
-    private int ammoCost(UUID id, int units) {
-        Participant p = players.get(id);
-        double discount = p == null ? 0 : p.perk("econ_quartermaster");
-        return PerkRules.ammoRestockCost((long) units * ammoPrice(), discount);
-    }
-
-    private int purchasableAmmoUnits(UUID id, int cash) {
-        int minLot = plugin.getConfig().getInt("ammo.box.min-lot", 500);
-        // Single source of truth for the lot rule, with the player's perk-discounted cost (#205).
-        return ammoBox.supply().purchasable(minLot, cash, units -> ammoCost(id, units));
-    }
-
-    /** @return why this player cannot shop now, or null */
-    boolean isShopEligible(Player player) { return shopRefusal(player) == null; }
-
-    Wallet wallet() { return wallet; }
-
     public ProfileStore profiles() { return profiles; }
-
-    int shopPrice(String id, int defaultPrice) {
-        return plugin.getConfig().getInt("shop.prices." + id, defaultPrice);
-    }
-
-    /** Returns true when the requested shop item can actually be delivered. */
-    boolean isShopItemAvailable(ShopItemDef def) {
-        var utility = UtilityType.byId(def.id());
-        if (utility.isPresent()) return utilities == null || utilities.enabled(utility.get());
-        return isShopItemAvailableById(def.id(),
-                m1911 != null && m1911.enabled(),
-                skorpion != null && skorpion.enabled(),
-                grenade != null && grenade.enabled(),
-                m203 != null && m203.enabled(),
-                flame != null && flame.enabled(),
-                buildPieces != null && buildPieces.enabled());
-    }
-
-    /** Package-private testable mapping from item ID to weapon/tool enabled state. */
-    static boolean isShopItemAvailableById(String id, boolean m1911Enabled, boolean skorpionEnabled,
-                                           boolean grenadeEnabled, boolean m203Enabled,
-                                           boolean flameEnabled, boolean buildPiecesEnabled) {
-        return switch (id) {
-            case "m1911" -> m1911Enabled;
-            case "skorpion" -> skorpionEnabled;
-            case "grenade_launcher" -> grenadeEnabled;
-            case "m203" -> m203Enabled;
-            case "flamethrower" -> flameEnabled;
-            case "build_tool" -> buildPiecesEnabled;
-            default -> true;
-        };
-    }
-
-    ItemStack createShopItem(ShopItemDef def) {
-        var utility = UtilityType.byId(def.id());
-        if (utility.isPresent() && utilities != null) {
-            return utilities.item(utility.get(), def.icon(), def.description(),
-                    shopPrice(def.id(), def.defaultPrice()));
-        }
-        if (def.id().equals("m1911") && m1911 != null && m1911.enabled()) return m1911.item().clone();
-        if (def.id().equals("skorpion") && skorpion != null && skorpion.enabled()) return skorpion.item().clone();
-        if (def.id().equals("grenade_launcher") && grenade != null && grenade.enabled()) return grenade.item().clone();
-        if (def.id().equals("m203") && m203 != null && m203.enabled()) return m203.item().clone();
-        if (def.id().equals("flamethrower") && flame != null && flame.enabled()) return flame.item().clone();
-        if (def.id().equals("build_tool") && buildPieces != null && buildPieces.enabled()) return buildPieces.tool().clone();
-        ItemStack stack = new ItemStack(def.icon(), def.amount());
-        if (BandageRules.ITEM_ID.equals(def.id())) {
-            if (packAvailable) stack.setData(DataComponentTypes.ITEM_MODEL, BandageHandler.ITEM_MODEL);
-            stack.editMeta(meta -> {
-                meta.displayName(Component.text("Bandage", NamedTextColor.WHITE));
-                meta.lore(List.of(
-                        Component.text("Right-click to heal 10% max HP (1.5s)", NamedTextColor.GRAY),
-                        Component.text("Right-click a teammate to heal them", NamedTextColor.DARK_GRAY)));
-            });
-        }
-        if (stack.getItemMeta() != null) {
-            var meta = stack.getItemMeta();
-            meta.getPersistentDataContainer().set(
-                new org.bukkit.NamespacedKey("laststand", "purchased"),
-                org.bukkit.persistence.PersistentDataType.STRING, def.id());
-            stack.setItemMeta(meta);
-        }
-        return stack;
-    }
-
-    boolean giveItem(Player player, ItemStack item) {
-        var leftovers = player.getInventory().addItem(item);
-        return leftovers.isEmpty();
-    }
-
-    /**
-     * Variable-priced ammo restock. Ammo is priced solely through {@code ammo.box.price-per-unit}
-     * (plus the Quartermaster discount); the generic fixed {@code shop.prices.ammo} fee is not
-     * charged for this service.
-     *
-     * @return true only when units were actually restocked and charged; false on full box,
-     *         insufficient funds, or a zero restock (the caller reports failure, not success).
-     */
-    boolean restockAmmo(Player player) {
-        UUID id = player.getUniqueId();
-        if (ammoBox.supply().used() == 0) {
-            hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
-            return false;
-        }
-        int units = purchasableAmmoUnits(id, wallet.balance(id));
-        if (units == 0) {
-            hud.notice(player, Notices.Priority.HIGH, Component.text("Not enough money"));
-            return false;
-        }
-
-        int cost = ammoCost(id, units);
-        wallet.spend(id, cost);
-        if (ammoBox.restock(units) == 0) {
-            wallet.add(id, cost);
-            hud.notice(player, Notices.Priority.HIGH, Component.text("The ammo box is already full"));
-            return false;
-        }
-        return true;
-    }
-
-    int upgradePrice(String trackId, int level) {
-        return ShopPricing.upgradePrice(plugin.getConfig(), trackId, level);
-    }
-
-    boolean repairShop(int amount) { return match.repairShop(amount); }
-
-    int upgradeLevel(String trackId) {
-        return upgradeLevels.getOrDefault(trackId, 0);
-    }
-
-    void setUpgradeLevel(String trackId, int level) {
-        upgradeLevels.put(trackId, level);
-    }
-
-    void applyBaseReinforceUpgrade() {
-        // Each reinforcement level adds +50 max HP and repairs the shop to its new max.
-        // The level parameter was removed: it was unused and misleading (#198).
-        int newMax = match.shopMax() + 50;
-        match.setShopMax(newMax);
-        match.repairShop(newMax); // heal to new max
-    }
-
-    private final java.util.Map<String, Integer> upgradeLevels = new java.util.HashMap<>();
-
-    /** @return why this player cannot shop now, or null */
-    private String shopRefusal(Player player) {
-        Participant p = participant(player);
-        if (p == null || p.state != Participant.State.STANDING) return "You can't shop right now";
-        if (match.phase() != Match.Phase.DAY) return "The shop is only open by day";
-        if (!player.getWorld().equals(arena.world())
-                || player.getLocation().distanceSquared(arena.core()) > shopRange * shopRange) {
-            return "Get closer to the shop";
-        }
-        return null;
-    }
 
     public void notice(Player player, String message) {
         hud.notice(player, Notices.Priority.HIGH, Component.text(message));
-    }
-
-    void openShop(Player player) {
-        String refusal = shopRefusal(player);
-        if (refusal != null) hud.notice(player, Notices.Priority.HIGH, Component.text(refusal));
-        else player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), ShopScreen.CATEGORIES,
-                null, null, ShopCatalogue.all(), this::shopPrice, packAvailable).getInventory());
-    }
-
-    /** Open a specific shop screen for a player who has already passed eligibility. */
-    void openShop(Player player, ShopScreen screen, ShopCategory category, ShopItemDef item,
-                  List<ShopItemDef> items) {
-        player.openInventory(new ShopMenu(wallet.balance(player.getUniqueId()), screen, category, item,
-                items, this::shopPrice, packAvailable).getInventory());
     }
 
     /** Open the perk selection menu for a lobby player. */
@@ -1232,10 +837,6 @@ public final class Game implements ZombieHooks {
     /** Save a perk profile to the player's persistent profile. @return true when persisted */
     boolean savePerkProfile(Player player, PerkProfile profile) {
         return profiles.savePerks(player.getUniqueId(), profile);
-    }
-
-    private void closeShop(Player player) {
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu) player.closeInventory();
     }
 
     /** Moves a participant to OUT and removes their fog immediately. */
@@ -1253,29 +854,9 @@ public final class Game implements ZombieHooks {
     }
 
     private HudLines.HudState state() {
-        List<HudLines.Downed> downed = new ArrayList<>();
-        for (Participant p : players.values()) {
-            switch (p.state) {
-                case DOWNED -> downed.add(new HudLines.Downed(p.player.getName(), p.bleedLeft));
-                case OUT -> downed.add(new HudLines.Downed(p.player.getName(), 0, true));
-                default -> {}
-            }
-        }
-        return new HudLines.HudState(match.phase(), match.night(), match.nights(), match.dayLeft(),
-                readyCount(), standingCount(),
-                modifier == Modifier.NONE ? "" : modifier.title,
-                zombies.alive().size(), match.shop(), match.shopMax(),
-                night.currentAssault(), night.totalAssaults(), downed, match.objectiveLines());
-    }
-
-    /** Boss HP lives on each boss's nameplate, never on the shared bar. */
-    private void nameBosses() {
-        for (Zombie z : zombies.alive()) {
-            if (zombies.type(z) != ZombieType.BOSS) continue;
-            // Skip the metadata packet when the nameplate is already current (#196).
-            Component wanted = Component.text("Brute " + (int) Math.ceil(z.getHealth()) + " HP");
-            if (!wanted.equals(z.customName())) z.customName(wanted);
-        }
+        return HudStateFactory.create(match, players.values(), readyCount(), standingCount(),
+                modifiers.titleOrEmpty(), zombies.alive().size(),
+                night.currentAssault(), night.totalAssaults());
     }
 
     private int standingCount() {
@@ -1316,54 +897,8 @@ public final class Game implements ZombieHooks {
         return match.phase() != Match.Phase.LOBBY && participant(player) != null;
     }
 
-    /** F: refill at the box, reload the held gun, or open the shop. */
-    void bind(Player player) {
-        if (!match.running()) return;
-        BindRules.Decision decision = bindDecision(player);
-        switch (decision.action()) {
-            case RELOAD -> arsenal.reload(player);
-            case REFILL -> ammoBox.refill(player);
-            case SHOP -> openShop(player);
-            case NONE -> showHint(player, decision);
-        }
-    }
-
-    /** The held-item event fires before the slot changes, so the caller passes the slot being switched to. */
-    void hint(Player player, int slot) {
-        if (!match.running()) return;
-        showHint(player, bindDecision(player, player.getInventory().getItem(slot)));
-    }
-
-    private void showHint(Player player, BindRules.Decision decision) {
-        if (decision.hint() != null) hud.notice(player, Notices.Priority.LOW, Component.text(decision.hint()));
-    }
-
-    private BindRules.Decision bindDecision(Player player) {
-        return bindDecision(player, player.getInventory().getItemInMainHand());
-    }
-
-    private BindRules.Decision bindDecision(Player player, ItemStack held) {
-        Participant p = participant(player);
-        boolean standing = p != null && p.state == Participant.State.STANDING;
-        Gun gun = arsenal.gun(held);
-        return BindRules.decide(standing, gun == null ? null : gun.spec(), arsenal.rounds(held),
-                ammoBox.aimedAt(player), inShopRange(player), match.phase() == Match.Phase.DAY);
-    }
-
-    /** The offhand is a bind surface: anything that still reached it goes back to storage, or the floor. */
-    private void sweepOffhand(Player player) {
-        ItemStack off = player.getInventory().getItemInOffHand();
-        if (off == null || off.isEmpty()) return;
-        player.getInventory().setItemInOffHand(null);
-        player.getInventory().addItem(off).values()
-                .forEach(rest -> player.getWorld().dropItem(player.getLocation(), rest));
-        // addItem can target the offhand again when storage is full: never bounce it forever.
-        ItemStack bounced = player.getInventory().getItemInOffHand();
-        if (bounced != null && !bounced.isEmpty()) {
-            player.getInventory().setItemInOffHand(null);
-            player.getWorld().dropItem(player.getLocation(), bounced);
-        }
-    }
+    /** F-key bind and held-item hint handling for the game listener. */
+    BindControls binds() { return binds; }
 
     @Override
     public boolean canTarget(Player player) {
@@ -1420,19 +955,7 @@ public final class Game implements ZombieHooks {
 
     @Override
     public void onKill(Player killer, ZombieType type) {
-        if (match.running() && participant(killer) != null) {
-            sessionKills.merge(killer.getUniqueId(), 1, Integer::sum);
-            advancements.record(killer, Criterion.FIRST_KILL, 1);
-            advancements.record(killer, Criterion.KILLS, 1);
-            if (type == ZombieType.BOSS) advancements.record(killer, Criterion.BOSS_KILLS, 1);
-        }
-        int configured = plugin.getConfig().getInt("rewards." + type.name().toLowerCase(Locale.ROOT), type.defaultReward());
-        int reward = Rewards.forKill(match.running(), participant(killer) != null, configured);
-        if (reward <= 0) return;
-        Participant kp = participant(killer);
-        if (kp != null) reward = PerkRules.killReward(reward, kp.perk("econ_scavenger"));
-        wallet.add(killer.getUniqueId(), reward);
-        hud.notice(killer, Notices.Priority.NORMAL, Component.text("+$" + reward + " ($" + wallet.balance(killer.getUniqueId()) + ")"));
+        rewards.onKill(killer, type);
     }
 
     @Override

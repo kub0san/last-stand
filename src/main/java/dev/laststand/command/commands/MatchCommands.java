@@ -75,7 +75,7 @@ public final class MatchCommands {
 
     /** Shared with /laststand debug modifier so forced modifiers behave identically. */
     static void applyModifier(dev.laststand.command.CommandContext ctx, CommandDeps d, Modifier forced) {
-        String result = d.game().forceModifier(forced);
+        String result = d.game().debug().forceModifier(forced);
         if (result.startsWith("Tonight:")) ctx.success(result);
         else ctx.error(result);
     }

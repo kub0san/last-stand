@@ -19,9 +19,9 @@ import java.util.List;
 public final class ShopListener implements Listener {
     private static final NamespacedKey ACTION_KEY = new NamespacedKey("laststand", "shop_action");
 
-    private final Game game;
+    private final ShopService shop;
 
-    public ShopListener(Game game) { this.game = game; }
+    public ShopListener(ShopService shop) { this.shop = shop; }
 
     /** No ignoreCancelled: GameListener already cancels clicks in other inventories. */
     @EventHandler
@@ -45,18 +45,18 @@ public final class ShopListener implements Listener {
         if (slot < 0 || slot >= ShopCategory.values().length) return;
         ShopCategory cat = ShopCategory.values()[slot];
         List<ShopItemDef> catItems = ShopCatalogue.byCategory(cat);
-        game.openShop(player, ShopScreen.ITEMS, cat, null, catItems);
+        shop.open(player, ShopScreen.ITEMS, cat, null, catItems);
     }
 
     private void handleItems(ShopMenu menu, Player player, int slot, String action) {
         if ("back".equals(action)) {
-            game.openShop(player, ShopScreen.CATEGORIES, null, null, ShopCatalogue.all());
+            shop.open(player, ShopScreen.CATEGORIES, null, null, ShopCatalogue.all());
             return;
         }
         List<ShopItemDef> items = menu.items();
         if (slot < 0 || slot >= items.size()) return;
         ShopItemDef def = items.get(slot);
-        game.openShop(player, ShopScreen.DETAIL, menu.category(), def, items);
+        shop.open(player, ShopScreen.DETAIL, menu.category(), def, items);
     }
 
     private void handleDetail(ShopMenu menu, Player player, int slot, String action) {
@@ -65,18 +65,18 @@ public final class ShopListener implements Listener {
 
         if ("back".equals(action)) {
             List<ShopItemDef> catItems = ShopCatalogue.byCategory(menu.category());
-            game.openShop(player, ShopScreen.ITEMS, menu.category(), null, catItems);
+            shop.open(player, ShopScreen.ITEMS, menu.category(), null, catItems);
             return;
         }
 
         if ("purchase".equals(action) && def.supports(ShopOperation.PURCHASE)) {
-            ShopService.Result r = ShopService.purchase(player, def, game);
+            ShopService.Result r = shop.purchase(player, def);
             handleTransactionResult(player, r, menu);
         } else if ("sell".equals(action) && def.supports(ShopOperation.SELL)) {
-            ShopService.Result r = ShopService.sell(player, def, game);
+            ShopService.Result r = shop.sell(player, def);
             handleTransactionResult(player, r, menu);
         } else if ("upgrade".equals(action) && def.supports(ShopOperation.UPGRADE)) {
-            ShopService.Result r = ShopService.upgrade(player, def, game);
+            ShopService.Result r = shop.upgrade(player, def);
             handleTransactionResult(player, r, menu);
         }
     }
@@ -86,12 +86,12 @@ public final class ShopListener implements Listener {
             player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
             // Reopen the same screen to reflect updated state (balance, upgrade level, etc.)
             switch (menu.screen()) {
-                case DETAIL -> game.openShop(player, ShopScreen.DETAIL, menu.category(), menu.item(), menu.items());
-                case ITEMS -> game.openShop(player, ShopScreen.ITEMS, menu.category(), null, menu.items());
-                case CATEGORIES -> game.openShop(player, ShopScreen.CATEGORIES, null, null, ShopCatalogue.all());
+                case DETAIL -> shop.open(player, ShopScreen.DETAIL, menu.category(), menu.item(), menu.items());
+                case ITEMS -> shop.open(player, ShopScreen.ITEMS, menu.category(), null, menu.items());
+                case CATEGORIES -> shop.open(player, ShopScreen.CATEGORIES, null, null, ShopCatalogue.all());
             }
         } else {
-            game.notice(player, r.message());
+            shop.notice(player, r.message());
         }
     }
 
