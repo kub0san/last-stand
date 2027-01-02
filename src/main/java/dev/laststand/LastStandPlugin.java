@@ -244,7 +244,7 @@ public final class LastStandPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
                 new BuildListener(arena, game::mayEdit, w -> lobby.isLobbyWorld(w.getName())), this);
         getServer().getPluginManager().registerEvents(new GameListener(game, lobby), this);
-        getServer().getPluginManager().registerEvents(new ShopListener(game), this);
+        getServer().getPluginManager().registerEvents(new ShopListener(game.shop()), this);
         // Interactive map objects (issue #48): doors and generators declared in map.yml.
         getServer().getPluginManager().registerEvents(game.mapObjects(), this);
         bandages = new BandageHandler(this, game, modelManager,

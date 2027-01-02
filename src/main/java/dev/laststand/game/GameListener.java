@@ -140,7 +140,7 @@ public final class GameListener implements Listener {
         if (!game.offhandLocked(player)) return;
         e.setCancelled(true);
         // F in the shop is only eaten; the bind never runs under an open menu.
-        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu)) game.bind(player);
+        if (!(player.getOpenInventory().getTopInventory().getHolder() instanceof ShopMenu)) game.binds().bind(player);
     }
 
     /** No offhand item use during a match: shields, food, throwables and the like. */
@@ -178,7 +178,7 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onHeld(PlayerItemHeldEvent e) {
         if (e.isCancelled()) return;
-        game.hint(e.getPlayer(), e.getNewSlot());
+        game.binds().hint(e.getPlayer(), e.getNewSlot());
     }
 
     @EventHandler(ignoreCancelled = true)
