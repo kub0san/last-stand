@@ -1,7 +1,11 @@
 package dev.laststand.command.commands;
 
+import dev.laststand.command.CommandContext;
 import dev.laststand.command.CommandDeps;
+import dev.laststand.command.CommandMessages;
 import dev.laststand.command.CommandNode;
+import dev.laststand.command.argument.ArgumentParseException;
+import dev.laststand.command.argument.ArgumentType;
 import dev.laststand.command.argument.ArgumentTypes;
 import dev.laststand.map.MapPackageService;
 import dev.laststand.map.MapProblem;
@@ -12,13 +16,14 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.bukkit.entity.Player;
 
 /**
  * In-game map authoring ("Map Studio") command nodes mounted directly under
  * {@code /laststand maps}. The session-based {@code studio} subtree and the lifecycle/file
- * commands (visit, apply, undo, snapshot, export) are added here task by task; every write goes
- * through {@code CommandDeps.studio()}.
+ * commands (visit, apply, undo, snapshot, export, import) are added here task by task; every write
+ * goes through {@code CommandDeps.studio()}.
  */
 public final class MapStudioCommands {
 
@@ -36,8 +41,73 @@ public final class MapStudioCommands {
         nodes.add(snapshot(d));
         nodes.add(clone(d));
         nodes.add(delete(d));
+        nodes.add(exportMap(d));
+        nodes.add(importMap(d));
         nodes.add(StudioCommands.node(d));
         return List.copyOf(nodes);
+    }
+
+    static CommandNode exportMap(CommandDeps d) {
+        return CommandNode.builder("export")
+                .description("Export a map package to plugins/LastStand/map-exports/<id>-<timestamp>.zip (--with-world includes world/)")
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .arg("with-world", ArgumentTypes.literal("--with-world"), false)
+                .handler(ctx -> {
+                    String id = ctx.args().getString("id");
+                    String result = new MapPackageService(d.plugin(), d.catalog())
+                            .export(id, ctx.args().has("with-world"));
+                    if (result.startsWith("Exported")) ctx.success(result);
+                    else ctx.error(result);
+                })
+                .build();
+    }
+
+    /** Named {@code importMap} because {@code import} is a Java keyword. */
+    static CommandNode importMap(CommandDeps d) {
+        return CommandNode.builder("import")
+                .description("Import a <file>.zip from plugins/LastStand/map-exports as a new map")
+                .lobbyOnly(true)
+                .arg("file", exportFile(d))
+                .handler(ctx -> {
+                    String file = ctx.args().getString("file");
+                    String result = new MapPackageService(d.plugin(), d.catalog())
+                            .importPackage(file, d.maps() == null ? null : d.maps()::has);
+                    if (result.startsWith("Imported")) {
+                        String reload = d.lifecycle().reloadDefinitions();
+                        if (reload.startsWith("Reloaded maps:")) ctx.success(result + " " + reload);
+                        else ctx.error(result + " But the registry reload was refused: " + reload);
+                    } else {
+                        ctx.error(result);
+                    }
+                })
+                .build();
+    }
+
+    private static ArgumentType<String> exportFile(CommandDeps d) {
+        return new ArgumentType<>() {
+            @Override
+            public String parse(CommandContext context, String raw) {
+                if (!MapPackageService.isSafeExportFileName(raw)) {
+                    throw new ArgumentParseException(
+                            CommandMessages.error("Invalid package file '" + raw
+                                    + "'; expected a single .zip filename inside plugins/LastStand/map-exports"),
+                            context.usage());
+                }
+                return raw.trim();
+            }
+
+            @Override
+            public List<String> suggest(CommandContext context, String prefix) {
+                if (d.plugin() == null || d.plugin().getDataFolder() == null) return List.of();
+                File dir = new File(d.plugin().getDataFolder(), "map-exports");
+                File[] files = dir.listFiles((parent, name) -> name.toLowerCase(Locale.ROOT).endsWith(".zip"));
+                if (files == null) return List.of();
+                List<String> names = new ArrayList<>();
+                for (File file : files) if (file.isFile()) names.add(file.getName());
+                return names;
+            }
+        };
     }
 
     static CommandNode clone(CommandDeps d) {

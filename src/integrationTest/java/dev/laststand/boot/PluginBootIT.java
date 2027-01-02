@@ -134,6 +134,48 @@ class PluginBootIT {
 
     @Test
     @Timeout(value = 14, unit = TimeUnit.MINUTES)
+    void mapPackageExportImportRoundTripOnRealServer(@TempDir Path serverDir) throws Exception {
+        assembleServer(serverDir, null);
+        BootResult exported = boot(serverDir,
+                new ConsoleStep("laststand setup", MARKER_ACTIVE_MAP),
+                new ConsoleStep("laststand maps create itlab blank", "Created map 'itlab'"),
+                new ConsoleStep("laststand maps export itlab", "Exported 'itlab'"),
+                new ConsoleStep("laststand maps delete itlab --confirm itlab", "Deleted map 'itlab'"));
+
+        Path exportsDir = serverDir.resolve("plugins/LastStand/map-exports");
+        List<Path> archives;
+        try (var files = Files.list(exportsDir)) {
+            archives = files.filter(p -> p.getFileName().toString().startsWith("itlab-")
+                            && p.getFileName().toString().endsWith(".zip"))
+                    .toList();
+        }
+        assertEquals(1, archives.size(), "export must write exactly one itlab zip\n" + exported.tail());
+        assertFalse(Files.exists(serverDir.resolve("plugins/LastStand/maps/itlab")),
+                "delete must remove the local map before re-importing");
+
+        // Same serverDir: map-exports/ and persisted config survive; assembleServer refreshes the jars.
+        BootResult imported = boot(serverDir,
+                new ConsoleStep("laststand maps import " + archives.get(0).getFileName(), "Imported map 'itlab'"),
+                new ConsoleStep("laststand maps validate itlab", "PASS: itlab"));
+
+        Path restored = serverDir.resolve("plugins/LastStand/maps/itlab/map.yml");
+        assertAll(
+                () -> assertEquals(0, exported.exitCode(), "export boot clean shutdown\n" + exported.tail()),
+                () -> assertEquals(0, imported.exitCode(), "import boot clean shutdown\n" + imported.tail()),
+                () -> assertTrue(Files.isRegularFile(restored), "import must recreate maps/itlab/map.yml"),
+                () -> assertTrue(Files.readString(restored).contains("id: itlab")),
+                () -> assertTrue(imported.lines().stream().anyMatch(l -> l.contains("Imported map 'itlab'")),
+                        imported.tail()),
+                () -> assertTrue(imported.lines().stream().anyMatch(l -> l.contains("PASS: itlab")),
+                        imported.tail()),
+                () -> assertTrue(exported.lines().stream().noneMatch(l -> l.contains("Command failed")),
+                        "export boot must not log command exceptions\n" + exported.tail()),
+                () -> assertTrue(imported.lines().stream().noneMatch(l -> l.contains("Command failed")),
+                        "import boot must not log command exceptions\n" + imported.tail()));
+    }
+
+    @Test
+    @Timeout(value = 14, unit = TimeUnit.MINUTES)
     void blankLobbyWorldStaysInSetupModeInsteadOfDisabling(@TempDir Path serverDir) throws Exception {
         assembleServer(serverDir, """
                 lobby:

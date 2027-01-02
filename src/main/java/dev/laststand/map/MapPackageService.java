@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.function.Predicate;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -12,8 +14,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Destructive map-folder lifecycle operations kept out of command classes: cloning a definition
- * and deleting a map together with its marker-owned, unloaded world folder.
+ * Map-folder lifecycle and shareable package operations kept out of command classes: exporting
+ * and importing {@code map-exports/*.zip} packages, and deleting a map together with its
+ * marker-owned, unloaded world folder.
  *
  * <p>Deleting only {@code maps/<id>/} would leave Paper's dimension world behind; a later map with
  * the same id would then pass the ownership check and resurrect the old terrain. This service
@@ -30,6 +33,56 @@ public final class MapPackageService {
         this.plugin = plugin;
         this.catalog = catalog;
         this.logger = plugin.getLogger();
+    }
+
+    /** Whether a command token is a single safe .zip filename inside {@link #exportsDir()}. */
+    public static boolean isSafeExportFileName(String raw) {
+        return MapPackageArchive.isSafeExportFileName(raw);
+    }
+
+    /** {@code plugins/LastStand/map-exports}; all import tokens are restricted to this directory. */
+    public Path exportsDir() {
+        return new File(plugin.getDataFolder(), "map-exports").toPath().toAbsolutePath().normalize();
+    }
+
+    /** Exports {@code maps/<id>/} to a timestamped zip; returns one admin-facing result line. */
+    public String export(String rawId, boolean withWorld) {
+        String id = MapIds.normalize(rawId);
+        if (!MapIds.isValid(id)) return "Invalid map id: " + rawId;
+        Path mapsDir = catalog.mapsDir().toPath();
+        if (!Files.isDirectory(mapsDir.resolve(id))) return "No map folder found for '" + id + "'";
+        try {
+            Path zip = MapPackageArchive.export(mapsDir, exportsDir(), id, withWorld);
+            long bytes = Files.size(zip);
+            return "Exported '" + id + "' to " + zip + " ("
+                    + String.format(Locale.ROOT, "%.1f", bytes / 1048576.0) + " MB, "
+                    + bytes + " bytes" + (withWorld ? ", with world" : "") + ").";
+        } catch (IOException e) {
+            return "Export failed: " + e.getMessage();
+        }
+    }
+
+    /**
+     * Imports a single safe zip filename from {@link #exportsDir()} into {@code maps/<id>/}.
+     * Returns one admin-facing result line; the caller reloads the registry on success.
+     */
+    public String importPackage(String rawFile, Predicate<String> registryHas) {
+        if (!MapPackageArchive.isSafeExportFileName(rawFile)) {
+            return "Invalid package file '" + rawFile
+                    + "'; expected a single .zip filename inside " + exportsDir();
+        }
+        Path dir = exportsDir();
+        Path zip = dir.resolve(rawFile.trim()).normalize();
+        if (!zip.startsWith(dir) || !Files.isRegularFile(zip)) {
+            return "Package file not found: " + zip;
+        }
+        try {
+            String id = MapPackageArchive.importPackage(zip, catalog.mapsDir().toPath(), registryHas);
+            return "Imported map '" + id + "' from " + zip
+                    + ". Next: /laststand maps visit " + id;
+        } catch (IOException e) {
+            return "Import failed: " + e.getMessage();
+        }
     }
 
     /**
