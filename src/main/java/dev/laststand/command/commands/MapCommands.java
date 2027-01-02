@@ -7,15 +7,14 @@ import dev.laststand.command.CommandNode;
 import dev.laststand.command.CommandPermission;
 import dev.laststand.command.argument.ArgumentTypes;
 import dev.laststand.map.MapDefinition;
-import dev.laststand.map.MapDefinition.SpawnSurface;
 import dev.laststand.map.MapEditor;
+import dev.laststand.map.MapProblem;
+import dev.laststand.map.MapValidator;
 import java.io.File;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.kyori.adventure.text.Component;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /** /laststand maps management commands. */
 public final class MapCommands {
@@ -106,12 +105,15 @@ public final class MapCommands {
                     String id = ctx.args().getString("id");
                     try {
                         MapDefinition def = MapDefinition.load(new File(d.catalog().mapDir(id), "map.yml"));
-                        List<String> problems = validate(d, def);
-                        if (problems.isEmpty()) ctx.success("PASS: " + def.id());
-                        else {
-                            ctx.error("FAIL: " + def.id());
-                            problems.forEach(p -> ctx.info(" - " + p));
+                        List<MapProblem> problems = new MapValidator(d.plugin(), d.maps()).validate(def);
+                        long errors = problems.stream().filter(MapProblem::isError).count();
+                        long warnings = problems.size() - errors;
+                        if (errors == 0) {
+                            ctx.success("PASS: " + def.id() + (warnings == 0 ? "" : " (" + warnings + " warning(s))"));
+                        } else {
+                            ctx.error("FAIL: " + def.id() + " — " + errors + " error(s), " + warnings + " warning(s)");
                         }
+                        problems.forEach(p -> ctx.info(" - " + (p.isError() ? "[ERROR] " : "[WARN] ") + p.message()));
                     } catch (Exception e) {
                         ctx.error("FAIL: " + e.getMessage());
                     }
@@ -292,11 +294,11 @@ public final class MapCommands {
             temp = File.createTempFile("laststand-map-", ".yml", file.getParentFile());
             java.nio.file.Files.writeString(temp.toPath(), edited, java.nio.charset.StandardCharsets.UTF_8);
             MapDefinition def = MapDefinition.load(temp);
-            List<String> problems = validate(d, def).stream()
-                    .filter(p -> !p.startsWith("warning:")).toList();
-            if (!problems.isEmpty()) {
+            List<MapProblem> problems = new MapValidator(d.plugin(), d.maps()).validate(def);
+            List<MapProblem> errors = problems.stream().filter(MapProblem::isError).toList();
+            if (!errors.isEmpty()) {
                 ctx.error("Edit refused: invalid map definition");
-                problems.forEach(p -> ctx.info(" - " + p));
+                errors.forEach(p -> ctx.info(" - " + p.message()));
                 return;
             }
             java.nio.file.Files.writeString(file.toPath(), edited, java.nio.charset.StandardCharsets.UTF_8);
@@ -345,59 +347,6 @@ public final class MapCommands {
     private static void deliverRegenerate(CommandContext ctx, String result) {
         if (isRegenerateSuccess(result)) ctx.success(result);
         else ctx.error(result);
-    }
-
-    // ---- validation (mirrors the previous /laststand map validate) ----
-
-    private static List<String> validate(CommandDeps d, MapDefinition def) {
-        JavaPlugin plugin = d.plugin();
-        List<String> problems = new ArrayList<>();
-        if (!def.bounds().contains(def.core())) problems.add("core is outside bounds");
-        for (int i = 0; i < def.playerSpawns().size(); i++) {
-            if (!def.bounds().contains(def.playerSpawns().get(i).at())) {
-                problems.add("player spawn " + i + " is outside bounds");
-            }
-        }
-        if (def.spawnGroups().isEmpty()) problems.add("no spawn groups");
-        if (def.buildMaterials().isEmpty()) problems.add("no build materials");
-        if (def.worldName() == null || def.worldName().isBlank()) problems.add("world name is missing");
-        if (plugin.getServer().getWorlds() != null && !plugin.getServer().getWorlds().isEmpty()
-                && def.worldName().equalsIgnoreCase(plugin.getServer().getWorlds().get(0).getName())) {
-            problems.add("world name points at primary server world");
-        }
-        for (MapDefinition other : d.maps().all()) {
-            if (!other.id().equals(def.id()) && other.worldName().equalsIgnoreCase(def.worldName())) {
-                problems.add("world name conflicts with map " + other.id());
-            }
-        }
-        for (var g : def.spawnGroups()) {
-            if (g.locations().isEmpty()) problems.add("spawn group " + g.id() + " has no locations");
-            if (g.weight() <= 0) problems.add("spawn group " + g.id() + " has invalid weight");
-            for (var loc : g.locations()) {
-                if (!def.bounds().contains(loc)) problems.add("spawn " + g.id() + " location outside bounds: " + loc);
-            }
-        }
-        org.bukkit.World world = plugin.getServer().getWorld(def.worldName());
-        if (world != null) {
-            SpawnSurface surface = def.playerSurface();
-            for (int i = 0; i < def.playerSpawns().size(); i++) {
-                var spawn = def.playerSpawns().get(i).at();
-                int py = dev.laststand.map.MapWorldSupport.surfaceY(world, spawn.x(), spawn.z(), spawn.y(),
-                        surface.maxDrop(), surface.maxRise(), surface.headroom());
-                if (py == Integer.MIN_VALUE) problems.add("player spawn " + i + " has no safe surface near " + spawn);
-            }
-            for (var g : def.spawnGroups()) {
-                for (var loc : g.locations()) {
-                    int y = dev.laststand.map.MapWorldSupport.surfaceY(world, loc.x(), loc.z(), loc.y(),
-                            g.maxDrop(), g.maxRise(), g.headroom());
-                    if (y == Integer.MIN_VALUE) problems.add("spawn " + g.id() + " has no safe surface at " + loc);
-                    else if (Math.abs(y - loc.y()) > g.tolerance()) problems.add("spawn " + g.id() + " surface Y " + y + " differs from configured Y " + loc.y() + " by more than tolerance " + g.tolerance());
-                }
-            }
-        } else {
-            problems.add("warning: world '" + def.worldName() + "' is not loaded; surface checks skipped");
-        }
-        return problems;
     }
 
     private static Component field(String label, String value) {
