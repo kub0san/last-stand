@@ -70,6 +70,27 @@ world snapshot/package export (Milestone 3) are separate follow-ups.
   restore pipeline/tests but was not re-run end-to-end with this exact zip in the IT (the zip uses
   the same single-root layout `unzip` already consumes).
 
+## Addendum — path authoring (M2), clone and delete (M3 remainder)
+
+- `WaypointSimplifierTest` (3D RDP corners, stair/ramp Y preservation, max-spacing, duplicates),
+  `WaypointRecorderTest` (sampling rule), `MapEditorTest` path CRUD tests, `MapTemplatesTest`
+  clone test, `MapPackageServiceTest` (active-map refusal, inactive folder deletion), and
+  `TabCompleteTest` (handler-less `studio path` group) all pass.
+- The real-Paper IT was extended with `maps clone itlab itclone` and
+  `maps delete itclone --confirm itclone` and re-run with `--rerun`; observed:
+
+  ```text
+  Created map 'itlab' from the blank template. Next: /laststand maps visit itlab
+  PASS: itlab (1 warning(s))
+  Snapshot saved maps/warehouse/pristine.zip (0.2 MB, 28 entries). /laststand maps regenerate now restores this build.
+  Cloned 'itlab' into 'itclone'. Next: /laststand maps visit itclone
+  Deleted map 'itclone' (no owned unloaded world folder was found).
+  ```
+
+- Final gate: `.\gradlew.bat build` SUCCESSFUL — **704 unit tests / 133 classes, 0 failures,
+  0 errors**; real-Paper IT passed on the same jar.
+- Remaining planned work: map export/import packaging, plus the live-client round below.
+
 ## Not yet manually exercised in a live client (next round)
 
 These need a player client and were not driven by the console-based IT:
