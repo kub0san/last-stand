@@ -6,6 +6,7 @@ import dev.laststand.command.CommandNode;
 import dev.laststand.command.argument.ArgumentTypes;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
+import dev.laststand.map.MapDefinition;
 import dev.laststand.map.MapEditor;
 import dev.laststand.map.MapProblem;
 import dev.laststand.map.MapRegion;
@@ -15,6 +16,10 @@ import dev.laststand.map.author.we.WorldEditBridge;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 /**
@@ -47,6 +52,9 @@ public final class StudioCommands {
                 .child(spawnRemove(d))
                 .child(group(d))
                 .child(we(d))
+                .child(problems(d))
+                .child(tp(d))
+                .child(preview(d))
                 .build();
     }
 
@@ -331,6 +339,88 @@ public final class StudioCommands {
                 .build();
     }
 
+    // ---- validation feedback and navigation ----
+
+    private static CommandNode problems(CommandDeps d) {
+        return CommandNode.builder("problems")
+                .description("List the latest validation problems; click a located one to teleport")
+                .playerOnly(true)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    List<MapProblem> problems = session.lastProblems();
+                    if (problems.isEmpty()) {
+                        ctx.success("No validation problems recorded. Make a capture or run maps validate <id>.");
+                        return;
+                    }
+                    int index = 0;
+                    for (MapProblem problem : problems) {
+                        index++;
+                        String tag = problem.isError() ? "[ERROR] " : "[WARN] ";
+                        Component line = Component.text(index + ". " + tag + problem.message());
+                        if (problem.at() != null) {
+                            BlockPos at = problem.at();
+                            String command = "/laststand maps studio tp " + at.x() + " " + at.y() + " " + at.z();
+                            line = line.clickEvent(ClickEvent.runCommand(command))
+                                    .hoverEvent(HoverEvent.showText(Component.text("Click to teleport to " + at)));
+                        }
+                        ctx.send(line);
+                    }
+                })
+                .build();
+    }
+
+    private static CommandNode tp(CommandDeps d) {
+        return CommandNode.builder("tp")
+                .description("Teleport to coordinates in the studio map world")
+                .playerOnly(true)
+                .arg("x", ArgumentTypes.integer(-30_000_000, 30_000_000))
+                .arg("y", ArgumentTypes.integer(-30_000_000, 30_000_000))
+                .arg("z", ArgumentTypes.integer(-30_000_000, 30_000_000))
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    int x = ctx.args().getInt("x");
+                    int y = ctx.args().getInt("y");
+                    int z = ctx.args().getInt("z");
+                    Location destination = new Location(player.getWorld(), x + 0.5, y, z + 0.5);
+                    player.teleport(destination);
+                    ctx.success("Teleported to " + x + " " + y + " " + z);
+                })
+                .build();
+    }
+
+    private static CommandNode preview(CommandDeps d) {
+        return CommandNode.builder("preview")
+                .description("Particle preview of the studio map (bounds, spawns, paths omitted here, problems)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("seconds", ArgumentTypes.integer(1, 60), false)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    int seconds = ctx.args().has("seconds") ? ctx.args().getInt("seconds") : 20;
+                    MapDefinition def = d.maps().get(session.mapId());
+                    if (def == null) {
+                        ctx.error("Unknown map: " + session.mapId());
+                        return;
+                    }
+                    if (d.plugin().getServer().getWorld(def.worldName()) == null) {
+                        ctx.error("World '" + def.worldName() + "' is not loaded; visit the map first.");
+                        return;
+                    }
+                    List<MapProblem> problems = d.studio().validator().validate(def);
+                    session.setLastProblems(problems);
+                    d.catalog().preview().start(player, def, seconds, problems);
+                    long errors = problems.stream().filter(MapProblem::isError).count();
+                    ctx.success("Previewing " + def.id() + " for " + seconds + "s (" + errors + " errors).");
+                })
+                .build();
+    }
+
     /** Snaps yaw to the nearest of four cardinal facings (same rule as the debug ammo-box snippet). */
     static float snapCardinalYaw(float yaw) {
         return Math.floorMod(Math.round((yaw + 180f) / 90f), 4) * 90f;
@@ -354,6 +444,7 @@ public final class StudioCommands {
     private static void writeSession(CommandDeps d, CommandContext ctx, AuthorSession session,
                                        String label, java.util.function.UnaryOperator<String> transform) {
         MapStudio.WriteResult result = d.studio().write(session.mapId(), transform);
+        if (result.save() != null) session.setLastProblems(result.save().problems());
         reportWrite(ctx, result, label);
     }
 

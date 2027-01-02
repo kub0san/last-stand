@@ -269,8 +269,11 @@ public final class MapCommands {
                                     + " is not loaded; select/activate it first (or load the world), then preview.");
                             return;
                         }
-                        d.catalog().preview().start(ctx.requirePlayer(), def, seconds);
-                        ctx.success("Previewing " + id + " for " + seconds + " seconds");
+                        var viewer = ctx.requirePlayer();
+                        var previewProblems = new MapValidator(d.plugin(), d.maps()).validate(def);
+                        d.catalog().preview().start(viewer, def, seconds, previewProblems);
+                        ctx.success("Previewing " + id + " for " + seconds + " seconds ("
+                                + previewProblems.stream().filter(MapProblem::isError).count() + " errors)");
                     } catch (Exception e) {
                         ctx.error("Could not preview " + id + ": " + e.getMessage());
                     }

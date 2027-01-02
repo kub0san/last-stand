@@ -2,6 +2,8 @@ package dev.laststand.map.author;
 
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
+import dev.laststand.map.MapProblem;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -19,6 +21,7 @@ public final class AuthorSession {
     private boolean recording;
     private String recordingPathId;
     private final java.util.List<BlockPos> recordingSamples = new java.util.ArrayList<>();
+    private List<MapProblem> lastProblems = List.of();
 
     AuthorSession(UUID player, String mapId) {
         this.player = player;
@@ -61,5 +64,11 @@ public final class AuthorSession {
     public void stopRecording() {
         this.recording = false;
         this.recordingPathId = null;
+    }
+
+    /** Latest validation problems for the session map (errors and warnings). */
+    public List<MapProblem> lastProblems() { return lastProblems; }
+    public void setLastProblems(List<MapProblem> problems) {
+        this.lastProblems = problems == null ? List.of() : List.copyOf(problems);
     }
 }

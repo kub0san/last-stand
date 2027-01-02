@@ -3,6 +3,7 @@ package dev.laststand.map;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -22,8 +23,14 @@ public final class MapPreview {
 
     /** Shows the preview to {@code viewer} for {@code seconds} (clamped to 1..60). */
     public void start(Player viewer, MapDefinition def, int seconds) {
+        start(viewer, def, seconds, List.of());
+    }
+
+    /** Shows the preview plus red markers for the given validation problems. */
+    public void start(Player viewer, MapDefinition def, int seconds, List<MapProblem> problems) {
         stop(viewer);
         int limit = Math.max(1, Math.min(60, seconds)) * 20;
+        List<MapProblem> shown = problems == null ? List.of() : List.copyOf(problems);
         int[] age = {0};
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             age[0] += 4;
@@ -31,7 +38,7 @@ public final class MapPreview {
                 stop(viewer);
                 return;
             }
-            draw(viewer, def);
+            draw(viewer, def, shown);
         }, 0, 4);
         tasks.put(viewer.getUniqueId(), task);
     }
@@ -46,15 +53,21 @@ public final class MapPreview {
         tasks.clear();
     }
 
-    private void draw(Player viewer, MapDefinition def) {
+    private void draw(Player viewer, MapDefinition def, List<MapProblem> problems) {
         World world = Bukkit.getWorld(def.worldName());
         if (world == null) return;
         box(world, def.bounds(), Color.WHITE);
         for (MapRegion r : def.regions()) box(world, r.bounds(), Color.AQUA);
         marker(world, def.core(), Color.ORANGE);
+        marker(world, def.ammoBox(), Color.YELLOW);
         for (var spawn : def.playerSpawns()) marker(world, spawn.at(), Color.LIME);
         for (var group : def.spawnGroups()) {
             for (BlockPos loc : group.locations()) marker(world, loc, Color.RED);
+        }
+        // Only problem coordinates are overlaid; explicit no-build cuboids are intentionally not
+        // drawn because MapDefinition.noBuild() merges many full-height automatic spawn pads.
+        for (MapProblem problem : problems) {
+            if (problem.at() != null) marker(world, problem.at(), Color.FUCHSIA);
         }
     }
 
