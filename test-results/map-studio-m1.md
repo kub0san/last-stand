@@ -87,9 +87,27 @@ world snapshot/package export (Milestone 3) are separate follow-ups.
   Deleted map 'itclone' (no owned unloaded world folder was found).
   ```
 
-- Final gate: `.\gradlew.bat build` SUCCESSFUL — **704 unit tests / 133 classes, 0 failures,
-  0 errors**; real-Paper IT passed on the same jar.
-- Remaining planned work: map export/import packaging, plus the live-client round below.
+- Final gate at that point: 704 unit tests / 133 classes, 0 failures.
+
+## Addendum — export/import packages (final planned item)
+
+- `MapPackageArchiveTest` (10 tests) + `TabCompleteTest` (2 new tests) cover round-trips with and
+  without `--with-world`, exclusion of `history/`/`*.tmp`/`session.lock`, unique export names,
+  existing-id refusal, zip-slip/traversal/absolute-entry rejection, bad layouts and mismatched
+  `map.yml` id.
+- New real-Paper two-boot IT `mapPackageExportImportRoundTripOnRealServer` ran
+  `setup → create itlab → export itlab → delete itlab → import itlab-20270102-133929-271.zip → validate itlab`
+  and asserted the restored `maps/itlab/map.yml`, `PASS: itlab`, no `Command failed`, clean shutdowns.
+  Observed log line:
+
+  ```text
+  Imported map 'itlab' from ...\map-exports\itlab-20270102-133929-271.zip. Next: /laststand maps visit itlab Reloaded maps: 3; ... Active runtime map: warehouse
+  PASS: itlab (1 warning(s))
+  ```
+
+- **Final gate:** `.\gradlew.bat build` SUCCESSFUL — **716 unit tests / 134 classes, 0 failures,
+  0 errors**. All planned implementation tasks in `docs/plans/2027-01-02-map-studio-implementation.md`
+  are complete; only the live-client round below remains (blocked by ECONNREFUSED on the live MC MCP backends).
 
 ## Not yet manually exercised in a live client (next round)
 
