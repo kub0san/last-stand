@@ -12,7 +12,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /**
  * Creates new map folders from bundled templates. The blank template lives under
  * {@code /map-templates/} (outside {@code /maps/}, so it is never installed as a runnable map);
- * the warehouse template reuses the shipped {@code /maps/warehouse/map.yml}.
+ * the warehouse and mine templates reuse the shipped {@code /maps/warehouse/map.yml} and
+ * {@code /maps/mine/map.yml}.
  *
  * <p>Template rendering is deliberately textual for the placeholder blank template and
  * YAML-based for the real warehouse file (which has no placeholders), so the shipped warehouse

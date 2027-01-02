@@ -32,7 +32,7 @@ public final class MapStarter {
         if (MapStructures.WAREHOUSE.equals(def.structure())) {
             WarehouseGenerator.build(def, out);
         } else if (MapStructures.MINE.equals(def.structure())) {
-            MineSchematic.build(out);
+            MineSchematic.build(out, def.bounds());
         } else {
             buildGeneric(def, out);
         }
@@ -44,15 +44,20 @@ public final class MapStarter {
     public static void placeInto(World world, Blueprint blueprint) {
         int minY = world.getMinHeight();
         int maxY = world.getMaxHeight() - 1;
+        java.util.Map<String, BlockData> parsed = new java.util.HashMap<>();
         for (var entry : blueprint.blocks().entrySet()) {
             BlockPos p = entry.getKey();
             if (p.y() < minY || p.y() > maxY) continue;
             BlockSpec spec = entry.getValue();
-            BlockData data;
-            try {
-                data = Bukkit.createBlockData(spec.dataString());
-            } catch (IllegalArgumentException e) {
-                throw new IllegalStateException("Invalid block state " + spec.dataString() + " at " + p, e);
+            String state = spec.dataString();
+            BlockData data = parsed.get(state);
+            if (data == null) {
+                try {
+                    data = Bukkit.createBlockData(state);
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalStateException("Invalid block state " + state + " at " + p, e);
+                }
+                parsed.put(state, data);
             }
             world.getBlockAt(p.x(), p.y(), p.z()).setBlockData(data, false);
         }

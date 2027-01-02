@@ -25,3 +25,11 @@ Refined the user-supplied `underground.schem` (Sponge v3, 182×98×183 mostly so
   - `/laststand maps validate mine` → `PASS: mine` (live surface/headroom checks).
   - `/laststand match start dry` → `Night 1 is coming: Build your defenses` / `Match started`.
   - Generated dimension `laststand_mine` contains 3 region files (219 KB) with exposed-block-only stamping; no invalid block-state errors.
+
+## PR #219 review follow-ups
+
+An independent code review of `feature/mine-map` found and the branch now fixes:
+- `PluginBootIT.studioCreateAndValidateCommandsWorkOnRealServer` assumed `warehouse` was the active map; it now snapshots the active `mine` map (`maps/mine/pristine.zip`) so CI passes with `mine` as default.
+- `MineSchematic.build(Blueprint, Cuboid)` clips placement to the map definition's bounds (`MapStarter` passes `def.bounds()`), with a new `buildClipsToDeclaredBounds` test.
+- Exposed-block stamping no longer treats buried out-of-schematic neighbours as air (35,283 placed blocks instead of ~67,910), and `MapStarter.placeInto` caches parsed `BlockData` per distinct block state.
+- NBT reader validates schematic version 3 and palette size ≤256; `Blueprint.isPassableMaterial` includes `IRON_CHAIN`; stale comments/docstrings updated.

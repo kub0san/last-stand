@@ -12,7 +12,7 @@ shaft over the shop, barricaded main tunnels and side/secret tunnel alcoves),
 rebuilt as a clean, connected, well-lit Minecraft mine.
 
 Coordinates below are world coordinates; the schematic stores local coordinates
-relative to ORIGIN = (-48, 96, -64), matching dev.laststand.map.MineGenerator.
+relative to ORIGIN = (-48, 96, -64), matching dev.laststand.map.MineSchematic.
 """
 
 from __future__ import annotations

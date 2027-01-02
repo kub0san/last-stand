@@ -135,6 +135,20 @@ class MineSchematicTest {
     }
 
     @Test
+    void buildClipsToDeclaredBounds() {
+        Blueprint bp = new Blueprint();
+        Cuboid tight = new Cuboid(new BlockPos(-4, 100, -54), new BlockPos(4, 108, -52));
+        MineSchematic.build(bp, tight);
+        assertFalse(bp.blocks().isEmpty(), "expected blocks inside the clip cuboid");
+        for (BlockPos p : bp.blocks().keySet()) {
+            assertTrue(tight.contains(p), "block outside clip bounds: " + p);
+        }
+        assertEquals(Material.BLACK_CONCRETE, bp.materialAt(0, 107, -53));
+        assertNull(bp.materialAt(5, 107, -53), "block right of clip bounds must not be stamped");
+        assertNull(bp.materialAt(0, 109, -53), "block above clip bounds must not be stamped");
+    }
+
+    @Test
     void blockStateParsingPreservesProperties() {
         BlockSpec spec = MineSchematic.parseState(
                 "minecraft:spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]");
