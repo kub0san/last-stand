@@ -101,6 +101,29 @@ class PluginBootIT {
 
     @Test
     @Timeout(value = 14, unit = TimeUnit.MINUTES)
+    void studioCreateAndValidateCommandsWorkOnRealServer(@TempDir Path serverDir) throws Exception {
+        assembleServer(serverDir, null);
+        BootResult result = boot(serverDir,
+                new ConsoleStep("laststand setup", MARKER_ACTIVE_MAP),
+                new ConsoleStep("laststand maps create itlab blank", "Created map 'itlab'"),
+                new ConsoleStep("laststand maps validate itlab", "PASS: itlab"));
+
+        Path createdMap = serverDir.resolve("plugins/LastStand/maps/itlab/map.yml");
+        assertAll(
+                () -> assertEquals(0, result.exitCode(), "clean shutdown expected\n" + result.tail()),
+                () -> assertTrue(Files.isRegularFile(createdMap), "maps create must write maps/itlab/map.yml"),
+                () -> assertTrue(Files.readString(createdMap).contains("id: itlab"),
+                        "created template must carry the substituted id"),
+                () -> assertTrue(result.lines().stream().anyMatch(l -> l.contains("PASS: itlab")),
+                        "validate must report PASS for the created map\n" + result.tail()),
+                () -> assertTrue(result.lines().stream().noneMatch(l -> l.contains("Command failed")),
+                        "no command may throw on the real server\n" + result.tail()),
+                () -> assertTrue(FAILURE_MARKERS.stream().noneMatch(m -> containsLine(result.lines(), m)),
+                        "unexpected enable failure marker\n" + result.tail()));
+    }
+
+    @Test
+    @Timeout(value = 14, unit = TimeUnit.MINUTES)
     void blankLobbyWorldStaysInSetupModeInsteadOfDisabling(@TempDir Path serverDir) throws Exception {
         assembleServer(serverDir, """
                 lobby:
