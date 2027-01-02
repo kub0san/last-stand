@@ -3,6 +3,7 @@ package dev.laststand.command.commands;
 import dev.laststand.command.CommandDeps;
 import dev.laststand.command.CommandNode;
 import dev.laststand.command.argument.ArgumentTypes;
+import dev.laststand.map.MapStarter;
 import dev.laststand.map.MapTemplates;
 import java.io.File;
 import java.io.IOException;
@@ -28,8 +29,44 @@ public final class MapStudioCommands {
         nodes.add(leave(d));
         nodes.add(apply(d));
         nodes.add(undo(d));
+        nodes.add(starter(d));
         nodes.add(StudioCommands.node(d));
         return List.copyOf(nodes);
+    }
+
+    /**
+     * Re-stamps the deterministic starter/structure into the loaded map world. Argument order is
+     * deliberately flag-first ({@code starter --confirm [id]}) because the framework parses
+     * arguments positionally and optional arguments cannot be skipped.
+     */
+    static CommandNode starter(CommandDeps d) {
+        return CommandNode.builder("starter")
+                .description("Re-write the deterministic starter/structure into the map world (overwrites blocks at blueprint coordinates)")
+                .lobbyOnly(true)
+                .arg("confirm", ArgumentTypes.literal("--confirm"))
+                .arg("id", ArgumentTypes.mapId(), false)
+                .handler(ctx -> {
+                    String id = ctx.args().has("id") ? ctx.args().getString("id") : d.arena().definition().id();
+                    var def = d.maps().get(id);
+                    if (def == null) {
+                        ctx.error("Unknown map: " + id);
+                        return;
+                    }
+                    org.bukkit.World world = d.plugin().getServer().getWorld(def.worldName());
+                    if (world == null) {
+                        ctx.error("World '" + def.worldName() + "' is not loaded; use /laststand maps visit " + id + " first.");
+                        return;
+                    }
+                    try {
+                        MapStarter.build(world, def);
+                    } catch (RuntimeException e) {
+                        ctx.error("Starter build failed: " + e.getMessage());
+                        return;
+                    }
+                    ctx.success("Starter layout for '" + id + "' written into " + world.getName()
+                            + ". Note: this overwrites any block at the blueprint coordinates.");
+                })
+                .build();
     }
 
     static CommandNode apply(CommandDeps d) {
