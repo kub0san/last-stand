@@ -235,4 +235,135 @@ class MapEditorTest {
         assertEquals(List.of(1, 64, 1), zones.get(0).get("min"));
         assertEquals(List.of(4, 70, 4), zones.get(0).get("max"));
     }
+
+    // ---- paths ----
+
+    private static final BlockPos WP_A = new BlockPos(0, 64, -10);
+    private static final BlockPos WP_B = new BlockPos(0, 64, 10);
+    private static final BlockPos WP_M = new BlockPos(2, 64, 0);
+
+    @Test
+    void upsertPathCreatesReloadablePathWithRadius() {
+        String edited = MapEditor.upsertPath(BASE, "lane1", List.of(WP_A, WP_B), 2.5);
+        List<MapPath> paths = MapDefinition.readPaths(yaml(edited), "testmap", BOUNDS);
+        assertEquals(1, paths.size());
+        MapPath path = paths.get(0);
+        assertEquals("lane1", path.id());
+        assertEquals(List.of(WP_A, WP_B), path.waypoints());
+        assertEquals(2.5, path.advanceRadius(), 1e-9);
+    }
+
+    @Test
+    void upsertNewPathWithoutRadiusLetsLoaderDefaultApply() {
+        String edited = MapEditor.upsertPath(BASE, "lane1", List.of(WP_A, WP_B), null);
+        assertNull(yaml(edited).getMapList("paths").get(0).get("advance-radius"));
+        assertEquals(2.0, MapDefinition.readPaths(yaml(edited), "testmap", BOUNDS).get(0).advanceRadius());
+    }
+
+    @Test
+    void upsertReplacesWaypointsAndKeepsRadiusAndUnknownKeys() {
+        String withPath = """
+                paths:
+                  - id: lane-a
+                    advance-radius: 3.5
+                    label: North Lane
+                    waypoints:
+                      - [0, 64, -10]
+                      - [0, 64, 10]
+                """;
+        String replaced = MapEditor.upsertPath(withPath, "LANE-A", List.of(WP_M, WP_B), null);
+
+        YamlConfiguration cfg = yaml(replaced);
+        assertEquals("North Lane", cfg.getMapList("paths").get(0).get("label"),
+                "unknown path keys must survive");
+        List<MapPath> paths = MapDefinition.readPaths(cfg, "testmap", BOUNDS);
+        assertEquals(1, paths.size());
+        assertEquals("lane-a", paths.get(0).id(), "replacement keeps the existing path id/casing");
+        assertEquals(List.of(WP_M, WP_B), paths.get(0).waypoints());
+        assertEquals(3.5, paths.get(0).advanceRadius(), "existing radius kept when no override supplied");
+
+        String reRadius = MapEditor.upsertPath(replaced, "lane-a", List.of(WP_A), 1.25);
+        assertEquals(1.25, MapDefinition.readPaths(yaml(reRadius), "testmap", BOUNDS)
+                .get(0).advanceRadius());
+    }
+
+    @Test
+    void upsertPathPreservesOtherPathsAndTopLevelKeys() {
+        String two = MapEditor.upsertPath(BASE, "p1", List.of(WP_A, WP_B), null);
+        two = MapEditor.upsertPath(two, "p2", List.of(WP_M, WP_B), 4.0);
+        String replaced = MapEditor.upsertPath(two, "p1", List.of(WP_A), 9.0);
+
+        List<MapPath> paths = MapDefinition.readPaths(yaml(replaced), "testmap", BOUNDS);
+        assertEquals(2, paths.size());
+        assertEquals(WP_A, paths.get(0).waypoints().get(0));
+        assertEquals(9.0, paths.get(0).advanceRadius());
+        assertEquals("p2", paths.get(1).id());
+        assertEquals(List.of(WP_M, WP_B), paths.get(1).waypoints());
+        assertEquals(4.0, paths.get(1).advanceRadius());
+        assertEquals(List.of(0, 64, 0), yaml(replaced).getIntegerList("objectives.core.at"),
+                "unrelated top-level keys must survive path edits");
+    }
+
+    @Test
+    void upsertPathRejectsEmptyWaypointsAndBadRadius() {
+        assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.upsertPath(BASE, "empty", List.of(), null));
+        assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.upsertPath(BASE, "x", List.of(WP_A), 0.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.upsertPath(BASE, "  ", List.of(WP_A), null));
+    }
+
+    @Test
+    void removePathDeletesMatchingIdCaseInsensitivelyAndErrorsWhenUnknown() {
+        String two = MapEditor.upsertPath(BASE, "p1", List.of(WP_A, WP_B), null);
+        two = MapEditor.upsertPath(two, "p2", List.of(WP_M, WP_B), null);
+
+        String removed = MapEditor.removePath(two, "P1");
+        List<MapPath> paths = MapDefinition.readPaths(yaml(removed), "testmap", BOUNDS);
+        assertEquals(1, paths.size());
+        assertEquals("p2", paths.get(0).id());
+
+        String removeLast = MapEditor.removePath(removed, "p2");
+        assertTrue(MapDefinition.readPaths(yaml(removeLast), "testmap", BOUNDS).isEmpty(),
+                "an empty paths list is a valid no-paths document");
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.removePath(removed, "p1"));
+        assertTrue(e.getMessage().contains("unknown path 'p1'"), e.getMessage());
+    }
+
+    @Test
+    void insertAndRemoveWaypointsKeepOrderAndGiveFriendlyRangeErrors() {
+        String path = MapEditor.upsertPath(BASE, "lane", List.of(WP_A, WP_B), 2.0);
+
+        String inserted = MapEditor.insertWaypoint(path, "lane", 1, WP_M);
+        assertEquals(List.of(WP_A, WP_M, WP_B),
+                MapDefinition.readPaths(yaml(inserted), "testmap", BOUNDS).get(0).waypoints());
+
+        String appended = MapEditor.insertWaypoint(path, "lane", 2, WP_M);
+        assertEquals(List.of(WP_A, WP_B, WP_M),
+                MapDefinition.readPaths(yaml(appended), "testmap", BOUNDS).get(0).waypoints());
+
+        String prepended = MapEditor.insertWaypoint(path, "LANE", 0, WP_M);
+        assertEquals(List.of(WP_M, WP_A, WP_B),
+                MapDefinition.readPaths(yaml(prepended), "testmap", BOUNDS).get(0).waypoints());
+
+        IllegalArgumentException badInsert = assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.insertWaypoint(path, "lane", 3, WP_M));
+        assertTrue(badInsert.getMessage().contains("0..2"), badInsert.getMessage());
+
+        String removed = MapEditor.removeWaypoint(inserted, "lane", 1);
+        assertEquals(List.of(WP_A, WP_B),
+                MapDefinition.readPaths(yaml(removed), "testmap", BOUNDS).get(0).waypoints());
+
+        IllegalArgumentException badRemove = assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.removeWaypoint(path, "lane", 5));
+        assertTrue(badRemove.getMessage().contains("0..1"), badRemove.getMessage());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.insertWaypoint(path, "nope", 0, WP_M));
+        assertThrows(IllegalArgumentException.class,
+                () -> MapEditor.removeWaypoint(path, "nope", 0));
+    }
 }

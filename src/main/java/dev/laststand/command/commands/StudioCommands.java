@@ -6,13 +6,17 @@ import dev.laststand.command.CommandNode;
 import dev.laststand.command.argument.ArgumentTypes;
 import dev.laststand.core.BlockPos;
 import dev.laststand.core.Cuboid;
+import dev.laststand.core.WaypointSimplifier;
 import dev.laststand.map.MapDefinition;
 import dev.laststand.map.MapEditor;
+import dev.laststand.map.MapPath;
 import dev.laststand.map.MapProblem;
 import dev.laststand.map.MapRegion;
+import dev.laststand.map.MapWorldSupport;
 import dev.laststand.map.author.AuthorSession;
 import dev.laststand.map.author.MapStudio;
 import dev.laststand.map.author.we.WorldEditBridge;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,6 +24,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 /**
@@ -55,6 +60,7 @@ public final class StudioCommands {
                 .child(problems(d))
                 .child(tp(d))
                 .child(preview(d))
+                .child(pathGroup(d))
                 .build();
     }
 
@@ -421,6 +427,348 @@ public final class StudioCommands {
                 .build();
     }
 
+    // ---- path authoring (walk-to-record routes) ----
+
+    /** Handler-less group so subcommand tab-completion works (no handler on a parent with children). */
+    private static CommandNode pathGroup(CommandDeps d) {
+        return CommandNode.builder("path")
+                .description("Record, edit, check and preview zombie routes")
+                .child(pathRecord(d))
+                .child(pathStop(d))
+                .child(pathCancel(d))
+                .child(pathAdd(d))
+                .child(pathDelete(d))
+                .child(pathAddWp(d))
+                .child(pathDelWp(d))
+                .child(pathCheck(d))
+                .child(pathPreview(d))
+                .build();
+    }
+
+    private static CommandNode pathRecord(CommandDeps d) {
+        return CommandNode.builder("record")
+                .description("Walk a lane to record its waypoints (stop with studio path stop)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("path-id", ArgumentTypes.identifier())
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    if (session.recording()) {
+                        ctx.error("Already recording '" + session.recordingPathId()
+                                + "'; run studio path stop or studio path cancel first.");
+                        return;
+                    }
+                    String pathId = ctx.args().getString("path-id");
+                    d.studio().startRecording(session, pathId);
+                    ctx.success("Recording route '" + pathId + "'. Walk the lane, then run studio path stop.");
+                })
+                .build();
+    }
+
+    private static CommandNode pathStop(CommandDeps d) {
+        return CommandNode.builder("stop")
+                .description("Simplify the recorded samples and save the route waypoints")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    if (!session.recording()) {
+                        ctx.error("No recording in progress; start one with studio path record <path-id>.");
+                        return;
+                    }
+                    String pathId = session.recordingPathId();
+                    List<BlockPos> samples = List.copyOf(session.recordingSamples());
+                    if (samples.isEmpty()) {
+                        session.cancelRecording();
+                        ctx.error("No points were sampled; run studio path record <path-id> and walk the lane.");
+                        return;
+                    }
+                    MapDefinition def = d.maps().get(session.mapId());
+                    if (def == null) {
+                        ctx.error("Unknown map: " + session.mapId());
+                        return;
+                    }
+                    List<BlockPos> waypoints = WaypointSimplifier.simplify(samples, 1.0, 6);
+                    for (BlockPos p : waypoints) {
+                        if (!def.bounds().contains(p)) {
+                            session.cancelRecording();
+                            ctx.error("Recorded waypoint " + p + " is outside bounds "
+                                    + def.bounds().min() + ".." + def.bounds().max()
+                                    + "; stay inside the arena and record again.");
+                            return;
+                        }
+                    }
+                    int rawCount = samples.size();
+                    MapStudio.WriteResult written = writeSession(d, ctx, session, "Path '" + pathId + "'",
+                            yaml -> MapEditor.upsertPath(yaml, pathId, waypoints, null));
+                    if (written.saved()) {
+                        session.cancelRecording();
+                        session.removePathDraft(pathId);
+                        ctx.info("Saved " + waypoints.size() + " waypoints from " + rawCount
+                                + " raw samples. Preview with studio path preview " + pathId + ".");
+                    }
+                })
+                .build();
+    }
+
+    private static CommandNode pathCancel(CommandDeps d) {
+        return CommandNode.builder("cancel")
+                .description("Discard the in-progress route recording")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> {
+                    AuthorSession session = requireSession(d, ctx, ctx.requirePlayer());
+                    if (session == null) return;
+                    boolean wasRecording = session.recording();
+                    session.cancelRecording();
+                    ctx.success(wasRecording ? "Route recording discarded." : "No recording in progress.");
+                })
+                .build();
+    }
+
+    private static CommandNode pathAdd(CommandDeps d) {
+        return CommandNode.builder("add")
+                .description("Create an empty path draft (needs a waypoint before it can be saved)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("path-id", ArgumentTypes.identifier())
+                .handler(ctx -> {
+                    AuthorSession session = requireSession(d, ctx, ctx.requirePlayer());
+                    if (session == null) return;
+                    MapDefinition def = d.maps().get(session.mapId());
+                    String pathId = ctx.args().getString("path-id");
+                    if (def != null && def.path(pathId) != null) {
+                        ctx.error("Path '" + pathId + "' already exists; use studio path add-wp or path record.");
+                        return;
+                    }
+                    if (session.isPathDraft(pathId)) {
+                        ctx.error("Path '" + pathId + "' is already a draft; add a waypoint with studio path add-wp.");
+                        return;
+                    }
+                    session.addPathDraft(pathId);
+                    ctx.success("Draft path '" + pathId + "' created. Add its first waypoint with studio path add-wp "
+                            + pathId + " or record it with studio path record " + pathId + ".");
+                })
+                .build();
+    }
+
+    private static CommandNode pathDelete(CommandDeps d) {
+        return CommandNode.builder("delete")
+                .description("Delete a path (refused while a spawn group binds it)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("path-id", ArgumentTypes.identifier())
+                .handler(ctx -> {
+                    AuthorSession session = requireSession(d, ctx, ctx.requirePlayer());
+                    if (session == null) return;
+                    MapDefinition def = d.maps().get(session.mapId());
+                    String pathId = ctx.args().getString("path-id");
+                    if (def == null || def.path(pathId) == null) {
+                        ctx.error("Unknown path '" + pathId + "' in " + session.mapId());
+                        return;
+                    }
+                    List<String> bound = new ArrayList<>();
+                    for (var group : def.spawnGroups()) {
+                        if (group.path().equalsIgnoreCase(pathId)) bound.add(group.id());
+                    }
+                    if (!bound.isEmpty()) {
+                        ctx.error("Cannot delete path '" + pathId + "'; bound by spawn group(s): "
+                                + String.join(", ", bound));
+                        return;
+                    }
+                    writeSession(d, ctx, session, "Delete path '" + pathId + "'",
+                            yaml -> MapEditor.removePath(yaml, pathId));
+                    session.removePathDraft(pathId);
+                })
+                .build();
+    }
+
+    private static CommandNode pathAddWp(CommandDeps d) {
+        return CommandNode.builder("add-wp")
+                .description("Insert your position as a path waypoint (append when index omitted)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("path-id", ArgumentTypes.identifier())
+                .arg("index", ArgumentTypes.integer(0, 512), false)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    MapDefinition def = d.maps().get(session.mapId());
+                    if (def == null) {
+                        ctx.error("Unknown map: " + session.mapId());
+                        return;
+                    }
+                    String pathId = ctx.args().getString("path-id");
+                    BlockPos at = blockPos(player);
+                    MapPath path = def.path(pathId);
+                    if (path == null) {
+                        if (!session.isPathDraft(pathId)) {
+                            ctx.error("Unknown path '" + pathId + "'; create it first with studio path add "
+                                    + pathId + " or studio path record " + pathId + ".");
+                            return;
+                        }
+                        if (ctx.args().has("index") && ctx.args().getInt("index") != 0) {
+                            ctx.error("Draft path '" + pathId + "' has no waypoints; index must be 0.");
+                            return;
+                        }
+                        MapStudio.WriteResult written = writeSession(d, ctx, session, "Path '" + pathId + "'",
+                                yaml -> MapEditor.upsertPath(yaml, pathId, List.of(at), null));
+                        if (written.saved()) session.removePathDraft(pathId);
+                        return;
+                    }
+                    int index = ctx.args().has("index") ? ctx.args().getInt("index") : path.waypoints().size();
+                    if (index > path.waypoints().size()) {
+                        ctx.error("Waypoint index " + index + " out of range for path '" + pathId
+                                + "' with " + path.waypoints().size() + " waypoint(s).");
+                        return;
+                    }
+                    writeSession(d, ctx, session, "Waypoint " + index + " of '" + pathId + "'",
+                            yaml -> MapEditor.insertWaypoint(yaml, pathId, index, at));
+                })
+                .build();
+    }
+
+    private static CommandNode pathDelWp(CommandDeps d) {
+        return CommandNode.builder("del-wp")
+                .description("Delete a waypoint from a path by 0-based index")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("path-id", ArgumentTypes.identifier())
+                .arg("index", ArgumentTypes.integer(0, 512))
+                .handler(ctx -> {
+                    AuthorSession session = requireSession(d, ctx, ctx.requirePlayer());
+                    if (session == null) return;
+                    MapDefinition def = d.maps().get(session.mapId());
+                    String pathId = ctx.args().getString("path-id");
+                    MapPath path = def == null ? null : def.path(pathId);
+                    if (path == null) {
+                        ctx.error("Unknown path '" + pathId + "' in " + session.mapId());
+                        return;
+                    }
+                    if (path.waypoints().size() <= 1) {
+                        ctx.error("Cannot remove the only waypoint of '" + pathId
+                                + "'; delete the path instead with studio path delete " + pathId);
+                        return;
+                    }
+                    int index = ctx.args().getInt("index");
+                    writeSession(d, ctx, session, "Remove waypoint " + index + " of '" + pathId + "'",
+                            yaml -> MapEditor.removeWaypoint(yaml, pathId, index));
+                })
+                .build();
+    }
+
+    private static CommandNode pathCheck(CommandDeps d) {
+        return CommandNode.builder("check")
+                .description("Report surface/headroom and segment sanity for a path (or all paths)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("path-id", ArgumentTypes.identifier(), false)
+                .handler(ctx -> {
+                    AuthorSession session = requireSession(d, ctx, ctx.requirePlayer());
+                    if (session == null) return;
+                    MapDefinition def = d.maps().get(session.mapId());
+                    if (def == null) {
+                        ctx.error("Unknown map: " + session.mapId());
+                        return;
+                    }
+                    World world = d.plugin().getServer().getWorld(def.worldName());
+                    if (world == null) {
+                        ctx.error("World '" + def.worldName() + "' is not loaded; visit the map first.");
+                        return;
+                    }
+                    List<MapPath> routes = ctx.args().has("path-id")
+                            ? (def.path(ctx.args().getString("path-id")) == null
+                                    ? null : List.of(def.path(ctx.args().getString("path-id"))))
+                            : def.paths();
+                    if (routes == null || routes.isEmpty()) {
+                        ctx.error("No paths to check.");
+                        return;
+                    }
+                    for (MapPath route : routes) {
+                        List<BlockPos> wps = route.waypoints();
+                        int issues = 0;
+                        ctx.info("Path '" + route.id() + "' (" + wps.size() + " waypoints):");
+                        for (int i = 0; i < wps.size(); i++) {
+                            BlockPos p = wps.get(i);
+                            int surface = MapWorldSupport.surfaceY(world, p.x(), p.z(), p.y(), 4, 4, 3);
+                            if (surface == Integer.MIN_VALUE) {
+                                issues++;
+                                ctx.info(" - [" + i + "] " + p + " NO SAFE SURFACE");
+                            } else {
+                                String note = Math.abs(surface - p.y()) > 4
+                                        ? " (surface Y " + surface + ", delta " + (surface - p.y()) + ")" : "";
+                                ctx.info(" - [" + i + "] " + p + note);
+                            }
+                            if (i > 0) {
+                                BlockPos prev = wps.get(i - 1);
+                                double segment = Math.sqrt(
+                                        Math.pow(p.x() - prev.x(), 2)
+                                                + Math.pow(p.y() - prev.y(), 2)
+                                                + Math.pow(p.z() - prev.z(), 2));
+                                if (segment > 12.0 || Math.abs(p.y() - prev.y()) > 3) {
+                                    issues++;
+                                    ctx.info("   segment " + (i - 1) + "->" + i + " length="
+                                            + String.format(java.util.Locale.ROOT, "%.1f", segment)
+                                            + " dY=" + (p.y() - prev.y()) + " (review spacing/ramps)");
+                                }
+                            }
+                        }
+                        ctx.info("Path '" + route.id() + "' review flags: " + issues);
+                    }
+                })
+                .build();
+    }
+
+    private static CommandNode pathPreview(CommandDeps d) {
+        return CommandNode.builder("preview")
+                .description("Draw path polylines and waypoint markers (1-60 s)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("path-id", ArgumentTypes.identifier(), false)
+                .arg("seconds", ArgumentTypes.integer(1, 60), false)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    MapDefinition def = d.maps().get(session.mapId());
+                    if (def == null) {
+                        ctx.error("Unknown map: " + session.mapId());
+                        return;
+                    }
+                    if (d.plugin().getServer().getWorld(def.worldName()) == null) {
+                        ctx.error("World '" + def.worldName() + "' is not loaded; visit the map first.");
+                        return;
+                    }
+                    int seconds = ctx.args().has("seconds") ? ctx.args().getInt("seconds") : 20;
+                    List<MapPath> routes;
+                    if (ctx.args().has("path-id")) {
+                        String pathId = ctx.args().getString("path-id");
+                        MapPath route = def.path(pathId);
+                        if (route == null) {
+                            ctx.error("Unknown path '" + pathId + "' in " + def.id());
+                            return;
+                        }
+                        routes = List.of(route);
+                    } else {
+                        routes = def.paths();
+                        if (routes.isEmpty()) {
+                            ctx.error("No paths to preview in " + def.id());
+                            return;
+                        }
+                    }
+                    List<MapProblem> problems = d.studio().validator().validate(def);
+                    session.setLastProblems(problems);
+                    d.catalog().preview().start(player, def, seconds, problems, routes);
+                    ctx.success("Previewing " + routes.size() + " path(s) for " + seconds + "s.");
+                })
+                .build();
+    }
+
     /** Snaps yaw to the nearest of four cardinal facings (same rule as the debug ammo-box snippet). */
     static float snapCardinalYaw(float yaw) {
         return Math.floorMod(Math.round((yaw + 180f) / 90f), 4) * 90f;
@@ -441,11 +789,12 @@ public final class StudioCommands {
         writeSession(d, ctx, session, label, edit.apply(session, selection));
     }
 
-    private static void writeSession(CommandDeps d, CommandContext ctx, AuthorSession session,
+    private static MapStudio.WriteResult writeSession(CommandDeps d, CommandContext ctx, AuthorSession session,
                                        String label, java.util.function.UnaryOperator<String> transform) {
         MapStudio.WriteResult result = d.studio().write(session.mapId(), transform);
         if (result.save() != null) session.setLastProblems(result.save().problems());
         reportWrite(ctx, result, label);
+        return result;
     }
 
     static AuthorSession requireSession(CommandDeps d, CommandContext ctx, Player player) {

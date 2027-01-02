@@ -21,6 +21,10 @@ public final class AuthorSession {
     private boolean recording;
     private String recordingPathId;
     private final java.util.List<BlockPos> recordingSamples = new java.util.ArrayList<>();
+    private boolean recordingCapNotified;
+    // Empty paths cannot be saved (the loader requires >=1 waypoint), so `path add` keeps them as
+    // session drafts until the first add-wp/record-stop produces a waypoint.
+    private final java.util.Set<String> pathDrafts = new java.util.HashSet<>();
     private List<MapProblem> lastProblems = List.of();
 
     AuthorSession(UUID player, String mapId) {
@@ -49,11 +53,15 @@ public final class AuthorSession {
     public boolean recording() { return recording; }
     public String recordingPathId() { return recordingPathId; }
     public java.util.List<BlockPos> recordingSamples() { return recordingSamples; }
+    /** True once the sampler has told this player the sample cap was reached (avoids spam). */
+    public boolean recordingCapNotified() { return recordingCapNotified; }
+    public void setRecordingCapNotified(boolean value) { this.recordingCapNotified = value; }
 
     public void startRecording(String pathId) {
         this.recording = true;
         this.recordingPathId = pathId;
         this.recordingSamples.clear();
+        this.recordingCapNotified = false;
         touch();
     }
 
@@ -64,6 +72,29 @@ public final class AuthorSession {
     public void stopRecording() {
         this.recording = false;
         this.recordingPathId = null;
+    }
+
+    /** Clears every piece of in-progress recording state (path stop/cancel/abort). */
+    public void cancelRecording() {
+        this.recording = false;
+        this.recordingPathId = null;
+        this.recordingSamples.clear();
+        this.recordingCapNotified = false;
+    }
+
+    /** Case-insensitive check for a session draft path created with {@code path add}. */
+    public boolean isPathDraft(String pathId) {
+        if (pathId == null) return false;
+        for (String draft : pathDrafts) if (draft.equalsIgnoreCase(pathId.trim())) return true;
+        return false;
+    }
+
+    public void addPathDraft(String pathId) {
+        if (pathId != null && !pathId.isBlank()) pathDrafts.add(pathId.trim());
+    }
+
+    public void removePathDraft(String pathId) {
+        pathDrafts.removeIf(draft -> draft.equalsIgnoreCase(pathId == null ? "" : pathId.trim()));
     }
 
     /** Latest validation problems for the session map (errors and warnings). */

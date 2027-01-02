@@ -71,6 +71,14 @@ class TabCompleteTest {
     }
 
     @Test
+    void studioPathGroupCompletesItsChildren() {
+        List<String> sugs = dispatcher.onTabComplete(admin, bukkit, "laststand",
+                new String[]{"maps", "studio", "path", ""});
+        assertTrue(sugs.containsAll(List.of("record", "stop", "cancel", "add", "delete",
+                "add-wp", "del-wp", "check", "preview")), sugs::toString);
+    }
+
+    @Test
     void invalidPathCompletesNothing() {
         assertTrue(dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"match", "frobnicate", ""}).isEmpty());
         assertTrue(dispatcher.onTabComplete(admin, bukkit, "laststand", new String[]{"nope", ""}).isEmpty());
