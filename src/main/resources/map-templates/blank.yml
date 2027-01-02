@@ -1,0 +1,42 @@
+schema: 1
+# Blank Last Stand map template. __ID__/__WORLD__/__DISPLAY__ are substituted by MapTemplates.
+# Coordinates are pre-aligned to the generic starter: with player spawns at y=81 the starter
+# floor is y=80 and the 9x9 base platform occupies y=81-82 around the core (core = floor + 2).
+# Use the in-game wand/commands (or edit this file) to move everything to your build.
+id: __ID__
+display-name: __DISPLAY__
+world:
+  name: __WORLD__
+# No `structure:` -> the plugin stamps the generic starter (stone floor + raised base platform).
+bounds:
+  - min: [-32, 76, -32]
+    max: [32, 108, 32]
+objectives:
+  core:
+    at: [0, 82, -20]
+    reach: 1.8
+  ammo-box: { at: [3, 82, -19], yaw: 180 }
+player-spawns:
+  strategy: spread
+  surface: { headroom: 2, max-rise: 4, max-drop: 6 }
+  locations:
+    - { at: [-2, 81, -14], yaw: 0, pitch: 0 }
+    - { at: [0, 81, -14], yaw: 0, pitch: 0 }
+    - { at: [2, 81, -14], yaw: 0, pitch: 0 }
+# One gate group at the south edge; bind it to a recorded path later or leave path-less
+# (path-less groups use free pathfinding to the core).
+spawn-groups:
+  - id: gate
+    locations: [[0, 81, 24]]
+    radius: 2
+    weight: 2
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+build:
+  materials:
+    OAK_PLANKS: 10
+    COBBLESTONE: 18
+    STONE_BRICKS: 24
+  max-height: 104

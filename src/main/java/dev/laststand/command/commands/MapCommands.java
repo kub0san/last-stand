@@ -31,6 +31,7 @@ public final class MapCommands {
                 .child(validate(d))
                 .child(regenerate(d))
                 .child(edit(d))
+                .children(MapStudioCommands.nodes(d))
                 .build();
     }
 
