@@ -1,0 +1,308 @@
+schema: 1
+id: mine
+display-name: "Mine"
+structure: mine
+world:
+  name: laststand_mine
+bounds:
+  - min: [-48, 96, -64]
+    max: [47, 143, 63]
+objectives:
+  core:
+    at: [0, 101, -50]
+    reach: 1.8
+  ammo-box: { at: [4, 101, -49], yaw: 180 }
+player-spawns:
+  strategy: spread
+  surface: { headroom: 3, max-rise: 4, max-drop: 6 }
+  locations:
+    - at: [-6, 101, -43]
+      yaw: 0
+      pitch: 0
+    - at: [-3, 101, -43]
+      yaw: 0
+      pitch: 0
+    - at: [0, 101, -43]
+      yaw: 0
+      pitch: 0
+    - at: [3, 101, -43]
+      yaw: 0
+      pitch: 0
+    - at: [6, 101, -43]
+      yaw: 0
+      pitch: 0
+    - at: [-2, 101, -45]
+      yaw: 0
+      pitch: 0
+    - at: [2, 101, -45]
+      yaw: 0
+      pitch: 0
+spawn-groups:
+  # Three barricaded main tunnels: front ground level, west and east elevated.
+  - id: main-front
+    locations: [[0, 101, 56]]
+    radius: 2
+    weight: 3
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    path: front
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  - id: main-west
+    locations: [[-27, 104, 54]]
+    radius: 2
+    weight: 2
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    path: west
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  - id: main-east
+    locations: [[27, 104, 54]]
+    radius: 2
+    weight: 2
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    path: east
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  # Secondary side tunnels lining the west and east pathways.
+  - id: sec-west-1
+    locations: [[-27, 101, 5]]
+    radius: 1
+    weight: 1
+    no-build: true
+    from-night: 3
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM]
+    path: sec-west-1
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  - id: sec-west-2
+    locations: [[-27, 101, 25]]
+    radius: 1
+    weight: 1
+    no-build: true
+    from-night: 3
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM]
+    path: sec-west-2
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  - id: sec-east-1
+    locations: [[27, 101, 5]]
+    radius: 1
+    weight: 1
+    no-build: true
+    from-night: 3
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM]
+    path: sec-east-1
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  - id: sec-east-2
+    locations: [[27, 101, 25]]
+    radius: 1
+    weight: 1
+    no-build: true
+    from-night: 3
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM]
+    path: sec-east-2
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+paths:
+  # Front main tunnel climbs the south ramp onto the elevated centre viaduct,
+  # then descends into the confluence and advances to the shop core.
+  - id: front
+    advance-radius: 2.0
+    waypoints:
+      - [0, 101, 56]
+      - [0, 101, 48]
+      - [0, 101, 40]
+      - [0, 101, 34]
+      - [0, 102, 32]
+      - [0, 103, 30]
+      - [0, 104, 28]
+      - [0, 105, 26]
+      - [0, 106, 24]
+      - [0, 106, 12]
+      - [0, 106, 0]
+      - [0, 106, -12]
+      - [0, 106, -20]
+      - [0, 105, -22]
+      - [0, 104, -24]
+      - [0, 103, -26]
+      - [0, 102, -28]
+      - [0, 101, -30]
+      - [0, 101, -38]
+      - [0, 101, -46]
+      - [0, 101, -50]
+  - id: west
+    advance-radius: 2.0
+    waypoints:
+      - [-27, 104, 54]
+      - [-27, 104, 46]
+      - [-27, 104, 42]
+      - [-27, 103, 40]
+      - [-27, 102, 38]
+      - [-27, 101, 36]
+      - [-16, 101, 34]
+      - [-16, 101, 24]
+      - [-16, 101, 12]
+      - [-16, 101, 0]
+      - [-16, 101, -12]
+      - [-16, 101, -24]
+      - [-16, 101, -28]
+      - [-8, 101, -32]
+      - [0, 101, -38]
+      - [0, 101, -50]
+  - id: east
+    advance-radius: 2.0
+    waypoints:
+      - [27, 104, 54]
+      - [27, 104, 46]
+      - [27, 104, 42]
+      - [27, 103, 40]
+      - [27, 102, 38]
+      - [27, 101, 36]
+      - [16, 101, 34]
+      - [16, 101, 24]
+      - [16, 101, 12]
+      - [16, 101, 0]
+      - [16, 101, -12]
+      - [16, 101, -24]
+      - [16, 101, -28]
+      - [8, 101, -32]
+      - [0, 101, -38]
+      - [0, 101, -50]
+  - id: sec-west-1
+    advance-radius: 2.0
+    waypoints:
+      - [-27, 101, 5]
+      - [-24, 101, 5]
+      - [-20, 101, 5]
+      - [-16, 101, 5]
+      - [-16, 101, -12]
+      - [-16, 101, -24]
+      - [-16, 101, -28]
+      - [-8, 101, -32]
+      - [0, 101, -38]
+      - [0, 101, -50]
+  - id: sec-west-2
+    advance-radius: 2.0
+    waypoints:
+      - [-27, 101, 25]
+      - [-24, 101, 25]
+      - [-20, 101, 25]
+      - [-16, 101, 25]
+      - [-16, 101, -12]
+      - [-16, 101, -24]
+      - [-16, 101, -28]
+      - [-8, 101, -32]
+      - [0, 101, -38]
+      - [0, 101, -50]
+  - id: sec-east-1
+    advance-radius: 2.0
+    waypoints:
+      - [27, 101, 5]
+      - [24, 101, 5]
+      - [20, 101, 5]
+      - [16, 101, 5]
+      - [16, 101, -12]
+      - [16, 101, -24]
+      - [16, 101, -28]
+      - [8, 101, -32]
+      - [0, 101, -38]
+      - [0, 101, -50]
+  - id: sec-east-2
+    advance-radius: 2.0
+    waypoints:
+      - [27, 101, 25]
+      - [24, 101, 25]
+      - [20, 101, 25]
+      - [16, 101, 25]
+      - [16, 101, -12]
+      - [16, 101, -24]
+      - [16, 101, -28]
+      - [8, 101, -32]
+      - [0, 101, -38]
+      - [0, 101, -50]
+regions:
+  - id: base
+    min: [-24, 100, -61]
+    max: [24, 124, -35]
+    tags: [BASE, DEFENDED]
+    properties:
+      label: "Shop hall beneath the skylight shaft"
+  - id: kill-zone
+    min: [-21, 100, -35]
+    max: [21, 115, -22]
+    tags: [KILL_ZONE]
+    properties:
+      label: "Firing line at the lane confluence"
+  - id: centre-viaduct
+    min: [-5, 100, -30]
+    max: [5, 117, 34]
+    tags: [PATH, ELEVATED]
+    properties:
+      label: "Elevated centre lane with drop-down bays"
+  - id: west-lane
+    min: [-30, 100, -22]
+    max: [-12, 114, 36]
+    tags: [PATH]
+    properties:
+      label: "West side pathway and secret shop alcove"
+  - id: east-lane
+    min: [12, 100, -22]
+    max: [30, 114, 36]
+    tags: [PATH]
+    properties:
+      label: "East side pathway"
+  - id: merge
+    min: [-21, 100, -35]
+    max: [21, 115, -21]
+    tags: [PATH, CONFLUENCE]
+    properties:
+      label: "Where the three lanes converge in front of the base"
+  - id: secret-shop
+    min: [-30, 100, -14]
+    max: [-21, 110, -6]
+    tags: [BASE, SECRET]
+    properties:
+      label: "Hidden alcove off the left pathway"
+  - id: main-front-tunnel
+    min: [-5, 100, 48]
+    max: [5, 111, 60]
+    tags: [PATH, ENTRANCE]
+    properties:
+      label: "Ground-level main tunnel with timber barricade"
+  - id: main-west-tunnel
+    min: [-31, 100, 42]
+    max: [-23, 113, 58]
+    tags: [PATH, ENTRANCE]
+    properties:
+      label: "Elevated west main tunnel"
+  - id: main-east-tunnel
+    min: [23, 100, 42]
+    max: [31, 113, 58]
+    tags: [PATH, ENTRANCE]
+    properties:
+      label: "Elevated east main tunnel"
+environment:
+  time-offset: 6000
+  weather: CLEAR
+  ambient-sounds:
+    - ambient.cave
+    - block.chain.break
+    - block.beacon.ambient
+  ambient-range: 48
+base:
+  no-build-pad: 6
+build:
+  materials:
+    SPRUCE_PLANKS: 12
+    OAK_PLANKS: 10
+    COBBLESTONE: 18
+    STONE_BRICKS: 24
+    DEEPSLATE_BRICKS: 28
+  max-height: 116

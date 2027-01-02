@@ -371,7 +371,8 @@ public final class MapStudioCommands {
                 .description("Create a new map folder and map.yml from a template (files only; then use maps visit <id>)")
                 .lobbyOnly(true)
                 .arg("id", ArgumentTypes.mapId())
-                .arg("template", ArgumentTypes.choices(List.of(MapTemplates.BLANK, MapTemplates.WAREHOUSE)), false)
+                .arg("template", ArgumentTypes.choices(
+                        List.of(MapTemplates.BLANK, MapTemplates.WAREHOUSE, MapTemplates.MINE)), false)
                 .handler(ctx -> {
                     if (d.lifecycle().isMapOperationInProgress()) {
                         ctx.error("Map switch or regeneration in progress; wait for it to finish");
