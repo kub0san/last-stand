@@ -319,6 +319,30 @@ public final class MapLifecycle {
     }
 
     /**
+     * Explicit edit → test step for Map Studio: reloads definitions/config from disk, then rebinds
+     * the live lobby {@link Arena} to the freshly loaded definition of the currently active map
+     * <em>without</em> unloading its world. {@link #reloadDefinitions()} alone only refreshes the
+     * registry; the arena keeps its bound definition until this rebind. Lobby-phase only.
+     */
+    public synchronized String applyDefinition() {
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
+        String reload = reloadDefinitions();
+        if (!reload.startsWith("Reloaded maps:")) return reload;
+        String activeId = arena.definition().id();
+        MapDefinition fresh = registry.get(activeId);
+        if (fresh == null) {
+            return "Reloaded maps but the active map '" + activeId + "' is missing; select a valid map";
+        }
+        try {
+            rebindRuntime(fresh);
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("applyDefinition rebind failed: " + e.getMessage());
+            return "Definition reloaded but rebinding the arena failed: " + e.getMessage();
+        }
+        return "Applied map definition: " + fresh.id() + " — the test world now uses the edited map.yml";
+    }
+
+    /**
      * Restores active map to pristine source when available; otherwise performs soft reset.
      * Runs as a three-phase choreography off the server thread (#132): MAIN (evacuate, flush,
      * unload) → filesystem executor ({@link MapWorldProvider#restoreFromPristine}, pure FS) →

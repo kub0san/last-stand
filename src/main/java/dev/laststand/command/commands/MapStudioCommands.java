@@ -26,7 +26,56 @@ public final class MapStudioCommands {
         nodes.add(create(d));
         nodes.add(visit(d));
         nodes.add(leave(d));
+        nodes.add(apply(d));
+        nodes.add(undo(d));
         return List.copyOf(nodes);
+    }
+
+    static CommandNode apply(CommandDeps d) {
+        return CommandNode.builder("apply")
+                .description("Reload map.yml and rebind the lobby arena to the edited definition (the edit -> test step)")
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.mapId(), false)
+                .handler(ctx -> {
+                    String active = d.arena().definition().id();
+                    String wanted = ctx.args().has("id") ? ctx.args().getString("id") : null;
+                    if (wanted != null && !wanted.equalsIgnoreCase(active)) {
+                        ctx.error("'" + wanted + "' is not the visited/active map ('" + active
+                                + "'). Use /laststand maps visit " + wanted + " first.");
+                        return;
+                    }
+                    String result = d.lifecycle().applyDefinition();
+                    if (result.startsWith("Applied")) ctx.success(result);
+                    else ctx.error(result);
+                })
+                .build();
+    }
+
+    static CommandNode undo(CommandDeps d) {
+        return CommandNode.builder("undo")
+                .description("Restore the most recent automatic backup of a map's map.yml")
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.mapId(), false)
+                .handler(ctx -> {
+                    if (d.studio() == null) {
+                        ctx.error("Map studio is not available");
+                        return;
+                    }
+                    String id = ctx.args().has("id")
+                            ? ctx.args().getString("id") : d.arena().definition().id();
+                    var restored = d.studio().store().undo(id);
+                    if (!restored.ok()) {
+                        ctx.error("Undo failed: " + restored.message());
+                        return;
+                    }
+                    String reload = d.studio().reloadDefinitions();
+                    if (reload.startsWith("Reloaded maps:")) {
+                        ctx.success("Undid the last edit to " + id + " (" + reload + ")");
+                    } else {
+                        ctx.error("Restored the backup for " + id + " but the reload was refused: " + reload);
+                    }
+                })
+                .build();
     }
 
     static CommandNode visit(CommandDeps d) {
