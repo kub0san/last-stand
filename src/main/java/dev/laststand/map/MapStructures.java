@@ -6,7 +6,9 @@ import java.util.List;
 public final class MapStructures {
     /** Large roofed warehouse hall: south gate, central aisle, shelving rows, raised base platform. */
     public static final String WAREHOUSE = "warehouse";
-    public static final List<String> ALL = List.of(WAREHOUSE);
+    /** Underground mine cavern: tall skylight shaft, shop hall, three lanes, elevated centre viaduct. */
+    public static final String MINE = "mine";
+    public static final List<String> ALL = List.of(WAREHOUSE, MINE);
 
     private MapStructures() {}
 

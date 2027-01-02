@@ -173,7 +173,8 @@ public final class SetupService {
             return;
         }
         String chosen = maps.activeId();
-        if (chosen == null) chosen = maps.get("warehouse") != null ? "warehouse" : null;
+        if (chosen == null) chosen = maps.get("mine") != null ? "mine"
+                : (maps.get("warehouse") != null ? "warehouse" : null);
         if (chosen == null) throw new IllegalStateException("no map is available to select as active-map");
         plugin.getConfig().set("active-map", chosen);
         persistConfig();
@@ -190,8 +191,8 @@ public final class SetupService {
         }
         if (!running) {
             MapDefinition oldActive = activeMap();
-            MapDefinition warehouse = maps.get("warehouse");
-            if (warehouse != null) maps.setActiveId(warehouse.id());
+            MapDefinition fallback = maps.get("mine");
+            if (fallback != null) maps.setActiveId(fallback.id());
             if (oldActive != null) {
                 World loaded = Bukkit.getWorld(oldActive.worldName());
                 if (loaded != null) {
@@ -216,8 +217,8 @@ public final class SetupService {
         lobbyProvisioner.create();
         lines.add("[created] lobby world '" + lobby.worldName() + "' + structure");
         for (Player p : Bukkit.getOnlinePlayers()) lobby.teleport(p);
-        MapDefinition target = maps.get("warehouse");
-        if (target == null) throw new IllegalStateException("bundled map 'warehouse' is not installed");
+        MapDefinition target = maps.get("mine");
+        if (target == null) throw new IllegalStateException("bundled map 'mine' is not installed");
         if (!target.id().equals(maps.activeId())) {
             MapDefinition old = maps.get(maps.activeId());
             Path oldFolder = old == null ? null : MapWorldSupport.worldFolderOnDisk(old.worldName());
@@ -269,7 +270,7 @@ public final class SetupService {
         cfg.set("lobby.z", 0.5);
         cfg.set("lobby.yaw", 0.0);
         cfg.set("lobby.pitch", 0.0);
-        cfg.set("active-map", "warehouse");
+        cfg.set("active-map", "mine");
         persistConfig();
         lines.add("[set] lobby.* and active-map restored to defaults");
     }

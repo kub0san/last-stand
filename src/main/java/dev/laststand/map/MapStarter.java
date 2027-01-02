@@ -31,6 +31,8 @@ public final class MapStarter {
         Blueprint out = new Blueprint();
         if (MapStructures.WAREHOUSE.equals(def.structure())) {
             WarehouseGenerator.build(def, out);
+        } else if (MapStructures.MINE.equals(def.structure())) {
+            MineSchematic.build(out);
         } else {
             buildGeneric(def, out);
         }

@@ -22,6 +22,7 @@ public final class MapTemplates {
 
     public static final String BLANK = "blank";
     public static final String WAREHOUSE = "warehouse";
+    public static final String MINE = "mine";
 
     private MapTemplates() {}
 
@@ -47,8 +48,9 @@ public final class MapTemplates {
         return switch (kind) {
             case BLANK -> renderBlank(id);
             case WAREHOUSE -> renderWarehouse(id);
+            case MINE -> renderMine(id);
             default -> throw new IllegalArgumentException(
-                    "Unknown template '" + template + "' (expected blank or warehouse)");
+                    "Unknown template '" + template + "' (expected blank, warehouse or mine)");
         };
     }
 
@@ -86,6 +88,10 @@ public final class MapTemplates {
         cfg.set("display-name", id);
         cfg.set("world.name", "laststand_" + id);
         return cfg.saveToString();
+    }
+
+    private static String renderMine(String id) {
+        return cloneDefinition(readResource("/maps/mine/map.yml"), id);
     }
 
     private static String readResource(String path) {
