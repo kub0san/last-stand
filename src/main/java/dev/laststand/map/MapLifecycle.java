@@ -158,6 +158,56 @@ public final class MapLifecycle {
         return outcome[0];
     }
 
+    /**
+     * Admin authoring visit: activates the map when needed (normal activation already evacuates
+     * players standing in the old arena world to the new spawn) and ensures the requesting admin
+     * reaches a safe spawn in the target world — including when they started in the lobby and were
+     * not part of that evacuation. Lobby-phase only. The terminal activation result is forwarded to
+     * {@code callback}; returns an immediate acknowledgement, or null when the callback already
+     * carries a synchronous rejection (mirrors {@link #activate}).
+     */
+    public String visit(Player player, String requestedId, Consumer<String> callback) {
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) {
+            return "Stop the match first";
+        }
+        MapDefinition def = registry.get(requestedId);
+        if (def == null) return "Unknown map: " + requestedId;
+        World loaded = Bukkit.getWorld(def.worldName());
+        if (arena.definition().id().equals(def.id()) && loaded != null) {
+            teleportToAuthorSpawn(player, def, loaded);
+            return "Visiting map " + def.id() + " (" + loaded.getName() + ")";
+        }
+        return activate(def.id(), result -> {
+            if (result.startsWith("Active map:") || result.startsWith("Map already active:")) {
+                World w = Bukkit.getWorld(def.worldName());
+                if (w != null && player.isOnline()) teleportToAuthorSpawn(player, def, w);
+            }
+            if (callback != null) callback.accept(result);
+        });
+    }
+
+    /** Teleports an authoring admin to the first resolved player spawn, with a core-vantage fallback. */
+    private void teleportToAuthorSpawn(Player player, MapDefinition def, World world) {
+        try {
+            Location loc = null;
+            try {
+                var spawns = MapWorldSupport.resolvePlayerSpawns(def, world);
+                if (!spawns.isEmpty()) loc = spawns.get(0);
+            } catch (RuntimeException ignored) {
+                // No safe surface yet (e.g. pre-starter world): fall through to the core vantage point.
+            }
+            if (loc == null) {
+                loc = new Location(world, def.core().x() + 0.5, def.core().y() + 2.0, def.core().z() + 0.5);
+            }
+            world.getChunkAt(loc);
+            player.teleport(loc);
+        } catch (RuntimeException e) {
+            // Runs on the scheduler outside the command dispatcher's catch; log instead of failing the callback.
+            plugin.getLogger().warning("Could not teleport authoring player " + player.getName()
+                    + " into " + def.id() + ": " + e.getMessage());
+        }
+    }
+
     /** Main-thread continuation of {@link #activate}: world creation, evacuation, teardown, commit. */
     private void finishActivation(MapDefinition next, MapDefinition oldDef, World oldWorld, Consumer<String> callback) {
         World nextWorld;
@@ -272,6 +322,48 @@ public final class MapLifecycle {
         return "Reloaded maps: " + registry.all().size()
                 + "; gameplay, HUD, perk, utility and spawn settings refreshed"
                 + " (resource-pack/model hosting changes still need a restart). Active runtime map: " + current;
+    }
+
+    /**
+     * Explicit edit → test step for Map Studio: reloads definitions/config from disk, then rebinds
+     * the live lobby {@link Arena} to the freshly loaded definition of the currently active map
+     * <em>without</em> unloading its world. {@link #reloadDefinitions()} alone only refreshes the
+     * registry; the arena keeps its bound definition until this rebind. Lobby-phase only.
+     */
+    public synchronized String applyDefinition() {
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
+        if (operationInFlight.get()) return "Map switch or regeneration in progress; wait for it to finish";
+        // Capture the bound def BEFORE reload: reloadDefinitions intentionally adopts a disk-edited
+        // active-map, and apply must rebind the world the players are physically standing in (S1).
+        MapDefinition oldDef = arena.definition();
+        String boundId = oldDef.id();
+        String reload = reloadDefinitions();
+        if (!reload.startsWith("Reloaded maps:")) return reload;
+        MapDefinition fresh = registry.get(boundId);
+        if (fresh == null) {
+            return "Reloaded maps but the bound map '" + boundId + "' is missing; select a valid map";
+        }
+        try {
+            // Release tickets around the OLD def coordinates while it is still bound, then rebind
+            // (which holds tickets at the new coordinates); otherwise moved core/group chunks leak.
+            arena.releaseChunks(plugin);
+            rebindRuntime(fresh);
+        } catch (RuntimeException e) {
+            // Roll back to the previously bound definition and its chunk tickets, mirroring
+            // finishActivation's recovery path so a failed apply never leaves a half-bound arena.
+            String recovery;
+            try {
+                arena.releaseChunks(plugin);
+                rebindRuntime(oldDef);
+                recovery = " Runtime rebound to " + oldDef.id() + ".";
+            } catch (RuntimeException rollbackError) {
+                plugin.getLogger().warning("applyDefinition rollback failed: " + rollbackError.getMessage());
+                recovery = " Rebind to the old definition also failed: " + rollbackError.getMessage();
+            }
+            plugin.getLogger().warning("applyDefinition rebind failed: " + e.getMessage());
+            return "Definition reloaded but rebinding the arena failed: " + e.getMessage() + recovery;
+        }
+        return "Applied map definition: " + fresh.id() + " — the test world now uses the edited map.yml";
     }
 
     /**

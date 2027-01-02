@@ -1,6 +1,7 @@
 package dev.laststand.map;
 
 import dev.laststand.core.BlockPos;
+import dev.laststand.core.Cuboid;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -36,6 +37,22 @@ public final class MapEditor {
             // Legacy single-objective section form.
             cfg.set("objectives.core.at", coords(at));
         }
+        return save(cfg);
+    }
+
+    /**
+     * Sets the legacy {@code objectives.ammo-box} position/facing. List-form objectives cannot
+     * carry the legacy ammo-box key (the loader treats them as an either/or form); for those maps
+     * the ammo box is derived as core+3, so refuse with guidance instead of writing an unreadable mix.
+     */
+    public static String setAmmo(String yaml, BlockPos at, float yaw) {
+        YamlConfiguration cfg = load(yaml);
+        if (cfg.get("objectives") instanceof List<?>) {
+            throw new IllegalArgumentException("This map uses list-form objectives; its ammo-box position is "
+                    + "derived from the core (core+3). Move the core, or use the legacy objectives.core/ammo-box form.");
+        }
+        cfg.set("objectives.ammo-box.at", coords(at));
+        cfg.set("objectives.ammo-box.yaw", yaw);
         return save(cfg);
     }
 
@@ -96,6 +113,28 @@ public final class MapEditor {
         return save(cfg);
     }
 
+    /** Replaces the top-level {@code bounds} with a single cuboid in the canonical list form. */
+    public static String setBounds(String yaml, Cuboid bounds) {
+        YamlConfiguration cfg = load(yaml);
+        Map<String, Object> box = new LinkedHashMap<>();
+        box.put("min", coords(bounds.min()));
+        box.put("max", coords(bounds.max()));
+        cfg.set("bounds", List.of(box));
+        return save(cfg);
+    }
+
+    /** Appends an explicit {@code no-build} cuboid (additive with the automatic spawn pads). */
+    public static String addNoBuild(String yaml, Cuboid box) {
+        YamlConfiguration cfg = load(yaml);
+        List<Object> entries = new ArrayList<>(cfg.getMapList("no-build"));
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("min", coords(box.min()));
+        entry.put("max", coords(box.max()));
+        entries.add(entry);
+        cfg.set("no-build", entries);
+        return save(cfg);
+    }
+
     /**
      * Appends a zombie spawn group at the given position with explicit id, weight and radius
      * (issue #52). Legacy {@code spawns:} maps are migrated into the modern {@code spawn-groups:}
@@ -141,6 +180,143 @@ public final class MapEditor {
         Map<String, Object> out = new LinkedHashMap<>();
         m.forEach((k, v) -> out.put(String.valueOf(k), v));
         return out;
+    }
+
+    // ---- paths (zombie routes) ----
+
+    /**
+     * Creates a path or replaces an existing path's waypoints. The path id is matched
+     * case-insensitively. When replacing, every other key (notably {@code advance-radius} and
+     * any custom metadata) is preserved; a non-null {@code advanceRadiusOrNull} overrides it.
+     * A newly created path with a null radius omits the key so the loader default (2.0) applies.
+     *
+     * <p>Waypoints must be non-empty: {@link MapPath} and {@code readPaths} reject an empty
+     * route, so an "empty path" is held as a session draft until its first waypoint exists.
+     */
+    public static String upsertPath(String yaml, String pathId, List<BlockPos> waypoints,
+                                    Double advanceRadiusOrNull) {
+        String wanted = requirePathId(pathId);
+        if (waypoints == null || waypoints.isEmpty()) {
+            throw new IllegalArgumentException("path '" + wanted + "' needs at least one waypoint");
+        }
+        if (advanceRadiusOrNull != null
+                && (!(advanceRadiusOrNull > 0.0) || !Double.isFinite(advanceRadiusOrNull))) {
+            throw new IllegalArgumentException("path '" + wanted + "' advance-radius must be a positive number");
+        }
+        YamlConfiguration cfg = load(yaml);
+        List<Map<String, Object>> paths = editablePaths(cfg);
+        int index = findPathIndex(paths, wanted);
+        Map<String, Object> entry;
+        if (index >= 0) {
+            // Keep the existing entry (and its id casing/unknown keys); only waypoints/radius change.
+            entry = paths.get(index);
+        } else {
+            entry = new LinkedHashMap<>();
+            entry.put("id", wanted);
+        }
+        if (advanceRadiusOrNull != null) entry.put("advance-radius", advanceRadiusOrNull);
+        entry.put("waypoints", waypoints.stream().map(MapEditor::coords).toList());
+        if (index >= 0) paths.set(index, entry);
+        else paths.add(entry);
+        cfg.set("paths", paths);
+        return save(cfg);
+    }
+
+    /** Removes the path with this id (case-insensitive); throws when no path matches. */
+    public static String removePath(String yaml, String pathId) {
+        String wanted = requirePathId(pathId);
+        YamlConfiguration cfg = load(yaml);
+        List<Map<String, Object>> paths = editablePaths(cfg);
+        int index = findPathIndex(paths, wanted);
+        if (index < 0) {
+            throw new IllegalArgumentException("unknown path '" + wanted + "' (known: " + pathIds(paths) + ")");
+        }
+        paths.remove(index);
+        cfg.set("paths", paths);
+        return save(cfg);
+    }
+
+    /**
+     * Inserts a waypoint at {@code index} (0-based insertion position; {@code index == size}
+     * appends). Friendly range errors name the path and its current waypoint count.
+     */
+    public static String insertWaypoint(String yaml, String pathId, int index, BlockPos p) {
+        String wanted = requirePathId(pathId);
+        if (p == null) throw new IllegalArgumentException("waypoint position is required");
+        YamlConfiguration cfg = load(yaml);
+        List<Map<String, Object>> paths = editablePaths(cfg);
+        Map<String, Object> path = requirePath(paths, wanted);
+        List<Object> waypoints = editableWaypoints(path);
+        if (index < 0 || index > waypoints.size()) {
+            throw new IllegalArgumentException("waypoint index " + index + " out of range for path '"
+                    + wanted + "' with " + waypoints.size() + " waypoint(s) (valid insert positions: 0.."
+                    + waypoints.size() + ")");
+        }
+        waypoints.add(index, coords(p));
+        path.put("waypoints", waypoints);
+        cfg.set("paths", paths);
+        return save(cfg);
+    }
+
+    /** Removes the waypoint at a 0-based index. The caller decides whether the last point may go. */
+    public static String removeWaypoint(String yaml, String pathId, int index) {
+        String wanted = requirePathId(pathId);
+        YamlConfiguration cfg = load(yaml);
+        List<Map<String, Object>> paths = editablePaths(cfg);
+        Map<String, Object> path = requirePath(paths, wanted);
+        List<Object> waypoints = editableWaypoints(path);
+        if (index < 0 || index >= waypoints.size()) {
+            String valid = waypoints.isEmpty() ? "path has no waypoints"
+                    : "valid indices: 0.." + (waypoints.size() - 1);
+            throw new IllegalArgumentException("waypoint index " + index + " out of range for path '"
+                    + wanted + "' with " + waypoints.size() + " waypoint(s) (" + valid + ")");
+        }
+        waypoints.remove(index);
+        path.put("waypoints", waypoints);
+        cfg.set("paths", paths);
+        return save(cfg);
+    }
+
+    private static String requirePathId(String pathId) {
+        if (pathId == null || pathId.isBlank()) throw new IllegalArgumentException("path id is required");
+        return pathId.trim();
+    }
+
+    private static List<Map<String, Object>> editablePaths(YamlConfiguration cfg) {
+        List<Map<String, Object>> paths = new ArrayList<>();
+        for (Map<?, ?> m : cfg.getMapList("paths")) paths.add(copyStrings(m));
+        return paths;
+    }
+
+    private static Map<String, Object> requirePath(List<Map<String, Object>> paths, String pathId) {
+        int index = findPathIndex(paths, pathId);
+        if (index < 0) {
+            throw new IllegalArgumentException("unknown path '" + pathId + "' (known: " + pathIds(paths) + ")");
+        }
+        return paths.get(index);
+    }
+
+    private static int findPathIndex(List<Map<String, Object>> paths, String pathId) {
+        for (int i = 0; i < paths.size(); i++) {
+            Object id = paths.get(i).get("id");
+            if (id != null && String.valueOf(id).trim().equalsIgnoreCase(pathId)) return i;
+        }
+        return -1;
+    }
+
+    private static String pathIds(List<Map<String, Object>> paths) {
+        if (paths.isEmpty()) return "none";
+        return paths.stream()
+                .map(m -> String.valueOf(m.getOrDefault("id", "?")))
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("none");
+    }
+
+    private static List<Object> editableWaypoints(Map<String, Object> path) {
+        Object raw = path.get("waypoints");
+        if (raw instanceof List<?> list) return new ArrayList<>(list);
+        return new ArrayList<>();
     }
 
     private static YamlConfiguration load(String yaml) {
