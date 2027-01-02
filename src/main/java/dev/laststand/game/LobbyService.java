@@ -6,7 +6,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.WorldCreator;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -36,32 +35,41 @@ public final class LobbyService {
         return lobby == null ? fallback : lobby.getDouble(key, fallback);
     }
 
+    public double x() { return coordinate("x", 0.5); }
+    public double y() { return coordinate("y", 64.0); }
+    public double z() { return coordinate("z", 0.5); }
+
+    /** @return null when lobby.* is usable, otherwise the configuration problem. */
+    public String configProblem() {
+        String name = worldName();
+        if (name.isBlank()) return "Missing lobby.world in config.yml (configure a dedicated lobby world)";
+        if (PRIMARY_WORLDS.contains(name.toLowerCase(Locale.ROOT))) {
+            return "lobby.world '" + name + "' is a primary server world; configure a dedicated lobby world instead";
+        }
+        if (!Double.isFinite(coordinate("x", 0.5)) || !Double.isFinite(coordinate("y", 64.0))
+                || !Double.isFinite(coordinate("z", 0.5)) || !Double.isFinite(coordinate("yaw", 0.0))
+                || !Double.isFinite(coordinate("pitch", 0.0))) {
+            return "Lobby spawn coordinates in config.yml must be finite numbers";
+        }
+        return null;
+    }
+
+    /** True when lobby.* is fully configured (the world itself may still need to be created). */
+    public boolean isConfigured() { return configProblem() == null; }
+
+    /** True when the configured lobby world is currently loaded. */
+    public boolean isWorldLoaded() { return Bukkit.getWorld(worldName()) != null; }
+
     /** Fail fast on a missing, primary, or unloaded lobby world; there is no fallback. */
     public void validate() {
-        String name = worldName();
-        if (name.isBlank()) {
-            throw new IllegalStateException("Missing lobby.world in config.yml (configure a dedicated lobby world)");
-        }
-        if (PRIMARY_WORLDS.contains(name.toLowerCase(Locale.ROOT))) {
-            throw new IllegalStateException("lobby.world '" + name
-                    + "' is a primary server world; configure a dedicated lobby world instead");
-        }
-        World world = Bukkit.getWorld(name);
+        String problem = configProblem();
+        if (problem != null) throw new IllegalStateException(problem);
+        World world = Bukkit.getWorld(worldName());
         if (world == null) {
-            // Ensure Last Stand's configured lobby world is loaded regardless of plugin
-            // enable order (e.g. another plugin that creates it may enable after us).
-            world = Bukkit.createWorld(new WorldCreator(name));
-            if (world == null) {
-                throw new IllegalStateException("Lobby world '" + name
-                        + "' is not loaded. Create/load a dedicated lobby world and set lobby.world/x/y/z/yaw/pitch in config.yml");
-            }
+            throw new IllegalStateException("Lobby world '" + worldName()
+                    + "' is not loaded. Run /laststand setup to create the lobby");
         }
         applySafeRules(world);
-        if (!Double.isFinite(coordinate("x", 0)) || !Double.isFinite(coordinate("y", 64))
-                || !Double.isFinite(coordinate("z", 0)) || !Double.isFinite(coordinate("yaw", 0))
-                || !Double.isFinite(coordinate("pitch", 0))) {
-            throw new IllegalStateException("Lobby spawn coordinates in config.yml must be finite numbers");
-        }
     }
 
     /**
@@ -69,7 +77,7 @@ public final class LobbyService {
      * are switched off. Player damage is cancelled by GameListener regardless; these rules stop
      * the world itself populating. Operator customisations to other rules are left untouched.
      */
-    private void applySafeRules(World world) {
+    public void applySafeRules(World world) {
         try {
             world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
             world.setGameRule(GameRule.DO_PATROL_SPAWNING, false);
@@ -85,8 +93,8 @@ public final class LobbyService {
         if (world == null) {
             throw new IllegalStateException("Lobby world '" + worldName() + "' is not loaded");
         }
-        return new Location(world, coordinate("x", 0), coordinate("y", 64), coordinate("z", 0),
-                (float) coordinate("yaw", 0), (float) coordinate("pitch", 0));
+        return new Location(world, coordinate("x", 0.5), coordinate("y", 64.0), coordinate("z", 0.5),
+                (float) coordinate("yaw", 0.0), (float) coordinate("pitch", 0.0));
     }
 
     /** @return true only when the player actually arrived in the lobby world */
@@ -100,7 +108,6 @@ public final class LobbyService {
     }
 
     public String describe() {
-        return String.format(Locale.ROOT, "%s %.1f %.1f %.1f", worldName(),
-                coordinate("x", 0), coordinate("y", 64), coordinate("z", 0));
+        return String.format(Locale.ROOT, "%s %.1f %.1f %.1f", worldName(), x(), y(), z());
     }
 }

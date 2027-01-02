@@ -61,6 +61,8 @@ public final class MapDefinition {
     private final MapEnvironment environment;
     /** Declared objectives; defaults to the implicit single core objective. */
     private final List<Objective> objectives;
+    private final List<MapPath> paths;
+    private final String structure;
 
     public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
                          double coreReach, BlockPos playerSpawn, float playerYaw,
@@ -93,6 +95,21 @@ public final class MapDefinition {
                          List<MapRegion> regions, MapBase base, List<MapObject> objects,
                          MapEnvironment environment, List<PieceRules.Piece> buildPieces,
                          List<Objective> objectives) {
+        this(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw, spawnGroups, noBuild,
+                buildMaterials, maxHeight, sourceFile, ammoBox, ammoBoxYaw, playerSurface, playerSpawns,
+                playerSpawnStrategy, regions, base, objects, environment, buildPieces, objectives,
+                List.of(), null);
+    }
+
+    public MapDefinition(String id, String displayName, String worldName, Cuboid bounds, BlockPos core,
+                         double coreReach, BlockPos playerSpawn, float playerYaw,
+                         List<SpawnGroup> spawnGroups, List<Cuboid> noBuild,
+                         Map<Material, Integer> buildMaterials, int maxHeight, File sourceFile,
+                         BlockPos ammoBox, float ammoBoxYaw, SpawnSurface playerSurface,
+                         List<PlayerSpawn> playerSpawns, PlayerSpawnStrategy playerSpawnStrategy,
+                         List<MapRegion> regions, MapBase base, List<MapObject> objects,
+                         MapEnvironment environment, List<PieceRules.Piece> buildPieces,
+                         List<Objective> objectives, List<MapPath> paths, String structure) {
         if (playerSpawns == null || playerSpawns.isEmpty()) {
             throw new IllegalArgumentException("at least one player spawn is required");
         }
@@ -122,6 +139,8 @@ public final class MapDefinition {
         this.objectives = objectives == null || objectives.isEmpty()
                 ? List.of(new Objective("core", core, coreReach))
                 : List.copyOf(objectives);
+        this.paths = List.copyOf(paths == null ? List.of() : paths);
+        this.structure = structure == null || structure.isBlank() ? null : structure.trim();
     }
 
     public static MapDefinition load(File file) {
@@ -172,6 +191,7 @@ public final class MapDefinition {
         BlockPos playerSpawn = playerSpawns.get(0).at();
         float playerYaw = playerSpawns.get(0).yaw();
 
+        List<MapPath> paths = readPaths(cfg, id, bounds);
         List<SpawnGroup> groups = readSpawnGroups(cfg, id, bounds);
         if (groups.isEmpty()) throw new IllegalArgumentException("map " + id + ": at least one spawn group is required");
         java.util.HashSet<String> seen = new java.util.HashSet<>();
@@ -184,6 +204,7 @@ public final class MapDefinition {
                 }
             }
         }
+        validatePathBindings(groups, paths, id);
 
         List<Cuboid> noBuild = readNoBuild(cfg, id, bounds, groups, playerSpawns, playerSurface);
         Map<Material, Integer> materials = readMaterials(cfg, id);
@@ -210,10 +231,11 @@ public final class MapDefinition {
         requireInBounds(bounds, ammoBox, "objectives.ammo-box.at", id);
         float ammoBoxYaw = (float) cfg.getDouble("objectives.ammo-box.yaw", 0);
 
+        String structure = readStructure(cfg, id);
         return new MapDefinition(id, displayName, worldName, bounds, core, coreReach, playerSpawn, playerYaw,
                 groups, noBuild, materials, maxHeight, file, ammoBox, ammoBoxYaw, playerSurface,
                 playerSpawns, playerSpawnStrategy, regions, base, objects, readEnvironment(cfg, id), buildPieces,
-                objectives);
+                objectives, paths, structure);
     }
 
     record LoadedSpawns(List<PlayerSpawn> spawns, PlayerSpawnStrategy strategy, SpawnSurface surface) {}
@@ -389,8 +411,72 @@ public final class MapDefinition {
         int minPlayers = num(m.get("min-players"), -1).intValue();
         int maxPlayers = num(m.get("max-players"), -1).intValue();
         int maxAlive = num(m.get("max-alive"), -1).intValue();
+        String pathBinding = str(m, "path", "");
         return new SpawnGroup(gid, locations, radius, weight, noBuild, fromNight, toNight, types, mods,
-                headroom, maxRise, maxDrop, tolerance, minPlayers, maxPlayers, maxAlive);
+                headroom, maxRise, maxDrop, tolerance, minPlayers, maxPlayers, maxAlive, pathBinding);
+    }
+
+    static List<MapPath> readPaths(YamlConfiguration cfg, String id, Cuboid bounds) {
+        List<?> raw = cfg.getList("paths");
+        if (raw == null || raw.isEmpty()) return List.of();
+        List<MapPath> out = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < raw.size(); i++) {
+            if (!(raw.get(i) instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("map " + id + ": paths[" + i + "] must be a map");
+            }
+            Object idRaw = m.get("id");
+            if (!(idRaw instanceof String rawId) || rawId.isBlank()) {
+                throw new IllegalArgumentException("map " + id + ": paths[" + i + "] needs an id");
+            }
+            String pid = rawId.trim();
+            if (!seen.add(pid.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("map " + id + ": duplicate path id '" + pid + "'");
+            }
+            Object wps = m.get("waypoints");
+            if (!(wps instanceof List<?> list) || list.isEmpty()) {
+                throw new IllegalArgumentException("map " + id + ": path '" + pid + "' needs waypoints");
+            }
+            List<BlockPos> points = new ArrayList<>();
+            for (int k = 0; k < list.size(); k++) {
+                BlockPos p = pos(list.get(k), "paths[" + i + "].waypoints[" + k + "]", id);
+                requireInBounds(bounds, p, "paths[" + i + "].waypoints[" + k + "]", id);
+                points.add(p);
+            }
+            double radius = num(m.get("advance-radius"), 2.0).doubleValue();
+            try {
+                out.add(new MapPath(pid, points, radius));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("map " + id + ": " + e.getMessage());
+            }
+        }
+        return out;
+    }
+
+    static void validatePathBindings(List<SpawnGroup> groups, List<MapPath> paths, String id) {
+        for (SpawnGroup g : groups) {
+            if (!g.path().isEmpty() && findPath(paths, g.path()) == null) {
+                throw new IllegalArgumentException("map " + id + ": spawn group '" + g.id()
+                        + "' references unknown path '" + g.path() + "'");
+            }
+        }
+    }
+
+    static MapPath findPath(List<MapPath> paths, String id) {
+        if (id == null) return null;
+        for (MapPath p : paths) if (p.id().equalsIgnoreCase(id.trim())) return p;
+        return null;
+    }
+
+    static String readStructure(YamlConfiguration cfg, String id) {
+        String raw = cfg.getString("structure");
+        if (raw == null || raw.isBlank()) return null;
+        String canonical = MapStructures.canonical(raw);
+        if (canonical == null) {
+            throw new IllegalArgumentException("map " + id + ": unknown structure '" + raw.trim()
+                    + "' (known: " + String.join(", ", MapStructures.ALL) + ")");
+        }
+        return canonical;
     }
 
     static List<MapRegion> readRegions(YamlConfiguration cfg, String id, Cuboid bounds) {
@@ -756,6 +842,12 @@ public final class MapDefinition {
         for (Objective o : objectives) if (o.id().equalsIgnoreCase(id)) return o;
         return null;
     }
+    /** Named zombie routes declared under {@code paths:}; empty when the map has none. */
+    public List<MapPath> paths() { return paths; }
+    /** Route by id (case-insensitive), or null when the map declares no such path. */
+    public MapPath path(String id) { return findPath(paths, id); }
+    /** Built-in structure written into a freshly generated world, or null for the generic starter. */
+    public String structure() { return structure; }
     /** Interactive objects declared under {@code objects:}; empty when the map has none. */
     public List<MapObject> objects() { return objects; }
     /** Objects of one gameplay-system type, for systems that own that type's behavior. */

@@ -27,6 +27,7 @@ Thumbs.db
 .scratch/
 .tmp_*
 .workbuddy-ai/
+.worktrees/
 
 # JVM crash dumps
 hs_err_pid*.log

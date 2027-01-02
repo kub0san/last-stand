@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -30,7 +31,7 @@ import org.bukkit.block.Biome;
  * loaded worlds always use their reported folder and provider-owned world operations.
  */
 public final class MapWorldSupport {
-    static final String MARKER = "laststand-map.id";
+    public static final String MARKER = "laststand-map.id";
     /** Written only for worlds generated as void maps (not prebuilt imports); value is the plugin generator name. */
     static final String GENERATION_MARKER = "laststand-map.generator";
     static final Set<String> SERVER_WORLDS = Set.of("world", "world_nether", "world_the_end");
@@ -61,6 +62,24 @@ public final class MapWorldSupport {
         return Files.isRegularFile(dir.resolve("level.dat"))
                 || Files.isDirectory(dir.resolve("region"))
                 || Files.isRegularFile(dir.resolve("paper-world.yml"));
+    }
+
+    /** The existing world folder for a world name (loaded or on disk), or null when none exists. */
+    public static Path worldFolderOnDisk(String worldName) {
+        if (worldName == null || worldName.isBlank()) return null;
+        World loaded = Bukkit.getWorld(worldName);
+        Path folder = resolveFolder(loaded, levelDirectory(), container(), worldName);
+        return looksLikeWorld(folder) ? folder : null;
+    }
+
+    /** Deletes a world folder and everything inside it. */
+    public static void deleteFolder(Path folder) throws IOException {
+        if (folder == null || !Files.exists(folder)) return;
+        List<Path> all;
+        try (var paths = Files.walk(folder)) {
+            all = paths.sorted(Comparator.reverseOrder()).toList();
+        }
+        for (Path p : all) Files.delete(p);
     }
 
     static boolean isProtected(String name, String lobbyName, String primaryName, World loaded) {

@@ -5,13 +5,12 @@ import dev.laststand.arena.BuildPieces;
 import dev.laststand.game.AdvancementLockout;
 import dev.laststand.game.Game;
 import dev.laststand.game.LobbyService;
+import dev.laststand.store.ConfigFiles;
 import dev.laststand.store.StateStore;
 import dev.laststand.zombie.ZombieSpawner;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -118,6 +117,45 @@ public final class MapLifecycle {
             mainExecutor.execute(() -> finishActivation(next, oldDef, oldWorld, callback));
         });
         return "Map switch to " + next.id() + " started; a follow-up message reports the result";
+    }
+
+    /**
+     * Synchronous activation for setup flows that already run on the main thread and need the
+     * outcome inline: pre-stages the pristine source on the calling thread, then runs the same
+     * main-thread activation path as {@link #activate(String, Consumer)}.
+     */
+    public String activateSync(String requestedId) {
+        if (!operationInFlight.compareAndSet(false, true)) {
+            return "Map switch already in progress; wait for it to finish";
+        }
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) {
+            operationInFlight.set(false);
+            return "Stop the match first";
+        }
+        MapDefinition next = registry.get(requestedId);
+        if (next == null) {
+            operationInFlight.set(false);
+            return "Unknown map: " + requestedId;
+        }
+        if (lobby.isLobbyWorld(next.worldName())) {
+            operationInFlight.set(false);
+            return "Lobby world cannot be activated as an arena map";
+        }
+        MapDefinition oldDef = arena.definition();
+        World oldWorld = arena.world();
+        if (oldDef.id().equals(next.id()) && oldWorld != null && oldWorld.equals(Bukkit.getWorld(next.worldName()))) {
+            operationInFlight.set(false);
+            return "Map already active: " + next.id();
+        }
+        try {
+            worlds.stagePristine(next);
+        } catch (Exception e) {
+            operationInFlight.set(false);
+            return "Could not activate " + next.id() + ": " + e.getMessage();
+        }
+        String[] outcome = new String[1];
+        finishActivation(next, oldDef, oldWorld, result -> outcome[0] = result);
+        return outcome[0];
     }
 
     /** Main-thread continuation of {@link #activate}: world creation, evacuation, teardown, commit. */
@@ -561,19 +599,74 @@ public final class MapLifecycle {
      * JavaPlugin.saveConfig() (which logs internally and returns normally).
      */
     private void persistConfig() throws IOException {
-        File dir = plugin.getDataFolder();
-        File target = new File(dir, "config.yml");
-        File tmp = new File(dir, "config.yml.tmp");
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("cannot create " + dir);
-        plugin.getConfig().save(tmp);
-        if (!tmp.isFile() || tmp.length() == 0L) {
-            throw new IOException("config.yml.tmp was not written successfully");
+        ConfigFiles.persist(plugin);
+    }
+
+    /**
+     * Unloads, deletes and freshly regenerates the active map world (generated maps rebuild their
+     * structure). Used by /laststand setup --reset while the runtime is running. Mirrors the
+     * regeneration rebind path: the old world is only deleted after every player was evacuated.
+     */
+    public synchronized String rebuildActiveWorld() {
+        if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
+        MapDefinition def = arena.definition();
+        World oldWorld = arena.world();
+        Location evac;
+        try {
+            evac = lobby.spawn();
+        } catch (IllegalStateException e) {
+            return "Rebuild aborted: configured lobby world is not loaded";
+        }
+        if (evac.getWorld().equals(oldWorld)) return "Rebuild aborted: lobby world cannot be the active map world";
+
+        EvacResult evacResult = evacuate(new ArrayList<>(oldWorld.getPlayers()), evac);
+        if (!evacResult.ok()) return "Rebuild aborted: " + evacResult.error() + " (old map intact)";
+
+        store.flush(oldWorld, arena.placed()); // disk snapshot only
+        arena.releaseChunks(plugin);
+        String name = oldWorld.getName();
+        Path folder = oldWorld.getWorldFolder().toPath().toAbsolutePath().normalize();
+        try {
+            worlds.unloadWorld(oldWorld, false);
+        } catch (Exception unloadError) {
+            arena.holdChunks(plugin);
+            return "Could not unload world " + name + " for rebuild (old map intact)";
         }
         try {
-            Files.move(tmp.toPath(), target.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            if (!MapWorldSupport.hasMarker(folder)) {
+                throw new IllegalStateException("world folder has no Last Stand ownership marker");
+            }
+            MapWorldSupport.deleteFolder(folder);
+        } catch (Exception deleteErr) {
+            // World is unloaded but still on disk: reload and rebind so the server stays playable.
+            try {
+                rebindRuntime(def);
+                return "Rebuild aborted: could not delete world folder " + folder + ": " + deleteErr.getMessage();
+            } catch (Exception rebindErr) {
+                plugin.getLogger().severe("Rebuild abort failed for " + def.id() + ": " + rebindErr.getMessage());
+                return "Rebuild aborted and runtime rebind failed: " + deleteErr.getMessage()
+                        + " / runtime: " + rebindErr.getMessage();
+            }
+        }
+        clearRuntimeMemory();
+        try {
+            World restored = worlds.ensureWorld(def); // folder gone: fresh void world with the map structure
+            if (!worlds.hasSafePlayerSpawn(def, restored)) {
+                throw new IllegalStateException("rebuilt world has no safe surface for one of the configured player spawns near "
+                        + def.playerSpawn());
+            }
+            arena.bind(def, restored);
+            arena.holdChunks(plugin);
+            store.rebind(plugin, restored, arena.placed());
+            if (!store.forgetLeftoverBlocks()) {
+                throw new IOException("Could not clear stale leftover-block record for " + restored.getName());
+            }
+            lockout.rebind(restored);
+            return "Rebuilt map " + def.id() + " (fresh world generated, players were evacuated to " + evac.getWorld().getName() + ")";
+        } catch (Exception e) {
+            plugin.getLogger().severe("Map rebuild failed for " + def.id() + " after deleting the old world: " + e.getMessage());
+            return "Map rebuild failed after deleting the old world: " + e.getMessage()
+                    + ". Run /laststand setup to recover.";
         }
     }
 

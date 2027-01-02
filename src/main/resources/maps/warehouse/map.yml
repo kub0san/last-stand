@@ -1,0 +1,183 @@
+schema: 1
+id: warehouse
+display-name: "Warehouse"
+structure: warehouse
+world:
+  name: laststand_warehouse
+bounds:
+  - min: [-42, 96, -66]
+    max: [42, 129, 66]
+objectives:
+  core:
+    at: [0, 102, -58]
+    reach: 1.8
+  ammo-box: { at: [3, 102, -57], yaw: 180 }
+player-spawns:
+  strategy: spread
+  surface: { headroom: 2, max-rise: 4, max-drop: 6 }
+  locations:
+    - at: [-4, 102, -53]
+      yaw: 0
+      pitch: 0
+    - at: [-2, 102, -53]
+      yaw: 0
+      pitch: 0
+    - at: [0, 102, -53]
+      yaw: 0
+      pitch: 0
+    - at: [2, 102, -53]
+      yaw: 0
+      pitch: 0
+    - at: [4, 102, -53]
+      yaw: 0
+      pitch: 0
+    - at: [0, 102, -54]
+      yaw: 0
+      pitch: 0
+spawn-groups:
+  - id: gate
+    locations: [[0, 100, 62]]
+    radius: 2
+    weight: 2
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    path: south
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  - id: west-dock
+    locations: [[-37, 100, 31]]
+    radius: 2
+    weight: 2
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    path: west
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+  - id: east-dock
+    locations: [[37, 100, 11]]
+    radius: 2
+    weight: 2
+    no-build: true
+    from-night: 1
+    to-night: 99
+    modifiers: [NONE, FOG, SWARM, CLIMBERS]
+    path: east
+    surface: { headroom: 3, max-rise: 4, max-drop: 4, tolerance: 8 }
+paths:
+  # All three approach lanes converge at (0, 100, -20) and share the main corridor
+  # running north in front of the base: (0,-20) -> (0,-44) -> stairs -> platform -> cache.
+  - id: south
+    advance-radius: 2.5
+    waypoints:
+      - [0, 100, 58]
+      - [0, 100, 44]
+      - [0, 100, 30]
+      - [0, 100, 16]
+      - [0, 100, 2]
+      - [0, 100, -10]
+      - [0, 100, -20]
+      - [0, 100, -30]
+      - [0, 100, -44]
+      - [0, 101, -46]
+      - [0, 102, -48]
+      - [0, 102, -56]
+  - id: west
+    advance-radius: 2.5
+    waypoints:
+      - [-36, 100, 31]
+      - [-30, 100, 31]
+      - [-20, 100, 31]
+      - [-13, 100, 31]
+      - [-13, 100, 20]
+      - [-13, 100, 8]
+      - [-13, 100, -6]
+      - [-13, 100, -16]
+      - [-13, 100, -20]
+      - [-8, 100, -20]
+      - [-4, 100, -20]
+      - [0, 100, -20]
+      - [0, 100, -30]
+      - [0, 100, -44]
+      - [0, 101, -46]
+      - [0, 102, -48]
+      - [0, 102, -56]
+  - id: east
+    advance-radius: 2.5
+    waypoints:
+      - [36, 100, 11]
+      - [30, 100, 11]
+      - [20, 100, 11]
+      - [13, 100, 11]
+      - [13, 100, 4]
+      - [13, 100, -4]
+      - [13, 100, -12]
+      - [13, 100, -20]
+      - [8, 100, -20]
+      - [4, 100, -20]
+      - [0, 100, -20]
+      - [0, 100, -30]
+      - [0, 100, -44]
+      - [0, 101, -46]
+      - [0, 102, -48]
+      - [0, 102, -56]
+regions:
+  - id: base
+    min: [-19, 99, -63]
+    max: [19, 109, -45]
+    tags: [BASE, DEFENDED]
+    properties:
+      label: "Fortified survivor base"
+  - id: kill-zone
+    min: [-18, 99, -47]
+    max: [18, 110, -43]
+    tags: [KILL_ZONE]
+    properties:
+      label: "Firing-line kill zone"
+  - id: main-corridor
+    min: [-5, 99, -45]
+    max: [5, 110, -19]
+    tags: [PATH]
+    properties:
+      label: "Shared main path in front of the base"
+  - id: merge
+    min: [-17, 99, -24]
+    max: [17, 110, -16]
+    tags: [PATH, CONFLUENCE]
+    properties:
+      label: "Where the three lanes converge"
+  - id: south-approach
+    min: [-5, 99, -19]
+    max: [5, 110, 64]
+    tags: [PATH, ENTRANCE]
+    properties:
+      label: "South gate aisle"
+  - id: west-dock
+    min: [-42, 99, 27]
+    max: [-11, 110, 35]
+    tags: [PATH, ENTRANCE]
+    properties:
+      label: "West loading dock lane"
+  - id: east-dock
+    min: [11, 99, 7]
+    max: [42, 110, 15]
+    tags: [PATH, ENTRANCE]
+    properties:
+      label: "East service dock lane"
+environment:
+  time-offset: 0
+  weather: CLEAR
+  ambient-sounds:
+    - ambient.cave
+    - block.chain.break
+    - block.beacon.ambient
+  ambient-range: 48
+base:
+  no-build-pad: 6
+build:
+  materials:
+    OAK_PLANKS: 10
+    COBBLESTONE: 18
+    STONE_BRICKS: 24
+  max-height: 112
