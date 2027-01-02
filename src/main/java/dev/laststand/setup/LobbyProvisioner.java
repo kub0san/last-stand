@@ -44,8 +44,15 @@ public final class LobbyProvisioner {
         String name = lobby.worldName();
         World existing = Bukkit.getWorld(name);
         if (existing != null) return existing;
-        World world = new WorldCreator(name).environment(World.Environment.NORMAL).type(WorldType.NORMAL)
-                .generateStructures(false).createWorld();
+        WorldCreator creator = new WorldCreator(name).environment(World.Environment.NORMAL).type(WorldType.NORMAL)
+                .generateStructures(false);
+        // Last Stand creates the lobby as a void world. Keep that generator on reload,
+        // otherwise Paper generates vanilla overworld terrain around the built compound.
+        Path folder = MapWorldSupport.worldFolderOnDisk(name);
+        if (folder != null && Files.isRegularFile(folder.resolve(MARKER))) {
+            creator.generator(new VoidGenerator()).biomeProvider(new VoidBiomeProvider());
+        }
+        World world = creator.createWorld();
         if (world == null) throw new IllegalStateException("Could not load lobby world '" + name + "'");
         lobby.applySafeRules(world);
         return world;
