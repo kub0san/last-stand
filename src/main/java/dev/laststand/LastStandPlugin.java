@@ -18,11 +18,14 @@ import dev.laststand.game.PerkListener;
 import dev.laststand.game.ShopListener;
 import dev.laststand.map.MapDefinition;
 import dev.laststand.map.MapCatalog;
+import dev.laststand.map.MapConfigStore;
 import dev.laststand.map.MapLifecycle;
 import dev.laststand.map.MapRegistry;
+import dev.laststand.map.MapValidator;
 import dev.laststand.map.MapWorldProvider;
 import dev.laststand.map.MapWorldProviders;
 import dev.laststand.map.VoidGenerator;
+import dev.laststand.map.author.MapStudio;
 import dev.laststand.model.ModelManager;
 import dev.laststand.model.bettermodel.BetterModelBootstrap;
 import dev.laststand.pack.PackBootstrap;
@@ -73,6 +76,7 @@ public final class LastStandPlugin extends JavaPlugin {
     private BandageHandler bandages;
     private SetupService setup;
     private MapLifecycle lifecycle;
+    private MapStudio studio;
     private boolean runtimeStarted;
 
     @Override
@@ -278,6 +282,10 @@ public final class LastStandPlugin extends JavaPlugin {
             return false;
         }
         lifecycle = new MapLifecycle(this, arena, zombies, game, store, maps, worlds, lockout, buildPieces, lobby);
+        MapValidator mapValidator = new MapValidator(this, maps);
+        MapConfigStore mapStore = new MapConfigStore(catalog.mapsDir(), MapDefinition::load,
+                mapValidator::validate, getLogger());
+        studio = new MapStudio(this, catalog, maps, lifecycle, game, arena, lobby, mapStore, mapValidator);
         setup.bindRuntime(game, lifecycle);
         runtimeStarted = true;
         registerCommands(true);
@@ -287,7 +295,7 @@ public final class LastStandPlugin extends JavaPlugin {
     }
 
     private void registerCommands(boolean full) {
-        CommandDeps deps = new CommandDeps(game, arena, zombies, maps, catalog, lifecycle, ammoBox, this, setup);
+        CommandDeps deps = new CommandDeps(game, arena, zombies, maps, catalog, lifecycle, ammoBox, this, setup, studio);
         CommandManager commands = full ? new CommandManager(deps) : CommandManager.setupOnly(deps);
         CommandDispatcher dispatcher = new CommandDispatcher(commands, this);
         var command = Objects.requireNonNull(getCommand("laststand"));
@@ -307,6 +315,7 @@ public final class LastStandPlugin extends JavaPlugin {
         // Every stage is independent: one throwing stage (e.g. lobby world already unloaded during
         // game.stop()) must not skip chunk release, the final block flush or the HTTP/pack shutdown.
         runDisableStage("preview cleanup", () -> { if (catalog != null) catalog.stopPreviews(); });
+        runDisableStage("map studio", () -> { if (studio != null) studio.shutdown(); });
         runDisableStage("bandages", () -> { if (bandages != null) bandages.clearAll(); });
         runDisableStage("build pieces", () -> { if (buildPieces != null) buildPieces.stop(); });
         runDisableStage("packets", () -> {

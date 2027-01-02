@@ -283,36 +283,27 @@ public final class MapCommands {
      */
     private static void editMap(CommandDeps d, CommandContext ctx, String id, String label,
                                 java.util.function.Function<String, String> transform) {
-        File file = new File(d.catalog().mapDir(id), "map.yml");
-        if (!file.isFile()) {
-            ctx.error("Map config not found: " + file);
+        if (d.studio() == null) {
+            ctx.error("Map studio is not available");
             return;
         }
-        File temp = null;
-        try {
-            String edited = transform.apply(java.nio.file.Files.readString(file.toPath(), java.nio.charset.StandardCharsets.UTF_8));
-            temp = File.createTempFile("laststand-map-", ".yml", file.getParentFile());
-            java.nio.file.Files.writeString(temp.toPath(), edited, java.nio.charset.StandardCharsets.UTF_8);
-            MapDefinition def = MapDefinition.load(temp);
-            List<MapProblem> problems = new MapValidator(d.plugin(), d.maps()).validate(def);
-            List<MapProblem> errors = problems.stream().filter(MapProblem::isError).toList();
-            if (!errors.isEmpty()) {
+        var saved = d.studio().applyEdit(id, transform::apply);
+        if (!saved.ok()) {
+            if (!saved.problems().isEmpty()) {
                 ctx.error("Edit refused: invalid map definition");
-                errors.forEach(p -> ctx.info(" - " + p.message()));
-                return;
+                saved.problems().stream().filter(MapProblem::isError)
+                        .forEach(p -> ctx.info(" - " + p.message()));
+            } else {
+                ctx.error("Edit failed: " + saved.message());
             }
-            java.nio.file.Files.writeString(file.toPath(), edited, java.nio.charset.StandardCharsets.UTF_8);
-            String reload = d.lifecycle().reloadDefinitions();
-            if (!reload.startsWith("Reloaded maps:")) {
-                ctx.error("Edit applied to disk but could not be activated: " + reload);
-                return;
-            }
-            ctx.success("Edited " + id + ": " + label + " (" + reload + ")");
-        } catch (IllegalArgumentException | java.io.IOException e) {
-            ctx.error("Edit failed: " + e.getMessage());
-        } finally {
-            if (temp != null) temp.delete();
+            return;
         }
+        String reload = d.studio().reloadDefinitions();
+        if (!reload.startsWith("Reloaded maps:")) {
+            ctx.error("Edit applied to disk but could not be activated: " + reload);
+            return;
+        }
+        ctx.success("Edited " + id + ": " + label + " (" + reload + ")");
     }
 
     private static dev.laststand.core.BlockPos blockPos(org.bukkit.Location loc) {

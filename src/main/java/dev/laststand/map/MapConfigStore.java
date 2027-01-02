@@ -33,15 +33,15 @@ public final class MapConfigStore {
     /** Result of a save/undo attempt. {@code ok=false} carries either a message or problems. */
     public record SaveResult(boolean ok, String message, MapDefinition definition,
                              List<MapProblem> problems) {
-        static SaveResult success(MapDefinition definition, List<MapProblem> problems) {
+        public static SaveResult success(MapDefinition definition, List<MapProblem> problems) {
             return new SaveResult(true, null, definition, problems == null ? List.of() : problems);
         }
 
-        static SaveResult rejected(List<MapProblem> errors) {
+        public static SaveResult rejected(List<MapProblem> errors) {
             return new SaveResult(false, "Invalid map definition", null, List.copyOf(errors));
         }
 
-        static SaveResult failure(String message) {
+        public static SaveResult failure(String message) {
             return new SaveResult(false, message, null, List.of());
         }
 
