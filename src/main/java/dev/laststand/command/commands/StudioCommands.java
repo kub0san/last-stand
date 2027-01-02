@@ -11,6 +11,7 @@ import dev.laststand.map.MapProblem;
 import dev.laststand.map.MapRegion;
 import dev.laststand.map.author.AuthorSession;
 import dev.laststand.map.author.MapStudio;
+import dev.laststand.map.author.we.WorldEditBridge;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,6 +46,7 @@ public final class StudioCommands {
                 .child(spawn(d))
                 .child(spawnRemove(d))
                 .child(group(d))
+                .child(we(d))
                 .build();
     }
 
@@ -294,6 +296,37 @@ public final class StudioCommands {
                     BlockPos at = blockPos(player);
                     writeSession(d, ctx, session, "Spawn group '" + groupId + "'",
                             yaml -> MapEditor.addSpawnGroup(yaml, groupId, at, weight, radius));
+                })
+                .build();
+    }
+
+    private static CommandNode we(CommandDeps d) {
+        return CommandNode.builder("we")
+                .description("Import your WorldEdit/FAWE cuboid selection as the studio selection")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .handler(ctx -> {
+                    Player player = ctx.requirePlayer();
+                    AuthorSession session = requireSession(d, ctx, player);
+                    if (session == null) return;
+                    if (!WorldEditBridge.available()) {
+                        ctx.error("WorldEdit/FAWE is not installed; use the studio golden-axe wand instead.");
+                        return;
+                    }
+                    try {
+                        Cuboid selection = WorldEditBridge.cuboid(player);
+                        session.setCorner1(selection.min());
+                        session.setCorner2(selection.max());
+                        int w = selection.max().x() - selection.min().x() + 1;
+                        int h = selection.max().y() - selection.min().y() + 1;
+                        int dep = selection.max().z() - selection.min().z() + 1;
+                        ctx.success("Imported WorldEdit cuboid " + w + "x" + h + "x" + dep
+                                + ". Run studio bounds, region <id> or no-build.");
+                    } catch (IllegalArgumentException expected) {
+                        ctx.error(expected.getMessage());
+                    } catch (Exception e) {
+                        ctx.error("Could not read the WorldEdit selection: " + e.getMessage());
+                    }
                 })
                 .build();
     }
