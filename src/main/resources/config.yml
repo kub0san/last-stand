@@ -1,5 +1,5 @@
 # Last Stand global config. Map data lives in plugins/LastStand/maps/<id>/map.yml
-active-map: testmap
+active-map: warehouse
 
 # paper (default): built-in void generation, no world-management plugin required.
 # multiverse: explicit opt-in using an installed, enabled Multiverse-Core; never shaded.

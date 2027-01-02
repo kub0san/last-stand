@@ -62,6 +62,17 @@ public final class MultiverseMapWorldProvider implements MapWorldProvider {
         }
     }
 
+    @Override
+    public boolean worldExists(MapDefinition def) {
+        if (Bukkit.getWorld(def.worldName()) != null) return true;
+        try {
+            WorldManager manager = api().getWorldManager();
+            return manager.getLoadedWorld(def.worldName()).isDefined()
+                    || manager.getUnloadedWorld(def.worldName()).isDefined();
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
     @Override public boolean hasPristine(MapDefinition def) { return MapWorldSupport.hasPristine(catalog, def); }
     @Override public Location resolvePlayerSpawn(MapDefinition def, World world) {
         return MapWorldSupport.resolvePlayerSpawn(def, world);
@@ -298,8 +309,7 @@ public final class MultiverseMapWorldProvider implements MapWorldProvider {
             persistAutoLoadFalse(manager, loaded);
             if (fresh) {
                 MapStarter.build(world, def);
-                plugin.getLogger().info("Built bounded starter layout for map " + def.id() + " at y=" + MapStarter.floorY(def)
-                        + " inside " + def.bounds());
+                plugin.getLogger().info("Built map layout for " + def.id() + " inside " + def.bounds());
             }
             return prepare(world, def);
         } catch (RuntimeException | LinkageError e) {
