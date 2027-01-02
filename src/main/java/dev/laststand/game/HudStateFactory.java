@@ -28,6 +28,6 @@ final class HudStateFactory {
         }
         return new HudLines.HudState(match.phase(), match.night(), match.nights(), match.dayLeft(),
                 readyCount, standingCount, modifierTitle, aliveCount, match.shop(), match.shopMax(),
-                currentAssault, totalAssaults, downed);
+                currentAssault, totalAssaults, downed, match.objectiveLines());
     }
 }

@@ -152,4 +152,42 @@ class MapEditorTest {
                 new Cuboid(new BlockPos(-50, 0, -50), new BlockPos(50, 128, 50))).isEmpty());
         assertThrows(IllegalArgumentException.class, () -> MapEditor.removeRegion(removed, "lane_n"));
     }
+
+    @Test
+    void addSpawnGroupAppendsAndPreservesSiblings() {
+        // #52: edit add-spawn-group appends a group with explicit id/weight/radius at a position.
+        String edited = MapEditor.addSpawnGroup(BASE, "g2", new BlockPos(6, 64, 20), 3, 5);
+        var groups = MapDefinition.readSpawnGroups(yaml(edited), "testmap", BOUNDS);
+        assertEquals(2, groups.size(), "the existing group must survive the edit");
+        assertEquals("g1", groups.get(0).id());
+        SpawnGroup added = groups.get(1);
+        assertEquals("g2", added.id());
+        assertEquals(List.of(new BlockPos(6, 64, 20)), added.locations());
+        assertEquals(3, added.weight());
+        assertEquals(5, added.radius());
+    }
+
+    @Test
+    void addSpawnGroupMigratesLegacySpawnsList() {
+        // Legacy spawns: [{at, radius}] must migrate into spawn-groups without losing entries.
+        String legacy = BASE.replace("""
+                spawn-groups:
+                  - id: g1
+                    locations: [[0, 64, -40]]
+                    radius: 2
+                """, """
+                spawns:
+                  - at: [0, 64, -40]
+                    radius: 4
+                """);
+        String edited = MapEditor.addSpawnGroup(legacy, "g2", new BlockPos(6, 64, 20), 1, 4);
+        assertNull(yaml(edited).get("spawns"), "the legacy list must not survive beside spawn-groups");
+        var groups = MapDefinition.readSpawnGroups(yaml(edited), "testmap", BOUNDS);
+        assertEquals(2, groups.size(), "the legacy group must migrate, not vanish");
+        assertEquals("spawn_1", groups.get(0).id());
+        assertEquals(List.of(new BlockPos(0, 64, -40)), groups.get(0).locations());
+        assertEquals(4, groups.get(0).radius());
+        assertEquals("g2", groups.get(1).id());
+        assertEquals(List.of(new BlockPos(6, 64, 20)), groups.get(1).locations());
+    }
 }

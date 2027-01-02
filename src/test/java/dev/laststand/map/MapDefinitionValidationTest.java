@@ -129,4 +129,32 @@ class MapDefinitionValidationTest {
                   max-height: 120
                 """));
     }
+
+    @Test
+    void objectNoBuildPadCannotExceedMapBounds() {
+        // Test bounds are x/z -50..50: an object at x=49 with pad 2 reaches x=51 > 50 (#48).
+        MapObject edgeGen = new MapObject("edge_gen", "generator",
+                new BlockPos(49, 64, 49), 2, java.util.Map.of());
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> MapDefinition.requireObjectPadInBounds(BOUNDS, edgeGen, "m"));
+        assertTrue(ex.getMessage().contains("no-build-pad"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("edge_gen"), ex.getMessage());
+        // Pad of 1 from x=49 stays inside: no throw.
+        MapObject edgeGen1 = new MapObject("edge_gen", "generator",
+                new BlockPos(49, 64, 49), 1, java.util.Map.of());
+        assertDoesNotThrow(() -> MapDefinition.requireObjectPadInBounds(BOUNDS, edgeGen1, "m"));
+        // Zero pad opts out entirely.
+        MapObject noPad = new MapObject("no_pad", "door", new BlockPos(50, 64, 50), 0, java.util.Map.of());
+        assertDoesNotThrow(() -> MapDefinition.requireObjectPadInBounds(BOUNDS, noPad, "m"));
+    }
+
+    @Test
+    void objectNoBuildPadLandsInNoBuild() {
+        // The pad cuboid covers the object position plus the pad ring (#48).
+        MapObject obj = new MapObject("gen", "generator", new BlockPos(0, 64, 0), 1, java.util.Map.of());
+        var pad = MapDefinition.objectPadCuboid(obj);
+        assertTrue(pad.contains(new BlockPos(1, 64, 0)), "pad must extend one block east");
+        assertTrue(pad.contains(new BlockPos(-1, 64, 0)), "pad must extend one block west");
+        assertTrue(pad.contains(new BlockPos(0, 66, 0)), "pad must cover two blocks up");
+    }
 }

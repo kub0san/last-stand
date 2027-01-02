@@ -81,9 +81,8 @@ public final class MapCommands {
                 .arg("id", ArgumentTypes.mapId())
                 .handler(ctx -> {
                     String id = ctx.args().getString("id");
-                    String result = d.lifecycle().activate(id);
-                    if (isSelectSuccess(result)) ctx.success(result);
-                    else ctx.error(result);
+                    String ack = d.lifecycle().activate(id, result -> deliverSelect(ctx, result));
+                    if (ack != null) ctx.info(ack);
                 })
                 .build();
     }
@@ -125,9 +124,8 @@ public final class MapCommands {
                 .description("Restore active map from pristine source (or soft reset)")
                 .lobbyOnly(true)
                 .handler(ctx -> {
-                    String result = d.lifecycle().regenerateActive();
-                    if (isRegenerateSuccess(result)) ctx.success(result);
-                    else ctx.error(result);
+                    String ack = d.lifecycle().regenerateActive(result -> deliverRegenerate(ctx, result));
+                    if (ack != null) ctx.info(ack);
                 })
                 .build();
     }
@@ -140,6 +138,7 @@ public final class MapCommands {
                 .child(editSetCore(d))
                 .child(editAddSpawn(d))
                 .child(editRemoveSpawn(d))
+                .child(editAddSpawnGroup(d))
                 .child(editAddRegion(d))
                 .child(editRemoveRegion(d))
                 .child(editPreview(d))
@@ -187,6 +186,27 @@ public final class MapCommands {
                     int index = ctx.args().getInt("index");
                     editMap(d, ctx, ctx.args().getString("id"), "remove-spawn " + index,
                             yaml -> MapEditor.removeSpawn(yaml, index));
+                })
+                .build();
+    }
+
+    /** Adds a zombie spawn group at the admin's position (issue #52). */
+    private static CommandNode editAddSpawnGroup(CommandDeps d) {
+        return CommandNode.builder("add-spawn-group")
+                .description("Add a zombie spawn group at your position (weight 1-10000, radius <= 256)")
+                .playerOnly(true)
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .arg("group", ArgumentTypes.identifier())
+                .arg("weight", ArgumentTypes.integer(1, 10000))
+                .arg("radius", ArgumentTypes.integer(0, 256))
+                .handler(ctx -> {
+                    String gid = ctx.args().getString("group");
+                    int weight = ctx.args().getInt("weight");
+                    int radius = ctx.args().getInt("radius");
+                    var at = blockPos(ctx.requirePlayer().getLocation());
+                    editMap(d, ctx, ctx.args().getString("id"), "add-spawn-group " + gid,
+                            yaml -> MapEditor.addSpawnGroup(yaml, gid, at, weight, radius));
                 })
                 .build();
     }
@@ -307,6 +327,24 @@ public final class MapCommands {
     /** Regeneration succeeds on a pristine restore or the no-pristine soft reset. */
     static boolean isRegenerateSuccess(String result) {
         return result.startsWith("Regenerated map") || result.startsWith("Soft reset complete");
+    }
+
+    /**
+     * Sends a map-switch outcome that arrives later on the main thread (async activation, #132):
+     * classified by {@link #isSelectSuccess}, otherwise shown as an error.
+     */
+    private static void deliverSelect(CommandContext ctx, String result) {
+        if (isSelectSuccess(result)) ctx.success(result);
+        else ctx.error(result);
+    }
+
+    /**
+     * Sends a regeneration outcome that arrives later on the main thread (async regeneration,
+     * #132): classified by {@link #isRegenerateSuccess}, otherwise shown as an error.
+     */
+    private static void deliverRegenerate(CommandContext ctx, String result) {
+        if (isRegenerateSuccess(result)) ctx.success(result);
+        else ctx.error(result);
     }
 
     // ---- validation (mirrors the previous /laststand map validate) ----

@@ -49,6 +49,19 @@ public final class MultiverseMapWorldProvider implements MapWorldProvider {
     }
 
     @Override public String name() { return MapWorldProviders.MULTIVERSE; }
+
+    /** Stages the pristine source into the Multiverse folder {@link #ensureWorld} would install into. */
+    @Override
+    public void stagePristine(MapDefinition def) throws IOException {
+        Path expectedFolder = resolveMvFolder(def.worldName());
+        if (MapWorldSupport.looksLikeWorld(expectedFolder)) return; // provisionAbsent will import it
+        try {
+            MapWorldSupport.installFresh(catalog, def, expectedFolder);
+        } catch (IOException e) {
+            throw new IOException("Failed to install pristine world for map " + def.id() + ": " + e.getMessage(), e);
+        }
+    }
+
     @Override public boolean hasPristine(MapDefinition def) { return MapWorldSupport.hasPristine(catalog, def); }
     @Override public Location resolvePlayerSpawn(MapDefinition def, World world) {
         return MapWorldSupport.resolvePlayerSpawn(def, world);

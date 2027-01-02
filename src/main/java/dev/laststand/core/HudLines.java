@@ -15,11 +15,37 @@ public final class HudLines {
         public Downed(String name, int seconds) { this(name, seconds, false); }
     }
 
+    /** One objective's health row for the sidebar (issue #51). */
+    public record ObjectiveLine(String id, int current, int max) {
+        public ObjectiveLine {
+            if (id == null || id.isBlank()) throw new IllegalArgumentException("objective id must not be blank");
+        }
+        /** {@code gen 120/500} — short id, current/max health. */
+        public String text() {
+            String name = id.equals("core") ? "Shop" : id;
+            return name + " " + current + "/" + max;
+        }
+    }
+
     public record HudState(Match.Phase phase, int night, int nights, int dayLeft,
                            int ready, int standing, String modifier,
                            int zombiesLeft, int shop, int shopMax,
                            int currentAssault, int totalAssaults,
-                           List<Downed> downed) {}
+                           List<Downed> downed, List<ObjectiveLine> objectives) {
+        public HudState {
+            downed = downed == null ? List.of() : List.copyOf(downed);
+            objectives = objectives == null ? List.of() : List.copyOf(objectives);
+        }
+
+        /** Pre-#51 form: no additional objectives on the HUD. */
+        public HudState(Match.Phase phase, int night, int nights, int dayLeft,
+                        int ready, int standing, String modifier,
+                        int zombiesLeft, int shop, int shopMax,
+                        int currentAssault, int totalAssaults, List<Downed> downed) {
+            this(phase, night, nights, dayLeft, ready, standing, modifier,
+                    zombiesLeft, shop, shopMax, currentAssault, totalAssaults, downed, List.of());
+        }
+    }
 
     public static String bossBar(int shop, int shopMax) {
         return "Shop " + shop + "/" + shopMax;
@@ -55,9 +81,21 @@ public final class HudLines {
         s.downed().stream().filter(d -> !d.out())
                 .sorted(Comparator.comparingInt(Downed::seconds))
                 .forEach(d -> lines.add("Down: " + d.name() + " " + d.seconds() + "s"));
-        if (!shopOnBar) lines.add("Shop " + s.shop());
+        // Objectives (#51): the shop lives on the boss bar; sidebar shows the extras only.
+        if (!shopOnBar) lines.add(s.objectives().isEmpty() ? "Shop " + s.shop()
+                : s.objectives().get(0).text());
+        int shown = 0;
+        for (HudLines.ObjectiveLine line : s.objectives()) {
+            if (shown >= MAX_OBJECTIVE_ROWS) break;
+            if (line.id().equals("core")) continue; // shop already on the boss bar
+            lines.add(line.text());
+            shown++;
+        }
         return lines;
     }
+
+    /** Sidebar rows available for extra objectives; keeps the board bounded on objective-heavy maps. */
+    static final int MAX_OBJECTIVE_ROWS = 4;
 
     public static String tabHeader(HudState s) {
         return "Last Stand - Night " + s.night() + "/" + s.nights();

@@ -33,4 +33,11 @@ class MapCommandsResultTest {
         assertFalse(MapCommands.isRegenerateSuccess("Could not unload world w for regeneration"));
         assertFalse(MapCommands.isRegenerateSuccess("Regeneration failed, rolled back to previous world: boom"));
     }
+
+    @Test
+    void alreadyInProgressRepliesClassifyAsErrors() {
+        // A retry while an async map operation runs (#132): both commands reply with an error.
+        assertFalse(MapCommands.isSelectSuccess("Map switch already in progress; wait for it to finish"));
+        assertFalse(MapCommands.isRegenerateSuccess("Map regeneration already in progress; wait for it to finish"));
+    }
 }

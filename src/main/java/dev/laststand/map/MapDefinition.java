@@ -200,9 +200,8 @@ public final class MapDefinition {
         if (basePad != null) noBuild.add(basePad);
         List<MapObject> objects = readObjects(cfg, id, bounds);
         for (MapObject obj : objects) {
-            if (obj.noBuildPad() > 0) {
-                noBuild.add(Cuboid.around(obj.at(), obj.noBuildPad(), obj.at().y(), obj.at().y() + 2));
-            }
+            requireObjectPadInBounds(bounds, obj, id);
+            if (obj.noBuildPad() > 0) noBuild.add(objectPadCuboid(obj));
         }
 
         BlockPos ammoBox = cfg.get("objectives.ammo-box.at") != null
@@ -465,8 +464,9 @@ public final class MapDefinition {
     }
 
     /**
-     * Reads the objectives: a list of {@code - id, at, reach} maps, or nothing when
-     * the map uses the legacy {@code objectives.core.at} section form.
+     * Reads the objectives: a list of {@code - id, at, reach, role, health} maps, or nothing when
+     * the map uses the legacy {@code objectives.core.at} section form. The first entry defaults
+     * to CORE; later entries to SECONDARY (issue #51).
      */
     static List<Objective> readObjectives(YamlConfiguration cfg, String id, Cuboid bounds) {
         Object raw = cfg.get("objectives");
@@ -489,10 +489,27 @@ public final class MapDefinition {
             BlockPos at = pos(m.get("at"), "objectives[" + i + "].at", id);
             requireInBounds(bounds, at, "objectives[" + i + "].at", id);
             double reach = num(m.get("reach"), 1.8).doubleValue();
-            out.add(new Objective(oid, at, reach));
+            Objective.Role role = readObjectiveRole(m.get("role"), i, id);
+            int health = num(m.get("health"), -1).intValue();
+            if (health == 0 || health < -1) {
+                throw new IllegalArgumentException("map " + id + ": objectives[" + i + "] health must be positive (or omitted to inherit the shop max)");
+            }
+            out.add(new Objective(oid, at, reach, role, health));
         }
         if (out.isEmpty()) throw new IllegalArgumentException("map " + id + ": objectives needs at least one entry");
         return out;
+    }
+
+    /** Role of a declared objective; the first entry defaults to CORE, later entries to SECONDARY. */
+    private static Objective.Role readObjectiveRole(Object raw, int index, String id) {
+        if (raw == null) return index == 0 ? Objective.Role.CORE : Objective.Role.SECONDARY;
+        String name = String.valueOf(raw).trim().toUpperCase(Locale.ROOT);
+        try {
+            return Objective.Role.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("map " + id + ": objectives[" + index
+                    + "] has unknown role '" + name + "' (expected CORE, SECONDARY or OPTIONAL)");
+        }
     }
 
     /** Reads the optional {@code environment:} section; defaults when absent. */
@@ -551,6 +568,25 @@ public final class MapDefinition {
         return objects;
     }
 
+    /** The automatic no-build cuboid around a declared object: pad blocks around it, y..y+2 (#48). */
+    static Cuboid objectPadCuboid(MapObject obj) {
+        return Cuboid.around(obj.at(), obj.noBuildPad(), obj.at().y(), obj.at().y() + 2);
+    }
+
+    /**
+     * An object's no-build pad must stay inside the map bounds, mirroring the base pad check:
+     * a pad spilling outside bounds would silently extend protection past the arena cuboid (#48).
+     */
+    static void requireObjectPadInBounds(Cuboid bounds, MapObject obj, String id) {
+        if (obj.noBuildPad() <= 0) return;
+        Cuboid pad = objectPadCuboid(obj);
+        if (pad.min().x() < bounds.min().x() || pad.max().x() > bounds.max().x()
+                || pad.min().z() < bounds.min().z() || pad.max().z() > bounds.max().z()) {
+            throw new IllegalArgumentException("map " + id + ": object '" + obj.id()
+                    + "' no-build-pad exceeds map bounds");
+        }
+    }
+
     /** Reads the optional {@code base:} section; defaults when absent. */
     static MapBase readBase(YamlConfiguration cfg, String id, Cuboid bounds, BlockPos core) {
         if (!(cfg.get("base") instanceof ConfigurationSection sec)) return MapBase.defaults();
@@ -570,17 +606,15 @@ public final class MapDefinition {
     }
 
     /** Warns (instead of silently ignoring) map.yml keys whose gameplay systems are not shipped
-     *  yet: #50 (environment fog/ambience), #48 (objects), #51 (multiple objectives). */
+     *  yet: #50 (environment fog) and #50 (base repair-radius). Ambient sounds (#50) and
+     *  multi-objectives (#51) are implemented; objects (#48) are type-agnostic by design. */
     private static void warnUnimplementedKeys(YamlConfiguration cfg, String id) {
         java.util.logging.Logger log = java.util.logging.Logger.getLogger(MapDefinition.class.getName());
-        if (cfg.get("environment.fog") != null || cfg.get("environment.ambient-sounds") != null) {
-            log.warning("map " + id + ": environment.fog / ambient-sounds are parsed but not implemented yet (#50)");
+        if (cfg.get("environment.fog") != null) {
+            log.warning("map " + id + ": environment.fog is parsed but not implemented yet (#50)");
         }
         if (cfg.get("base.repair-radius") != null) {
             log.warning("map " + id + ": base.repair-radius is parsed but not implemented yet (#50)");
-        }
-        if (cfg.get("objectives") instanceof List<?> extra && extra.size() > 1) {
-            log.warning("map " + id + ": objectives beyond the core are parsed but not implemented yet (#51)");
         }
     }
 
@@ -716,6 +750,12 @@ public final class MapDefinition {
     public MapBase base() { return base; }
     /** Declared objectives; the implicit single core objective when the map uses the legacy form. */
     public List<Objective> objectives() { return objectives; }
+
+    /** The declared objective with this id, or null. */
+    public Objective objectiveById(String id) {
+        for (Objective o : objectives) if (o.id().equalsIgnoreCase(id)) return o;
+        return null;
+    }
     /** Interactive objects declared under {@code objects:}; empty when the map has none. */
     public List<MapObject> objects() { return objects; }
     /** Objects of one gameplay-system type, for systems that own that type's behavior. */

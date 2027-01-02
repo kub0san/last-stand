@@ -81,8 +81,24 @@ final class ZombieGoal implements Goal<Zombie> {
             targetChanged = true;
         }
 
-        Location goal = target != null ? target.getLocation() : arena.core();
         Location here = zombie.getLocation();
+        Location goal;
+        double objectiveReach = CORE_REACH;
+        String objectiveId = null;
+        if (target != null) {
+            goal = target.getLocation();
+        } else {
+            // No player in range: path to the nearest alive required objective (issue #51),
+            // falling back to the arena core when the game provides no registry target.
+            ObjectiveTarget obj = hooks.objectiveTarget(here);
+            if (obj != null) {
+                goal = obj.location();
+                objectiveReach = obj.reach();
+                objectiveId = obj.id();
+            } else {
+                goal = arena.core();
+            }
+        }
         markMovement(here, now);
         Vector toGoal = goal.toVector().subtract(here.toVector()).setY(0);
         double distance = toGoal.length();
@@ -109,13 +125,17 @@ final class ZombieGoal implements Goal<Zombie> {
             stuck.reset();
             return;
         }
-        if (target == null && distance <= CORE_REACH) {
+        if (target == null && distance <= objectiveReach) {
             zombie.getPathfinder().stopPathfinding();
             if (now >= nextShopHit) {
                 nextShopHit = now + 20;
                 zombie.swingMainHand();
                 visuals.action(zombie.getUniqueId(), "attack", 10);
-                hooks.hitShop(type.shopDamage);
+                if (objectiveId != null) {
+                    hooks.hitObjective(objectiveId, type.shopDamage);
+                } else {
+                    hooks.hitShop(type.shopDamage);
+                }
                 idle.progress(zombie.getUniqueId(), now);
             }
             stuck.reset();

@@ -96,6 +96,53 @@ public final class MapEditor {
         return save(cfg);
     }
 
+    /**
+     * Appends a zombie spawn group at the given position with explicit id, weight and radius
+     * (issue #52). Legacy {@code spawns:} maps are migrated into the modern {@code spawn-groups:}
+     * list form first, preserving each entry's position/radius so nothing is silently dropped;
+     * group defaults (surface, modifiers, night window) match the parser's.
+     */
+    public static String addSpawnGroup(String yaml, String groupId, BlockPos at, int weight, int radius) {
+        YamlConfiguration cfg = load(yaml);
+        List<Map<String, Object>> groups = readSpawnGroupsForEdit(cfg);
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("id", groupId);
+        entry.put("locations", List.of(coords(at)));
+        entry.put("radius", radius);
+        entry.put("weight", weight);
+        groups.add(entry);
+        cfg.set("spawn-groups", groups);
+        cfg.set("spawns", null);
+        return save(cfg);
+    }
+
+    /** Reads existing spawn groups for editing: modern list form, or legacy {@code spawns:} migrated. */
+    private static List<Map<String, Object>> readSpawnGroupsForEdit(YamlConfiguration cfg) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        List<Map<?, ?>> modern = cfg.getMapList("spawn-groups");
+        if (!modern.isEmpty()) {
+            for (Map<?, ?> m : modern) out.add(copyStrings(m));
+            return out;
+        }
+        // Legacy spawns: [{at, radius}] — migrate to spawn-groups with the parser's implicit ids.
+        int i = 0;
+        for (Map<?, ?> m : cfg.getMapList("spawns")) {
+            Map<String, Object> g = new LinkedHashMap<>();
+            g.put("id", "spawn_" + (++i));
+            Object at = m.get("at");
+            if (at != null) g.put("locations", List.of(at));
+            if (m.get("radius") != null) g.put("radius", m.get("radius"));
+            out.add(g);
+        }
+        return out;
+    }
+
+    private static Map<String, Object> copyStrings(Map<?, ?> m) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        m.forEach((k, v) -> out.put(String.valueOf(k), v));
+        return out;
+    }
+
     private static YamlConfiguration load(String yaml) {
         return YamlConfiguration.loadConfiguration(new StringReader(yaml));
     }

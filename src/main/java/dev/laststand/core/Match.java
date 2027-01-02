@@ -1,13 +1,27 @@
 package dev.laststand.core;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** The match state machine. Driven once per second; no Bukkit types. */
 public final class Match {
     public enum Phase { LOBBY, DAY, NIGHT, RESULTS }
     public enum Outcome { VICTORY, DEFEAT }
     public enum Event { NONE, NIGHT_STARTED, DAY_STARTED, WON, LOST }
+
+    /** One registered non-shop objective: its health plus its gameplay role (issue #51). */
+    public record ObjectiveEntry(String id, ObjectiveHealth health, Role role) {
+        public enum Role { CORE, SECONDARY, OPTIONAL }
+        public ObjectiveEntry {
+            if (id == null || id.isBlank()) throw new IllegalArgumentException("objective id must not be blank");
+            Objects.requireNonNull(health, "health");
+            Objects.requireNonNull(role, "role");
+        }
+        public boolean isRequired() { return role != Role.OPTIONAL; }
+    }
 
     private int nights, daySeconds;
     private int shopMax;
@@ -16,7 +30,7 @@ public final class Match {
     private Phase phase = Phase.LOBBY;
     private Outcome outcome;
     private int night, dayLeft, nightLeft, shop;
-    private final Map<String, ObjectiveHealth> objectives = new HashMap<>();
+    private final Map<String, ObjectiveEntry> objectives = new LinkedHashMap<>();
     private final ObjectiveHealth coreObjectiveHealth;
 
     public Match(int nights, int daySeconds, int shopMax,
@@ -49,10 +63,41 @@ public final class Match {
         this.nightMax = nightMax;
     }
 
-    /** Register an objective with its health implementation */
+    /**
+     * Register an objective with its health implementation. Defaults to SECONDARY role,
+     * preserving the pre-#51 semantics where every registered objective gates victory.
+     */
     public void addObjectiveHealth(String id, ObjectiveHealth health) {
+        addObjectiveHealth(id, ObjectiveEntry.Role.SECONDARY, health);
+    }
+
+    /** Register a typed objective (issue #51). Duplicate ids are rejected. */
+    public void addObjectiveHealth(String id, ObjectiveEntry.Role role, ObjectiveHealth health) {
         if (id == null || id.isBlank()) throw new IllegalArgumentException("objective id must not be blank");
-        objectives.put(id, health);
+        if (objectives.containsKey(id)) throw new IllegalArgumentException("duplicate objective id '" + id + "'");
+        objectives.put(id, new ObjectiveEntry(id, health, role));
+    }
+
+    /** Removes every registered objective (the shop-backed core is not affected). */
+    public void clearObjectives() { objectives.clear(); }
+
+    /** The health of one registered objective, or null when the id is unknown. */
+    public ObjectiveHealth objectiveHealth(String id) {
+        ObjectiveEntry entry = objectives.get(id);
+        return entry == null ? null : entry.health();
+    }
+
+    /** Registered objective entries, in registration order; excludes the shop-backed core. */
+    public List<ObjectiveEntry> objectiveEntries() {
+        return List.copyOf(objectives.values());
+    }
+
+    /** True while at least one CORE objective (the shop or any registered CORE) is alive. Defeat rule (#51). */
+    public boolean coreAlive() {
+        if (coreObjectiveHealth().isAlive()) return true;
+        return objectives.values().stream()
+                .filter(e -> e.role() == ObjectiveEntry.Role.CORE)
+                .anyMatch(e -> e.health().isAlive());
     }
 
     /** Get the core objective health (shop-backed) */
@@ -60,10 +105,39 @@ public final class Match {
         return coreObjectiveHealth;
     }
 
-    /** True while every declared objective (core plus registered) is alive. */
+    /**
+     * True while the shop and every required registered objective (SECONDARY/CORE) are alive.
+     * OPTIONAL objectives are declared for authoring/preview only and never gate victory (#51).
+     */
     public boolean objectivesAlive() {
-        return coreObjectiveHealth().isAlive()
-                && objectives.values().stream().allMatch(ObjectiveHealth::isAlive);
+        if (!coreObjectiveHealth().isAlive()) return false;
+        return objectives.values().stream()
+                .filter(ObjectiveEntry::isRequired)
+                .allMatch(e -> e.health().isAlive());
+    }
+
+    /**
+     * Applies night damage to one registered objective by id. Gated to the night phase and
+     * rejected for unknown ids; the shop core has its own damage path ({@link #damageShop}).
+     *
+     * @return true when damage was applied
+     */
+    public boolean damageObjective(String id, int amount) {
+        ObjectiveEntry entry = objectives.get(id);
+        if (entry == null || amount <= 0) return false;
+        if (phase != Phase.NIGHT) return false;
+        entry.health().damage(amount);
+        return true;
+    }
+
+    /** HUD health lines: the shop first, then every registered objective in registration order. */
+    public List<HudLines.ObjectiveLine> objectiveLines() {
+        List<HudLines.ObjectiveLine> out = new ArrayList<>();
+        out.add(new HudLines.ObjectiveLine("core", coreObjectiveHealth.current(), coreObjectiveHealth.max()));
+        for (ObjectiveEntry e : objectives.values()) {
+            out.add(new HudLines.ObjectiveLine(e.id(), e.health().current(), e.health().max()));
+        }
+        return out;
     }
 
     /** Night length grows every night, capped: fast in night 1, several minutes by the last ones. */
@@ -81,8 +155,8 @@ public final class Match {
 
     public Event second() {
         if (!running()) return Event.NONE;
-        // Defeat condition: the core objective (first declared) is destroyed.
-        if (!coreObjectiveHealth().isAlive()) {
+        // Defeat condition (#51): every CORE objective destroyed (shop plus any registered CORE).
+        if (!coreAlive()) {
             phase = Phase.RESULTS;
             outcome = Outcome.DEFEAT;
             return Event.LOST;
@@ -154,7 +228,7 @@ public final class Match {
         // Restore every objective to full health: registered objectives must not carry damage
         // across matches, and the core objective must be alive in LOBBY (#171).
         coreObjectiveHealth.reset();
-        objectives.values().forEach(ObjectiveHealth::reset);
+        objectives.values().forEach(e -> e.health().reset());
     }
     public boolean running() { return phase == Phase.DAY || phase == Phase.NIGHT; }
     public Phase phase() { return phase; }

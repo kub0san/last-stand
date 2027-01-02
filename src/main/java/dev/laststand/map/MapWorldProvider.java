@@ -15,6 +15,16 @@ public interface MapWorldProvider {
     /** Ensures the world for this map is loaded and returns it. */
     World ensureWorld(MapDefinition def);
 
+    /**
+     * Pre-stages any pristine source installation (directory copy or zip extraction) into the
+     * folder {@link #ensureWorld} would install into, so the filesystem work can run off the
+     * server thread. A no-op when the world folder already exists or no pristine source is
+     * available (a generated void world needs no staging). Throws when staging fails; callers
+     * should treat a failure as a failed activation instead of re-running the copy on the
+     * main thread.
+     */
+    void stagePristine(MapDefinition def) throws Exception;
+
     /** Resolves the spawn location for players in this world. */
     Location resolvePlayerSpawn(MapDefinition def, World world);
 
