@@ -106,9 +106,11 @@ class PluginBootIT {
         BootResult result = boot(serverDir,
                 new ConsoleStep("laststand setup", MARKER_ACTIVE_MAP),
                 new ConsoleStep("laststand maps create itlab blank", "Created map 'itlab'"),
-                new ConsoleStep("laststand maps validate itlab", "PASS: itlab"));
+                new ConsoleStep("laststand maps validate itlab", "PASS: itlab"),
+                new ConsoleStep("laststand maps snapshot warehouse", "Snapshot saved"));
 
         Path createdMap = serverDir.resolve("plugins/LastStand/maps/itlab/map.yml");
+        Path snapshotZip = serverDir.resolve("plugins/LastStand/maps/warehouse/pristine.zip");
         assertAll(
                 () -> assertEquals(0, result.exitCode(), "clean shutdown expected\n" + result.tail()),
                 () -> assertTrue(Files.isRegularFile(createdMap), "maps create must write maps/itlab/map.yml"),
@@ -116,6 +118,10 @@ class PluginBootIT {
                         "created template must carry the substituted id"),
                 () -> assertTrue(result.lines().stream().anyMatch(l -> l.contains("PASS: itlab")),
                         "validate must report PASS for the created map\n" + result.tail()),
+                () -> assertTrue(Files.isRegularFile(snapshotZip) && snapshotZip.toFile().length() > 0,
+                        "snapshot must write a non-empty pristine.zip"),
+                () -> assertTrue(result.lines().stream().noneMatch(l -> l.contains("Snapshot failed")),
+                        "snapshot must not fail\n" + result.tail()),
                 () -> assertTrue(result.lines().stream().noneMatch(l -> l.contains("Command failed")),
                         "no command may throw on the real server\n" + result.tail()),
                 () -> assertTrue(FAILURE_MARKERS.stream().noneMatch(m -> containsLine(result.lines(), m)),

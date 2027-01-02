@@ -3,6 +3,7 @@ package dev.laststand.command.commands;
 import dev.laststand.command.CommandDeps;
 import dev.laststand.command.CommandNode;
 import dev.laststand.command.argument.ArgumentTypes;
+import dev.laststand.map.MapSnapshotter;
 import dev.laststand.map.MapStarter;
 import dev.laststand.map.MapTemplates;
 import java.io.File;
@@ -30,8 +31,35 @@ public final class MapStudioCommands {
         nodes.add(apply(d));
         nodes.add(undo(d));
         nodes.add(starter(d));
+        nodes.add(snapshot(d));
         nodes.add(StudioCommands.node(d));
         return List.copyOf(nodes);
+    }
+
+    static CommandNode snapshot(CommandDeps d) {
+        return CommandNode.builder("snapshot")
+                .description("Save the built map world into maps/<id>/pristine.zip (async; for regenerate/sharing)")
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.mapId(), false)
+                .handler(ctx -> {
+                    String id = ctx.args().has("id") ? ctx.args().getString("id") : d.arena().definition().id();
+                    var def = d.maps().get(id);
+                    if (def == null) {
+                        ctx.error("Unknown map: " + id);
+                        return;
+                    }
+                    org.bukkit.World world = d.plugin().getServer().getWorld(def.worldName());
+                    if (world == null) {
+                        ctx.error("World '" + def.worldName() + "' is not loaded; use /laststand maps visit " + id + " first.");
+                        return;
+                    }
+                    ctx.info("Snapshotting " + id + " (saving world and zipping off-thread)...");
+                    new MapSnapshotter(d.plugin(), d.catalog()).snapshot(def, world, result -> {
+                        if (result.startsWith("Snapshot saved")) ctx.success(result);
+                        else ctx.error(result);
+                    });
+                })
+                .build();
     }
 
     /**
