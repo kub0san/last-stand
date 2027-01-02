@@ -3,6 +3,8 @@ package dev.laststand.command.commands;
 import dev.laststand.command.CommandDeps;
 import dev.laststand.command.CommandNode;
 import dev.laststand.command.argument.ArgumentTypes;
+import dev.laststand.map.MapPackageService;
+import dev.laststand.map.MapProblem;
 import dev.laststand.map.MapSnapshotter;
 import dev.laststand.map.MapStarter;
 import dev.laststand.map.MapTemplates;
@@ -32,8 +34,91 @@ public final class MapStudioCommands {
         nodes.add(undo(d));
         nodes.add(starter(d));
         nodes.add(snapshot(d));
+        nodes.add(clone(d));
+        nodes.add(delete(d));
         nodes.add(StudioCommands.node(d));
         return List.copyOf(nodes);
+    }
+
+    static CommandNode clone(CommandDeps d) {
+        return CommandNode.builder("clone")
+                .description("Clone a map definition under a new id (fresh generated world on visit)")
+                .arg("source", ArgumentTypes.mapId())
+                .arg("id", ArgumentTypes.mapId())
+                .handler(ctx -> {
+                    if (d.studio() == null) {
+                        ctx.error("Map studio is not available");
+                        return;
+                    }
+                    String source = ctx.args().getString("source");
+                    String target = ctx.args().getString("id");
+                    File sourceFile = new File(d.catalog().mapDir(source), "map.yml");
+                    if (!sourceFile.isFile()) {
+                        ctx.error("Source map config not found: " + sourceFile);
+                        return;
+                    }
+                    File targetFile = new File(d.catalog().mapDir(target), "map.yml");
+                    if (targetFile.isFile() || d.maps().has(target)) {
+                        ctx.error("Map '" + target + "' already exists.");
+                        return;
+                    }
+                    String cloned;
+                    try {
+                        cloned = MapTemplates.cloneDefinition(
+                                java.nio.file.Files.readString(sourceFile.toPath(),
+                                        java.nio.charset.StandardCharsets.UTF_8), target);
+                    } catch (IOException | IllegalArgumentException e) {
+                        ctx.error("Could not clone map: " + e.getMessage());
+                        return;
+                    }
+                    var saved = d.studio().store().save(target, cloned);
+                    if (!saved.ok()) {
+                        if (!saved.problems().isEmpty()) {
+                            ctx.error("Clone refused: invalid map definition");
+                            saved.problems().stream().filter(MapProblem::isError)
+                                    .forEach(p -> ctx.info(" - " + p.message()));
+                        } else {
+                            ctx.error("Clone failed: " + saved.message());
+                        }
+                        return;
+                    }
+                    String reload = d.studio().reloadDefinitions();
+                    if (reload.startsWith("Reloaded maps:")) {
+                        ctx.success("Cloned '" + source + "' into '" + target
+                                + "'. Next: /laststand maps visit " + target);
+                    } else {
+                        ctx.error("Cloned files for '" + target + "' but reload was refused: " + reload);
+                    }
+                })
+                .build();
+    }
+
+    /** Three fixed positional args because flags are not skippable in the command framework. */
+    static CommandNode delete(CommandDeps d) {
+        return CommandNode.builder("delete")
+                .description("Delete a map folder and its owned, unloaded world folder")
+                .lobbyOnly(true)
+                .arg("id", ArgumentTypes.mapId())
+                .arg("confirm", ArgumentTypes.literal("--confirm"))
+                .arg("confirm-id", ArgumentTypes.mapId())
+                .handler(ctx -> {
+                    String id = ctx.args().getString("id");
+                    String confirm = ctx.args().getString("confirm-id");
+                    if (!id.equals(confirm)) {
+                        ctx.error("Confirmation id does not match: expected '" + id + "' twice.");
+                        return;
+                    }
+                    String result = new MapPackageService(d.plugin(), d.catalog())
+                            .delete(id, d.arena().definition().id());
+                    if (result.startsWith("Deleted")) {
+                        String reload = d.lifecycle().reloadDefinitions();
+                        if (reload.startsWith("Reloaded maps:")) ctx.success(result);
+                        else ctx.error(result + " But the registry reload was refused: " + reload);
+                    } else {
+                        ctx.error(result);
+                    }
+                })
+                .build();
     }
 
     static CommandNode snapshot(CommandDeps d) {

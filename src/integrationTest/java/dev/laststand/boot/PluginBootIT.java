@@ -107,10 +107,13 @@ class PluginBootIT {
                 new ConsoleStep("laststand setup", MARKER_ACTIVE_MAP),
                 new ConsoleStep("laststand maps create itlab blank", "Created map 'itlab'"),
                 new ConsoleStep("laststand maps validate itlab", "PASS: itlab"),
-                new ConsoleStep("laststand maps snapshot warehouse", "Snapshot saved"));
+                new ConsoleStep("laststand maps snapshot warehouse", "Snapshot saved"),
+                new ConsoleStep("laststand maps clone itlab itclone", "Cloned 'itlab' into 'itclone'"),
+                new ConsoleStep("laststand maps delete itclone --confirm itclone", "Deleted map 'itclone'"));
 
         Path createdMap = serverDir.resolve("plugins/LastStand/maps/itlab/map.yml");
         Path snapshotZip = serverDir.resolve("plugins/LastStand/maps/warehouse/pristine.zip");
+        Path deletedClone = serverDir.resolve("plugins/LastStand/maps/itclone");
         assertAll(
                 () -> assertEquals(0, result.exitCode(), "clean shutdown expected\n" + result.tail()),
                 () -> assertTrue(Files.isRegularFile(createdMap), "maps create must write maps/itlab/map.yml"),
@@ -120,6 +123,7 @@ class PluginBootIT {
                         "validate must report PASS for the created map\n" + result.tail()),
                 () -> assertTrue(Files.isRegularFile(snapshotZip) && snapshotZip.toFile().length() > 0,
                         "snapshot must write a non-empty pristine.zip"),
+                () -> assertFalse(Files.exists(deletedClone), "delete must remove the cloned map folder"),
                 () -> assertTrue(result.lines().stream().noneMatch(l -> l.contains("Snapshot failed")),
                         "snapshot must not fail\n" + result.tail()),
                 () -> assertTrue(result.lines().stream().noneMatch(l -> l.contains("Command failed")),

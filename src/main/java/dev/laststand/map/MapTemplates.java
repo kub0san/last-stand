@@ -52,6 +52,21 @@ public final class MapTemplates {
         };
     }
 
+    /** Copies an existing map.yml under a new id, world name and display name. */
+    public static String cloneDefinition(String sourceYaml, String newId) {
+        String id = MapIds.requireValid(newId);
+        YamlConfiguration cfg = new YamlConfiguration();
+        try {
+            cfg.loadFromString(sourceYaml);
+        } catch (org.bukkit.configuration.InvalidConfigurationException e) {
+            throw new IllegalArgumentException("Could not parse source map.yml: " + e.getMessage(), e);
+        }
+        cfg.set("id", id);
+        cfg.set("display-name", id);
+        cfg.set("world.name", "laststand_" + id);
+        return cfg.saveToString();
+    }
+
     private static String renderBlank(String id) {
         String raw = readResource("/map-templates/blank.yml");
         return raw.replace("__ID__", id)

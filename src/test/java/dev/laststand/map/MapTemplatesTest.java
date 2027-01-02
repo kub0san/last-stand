@@ -98,4 +98,16 @@ class MapTemplatesTest {
     void unknownTemplateIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> MapTemplates.render("nope", "x"));
     }
+
+    @Test
+    void cloneDefinitionRewritesIdentityAndKeepsMapData() {
+        String source = MapTemplates.render(MapTemplates.WAREHOUSE, "dockyard");
+        String cloned = MapTemplates.cloneDefinition(source, "north-yard");
+        YamlConfiguration cfg = yaml(cloned);
+        assertEquals("north-yard", cfg.getString("id"));
+        assertEquals("north-yard", cfg.getString("display-name"));
+        assertEquals("laststand_north-yard", cfg.getString("world.name"));
+        assertEquals("warehouse", cfg.getString("structure"));
+        assertFalse(cfg.getMapList("paths").isEmpty());
+    }
 }
