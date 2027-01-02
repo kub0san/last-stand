@@ -188,18 +188,24 @@ public final class MapLifecycle {
 
     /** Teleports an authoring admin to the first resolved player spawn, with a core-vantage fallback. */
     private void teleportToAuthorSpawn(Player player, MapDefinition def, World world) {
-        Location loc = null;
         try {
-            var spawns = MapWorldSupport.resolvePlayerSpawns(def, world);
-            if (!spawns.isEmpty()) loc = spawns.get(0);
-        } catch (RuntimeException ignored) {
-            // No safe surface yet (e.g. pre-starter world): fall through to the core vantage point.
+            Location loc = null;
+            try {
+                var spawns = MapWorldSupport.resolvePlayerSpawns(def, world);
+                if (!spawns.isEmpty()) loc = spawns.get(0);
+            } catch (RuntimeException ignored) {
+                // No safe surface yet (e.g. pre-starter world): fall through to the core vantage point.
+            }
+            if (loc == null) {
+                loc = new Location(world, def.core().x() + 0.5, def.core().y() + 2.0, def.core().z() + 0.5);
+            }
+            world.getChunkAt(loc);
+            player.teleport(loc);
+        } catch (RuntimeException e) {
+            // Runs on the scheduler outside the command dispatcher's catch; log instead of failing the callback.
+            plugin.getLogger().warning("Could not teleport authoring player " + player.getName()
+                    + " into " + def.id() + ": " + e.getMessage());
         }
-        if (loc == null) {
-            loc = new Location(world, def.core().x() + 0.5, def.core().y() + 2.0, def.core().z() + 0.5);
-        }
-        world.getChunkAt(loc);
-        player.teleport(loc);
     }
 
     /** Main-thread continuation of {@link #activate}: world creation, evacuation, teardown, commit. */
@@ -326,14 +332,19 @@ public final class MapLifecycle {
      */
     public synchronized String applyDefinition() {
         if (game.match().phase() != dev.laststand.core.Match.Phase.LOBBY) return "Stop the match first";
+        // Capture the bound id BEFORE reload: reloadDefinitions intentionally adopts a disk-edited
+        // active-map, and apply must rebind the world the players are physically standing in (S1).
+        String boundId = arena.definition().id();
         String reload = reloadDefinitions();
         if (!reload.startsWith("Reloaded maps:")) return reload;
-        String activeId = arena.definition().id();
-        MapDefinition fresh = registry.get(activeId);
+        MapDefinition fresh = registry.get(boundId);
         if (fresh == null) {
-            return "Reloaded maps but the active map '" + activeId + "' is missing; select a valid map";
+            return "Reloaded maps but the bound map '" + boundId + "' is missing; select a valid map";
         }
         try {
+            // Release tickets around the OLD def coordinates while it is still bound, then rebind
+            // (which holds tickets at the new coordinates); otherwise moved core/group chunks leak.
+            arena.releaseChunks(plugin);
             rebindRuntime(fresh);
         } catch (RuntimeException e) {
             plugin.getLogger().warning("applyDefinition rebind failed: " + e.getMessage());
